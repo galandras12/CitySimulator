@@ -34,6 +34,7 @@
       <button data-action="save">💾 Mentés a gépre</button>
       <button data-action="load">📂 Mentés betöltése</button>
       <hr>
+      <button data-action="changelog">📋 Változásnapló</button>
       <button data-action="help">❔ Súgó</button>
     </div>
   </div>
@@ -76,6 +77,26 @@
     </form>
   </dialog>
 
+  <dialog id="changelogDialog" aria-labelledby="changelogTitle">
+    <form method="dialog">
+      <h2 id="changelogTitle">Változásnapló</h2>
+      <div id="changelogList" tabindex="0"></div>
+      <menu><button value="ok" class="primary" autofocus>Rendben</button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="versionDialog" aria-labelledby="versionTitle">
+    <form method="dialog">
+      <h2 id="versionTitle">Eltérő verziójú mentés</h2>
+      <p id="versionText"></p>
+      <p>A mentés elkészülte óta történhettek olyan változások, amelyek miatt egyes funkciók már nem elérhetők ebben a mentésben, vagy megváltoztak.</p>
+      <menu>
+        <button value="changelog">Változásnapló</button>
+        <button value="ok" class="primary">Értem</button>
+      </menu>
+    </form>
+  </dialog>
+
   <dialog id="helpDialog">
     <form method="dialog">
       <h2>Súgó</h2>
@@ -94,6 +115,7 @@
     </form>
   </dialog>
 
+  <script src="js/changelog.js"></script>
   <script src="js/model.js"></script>
   <script src="js/sim.js"></script>
   <script src="js/render.js"></script>

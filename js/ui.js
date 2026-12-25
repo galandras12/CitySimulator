@@ -3,6 +3,7 @@
 (() => {
   const { W, H, CELL, ROADS, ZONES, state } = City;
   const AUTOSAVE_KEY = 'citysimulator-autosave';
+  const SEEN_KEY = 'citysimulator-seen-version';
   const $ = id => document.getElementById(id);
   const canvas = $('map'), ctx = canvas.getContext('2d'), toolbar = $('toolbar');
 
@@ -376,6 +377,43 @@
     if (action === 'save') save();
     if (action === 'load') $('fileInput').click();
     if (action === 'help') $('helpDialog').showModal();
+    if (action === 'changelog') showChangelog();
+  });
+
+  /* --- változásnapló --- */
+  CHANGELOG.forEach((release, n) => {
+    const section = document.createElement('section');
+    const title = document.createElement('h3');
+    title.textContent = `${release.version} verzió` + (n === 0 ? ' (aktuális)' : '');
+    const list = document.createElement('ul');
+    for (const text of release.changes) list.appendChild(Object.assign(document.createElement('li'), { textContent: text }));
+    section.append(title, list);
+    $('changelogList').appendChild(section);
+  });
+  function showChangelog() {
+    $('changelogDialog').showModal();
+    $('changelogList').scrollTop = 0;
+  }
+  // Bármilyen bezárás (gomb vagy Esc) után ez a verzió látottnak számít.
+  $('changelogDialog').addEventListener('close', () => {
+    try { localStorage.setItem(SEEN_KEY, APP_VERSION); } catch (e) { /* privát mód */ }
+  });
+  function showChangelogIfNew() {
+    let seen = null;
+    try { seen = localStorage.getItem(SEEN_KEY); } catch (e) { /* privát mód */ }
+    if (seen !== APP_VERSION) showChangelog();
+  }
+
+  // A 0.2 előtti mentések még nem tárolták a verziót: azok 0.1-esek.
+  function warnIfOtherVersion(saved) {
+    const version = typeof saved === 'string' ? saved.slice(0, 20) : '0.1';
+    if (version === APP_VERSION) return;
+    $('versionText').textContent = `Ez a mentés a(z) ${version} verzióval készült, a játék jelenlegi verziója ${APP_VERSION}.`;
+    $('versionDialog').returnValue = '';
+    $('versionDialog').showModal();
+  }
+  $('versionDialog').addEventListener('close', () => {
+    if ($('versionDialog').returnValue === 'changelog') showChangelog();
   });
 
   $('newDialog').addEventListener('close', () => {
@@ -414,8 +452,10 @@
     if (!file) return;
     try {
       if (file.size > 5e6) throw new Error('Túl nagy fájl.');
-      City.load(JSON.parse(await file.text()));
+      const data = JSON.parse(await file.text());
+      City.load(data);
       afterReplace(`Betöltve: ${state.name}`);
+      warnIfOtherVersion(data.appVersion);
     } catch (err) {
       hint('Nem sikerült betölteni: ' + (err instanceof SyntaxError ? 'a fájl nem érvényes JSON.' : err.message), 5000);
     }
@@ -458,4 +498,5 @@
   select(tool);
   if (restored) hint('A legutóbbi városod visszaállítva');
   requestAnimationFrame(frame);
+  showChangelogIfNew();
 })();

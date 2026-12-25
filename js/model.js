@@ -209,7 +209,7 @@ const City = (() => {
 
   function serialize() {
     return {
-      app: 'CitySimulator', format: 1, savedAt: new Date().toISOString(),
+      app: 'CitySimulator', format: 1, appVersion: APP_VERSION, savedAt: new Date().toISOString(),
       name: state.name, width: W, height: H, time: Math.round(state.time),
       terrain: rle(state.terrain),
       zones: [...state.zones].map(([i, t]) => [i, ZONE_KEYS.indexOf(t)]),
