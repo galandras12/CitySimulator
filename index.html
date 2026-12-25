@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <title>CitySimulator – Várostervező játék</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path fill='%23ea4335' d='M16 2a10 10 0 0 0-10 10c0 7 10 18 10 18s10-11 10-18A10 10 0 0 0 16 2z'/><circle cx='16' cy='12' r='4' fill='%23fff'/></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <canvas id="map" aria-label="Várostérkép"></canvas>
+
+  <div id="info" class="card">
+    <input id="cityName" maxlength="40" aria-label="Város neve" autocomplete="off" spellcheck="false">
+    <div id="stats">
+      <span title="Lakosság">👥 <b id="statPop">0</b></span>
+      <span title="Munkahelyek">💼 <b id="statJobs">0</b></span>
+      <span title="Úthálózat hossza">🛣️ <b id="statRoad">0 km</b></span>
+    </div>
+  </div>
+
+  <div id="menuWrap">
+    <button id="menuBtn" class="card round" aria-label="Menü" aria-haspopup="true" aria-expanded="false">☰</button>
+    <div id="menu" class="card" hidden>
+      <button data-action="new">🗺️ Új játék</button>
+      <button data-action="save">💾 Mentés a gépre</button>
+      <button data-action="load">📂 Mentés betöltése</button>
+      <hr>
+      <button data-action="help">❔ Súgó</button>
+    </div>
+  </div>
+  <input id="fileInput" type="file" accept=".json,application/json" hidden>
+
+  <div id="side">
+    <div class="card stack">
+      <button id="undo" aria-label="Visszavonás" title="Visszavonás (Ctrl+Z)">↶</button>
+      <button id="redo" aria-label="Mégis" title="Mégis (Ctrl+Y)">↷</button>
+    </div>
+    <div class="card stack">
+      <button id="zoomIn" aria-label="Nagyítás">+</button>
+      <button id="zoomOut" aria-label="Kicsinyítés">−</button>
+    </div>
+  </div>
+
+  <div id="scale"><span></span></div>
+  <div id="hint" class="card" role="status"></div>
+  <nav id="toolbar" class="card" aria-label="Eszköztár"></nav>
+
+  <dialog id="newDialog">
+    <form method="dialog">
+      <h2>Új játék</h2>
+      <p>A jelenlegi város elvész, ha nem mentetted el.</p>
+      <label>Város neve <input name="city" maxlength="40" value="Új Város"></label>
+      <label><input type="radio" name="terrain" value="river" checked> Folyó, tó és parkok</label>
+      <label><input type="radio" name="terrain" value="flat"> Üres síkság</label>
+      <menu>
+        <button value="cancel">Mégse</button>
+        <button value="ok" class="primary">Kezdés</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <dialog id="helpDialog">
+    <form method="dialog">
+      <h2>Súgó</h2>
+      <ul>
+        <li><b>Út / járda:</b> válassz eszközt, majd húzd a térképen (egyenes és 45°-os szakaszok).</li>
+        <li><b>Zóna:</b> húzz téglalapot. Épület akkor nő ki, ha 2 mezőn belül van út (az autópálya nem számít).</li>
+        <li><b>Bontás:</b> húzd végig az eltávolítandó elemeken.</li>
+        <li><b>Mozgatás:</b> ✋ eszköz, jobb / középső gomb, Szóköz + húzás, vagy két ujj.</li>
+        <li><b>Nagyítás:</b> görgő, csippentés vagy a + / − gombok.</li>
+        <li><b>Billentyűk:</b> 0–9, E, R eszközök · Ctrl+Z / Ctrl+Y · Ctrl+S mentés · Esc megszakítás.</li>
+      </ul>
+      <menu><button value="ok" class="primary">Rendben</button></menu>
+    </form>
+  </dialog>
+
+  <script src="js/model.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>
