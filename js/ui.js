@@ -33,22 +33,105 @@
   let drag = null;            // folyamatban lévő egy-mutatós művelet
   let pinch = null;
   let spaceDown = false;
+  let paused = false, speed = 1;
+  let followed = null;        // követett autó
   const pointers = new Map();
 
-  /* --- kirajzolás --- */
-  let queued = false;
-  function redraw() {
-    if (queued) return;
-    queued = true;
-    requestAnimationFrame(() => {
-      queued = false;
-      let preview = null;
-      if (drag && drag.kind === 'line') preview = { kind: 'line', a: drag.a, b: drag.b, width: tool.id === 'walk' ? 6 : ROADS[tool.id].width };
-      if (drag && drag.kind === 'rect') preview = { kind: 'rect', a: drag.a, b: drag.b, color: ZONES[tool.id].edge };
-      Renderer.draw(ctx, view, width, height, dpr, preview);
-      updateScale();
-    });
+  /* --- kirajzolás és animációs ciklus --- */
+  let dirty = true;
+  function redraw() { dirty = true; }
+
+  let last = null, hudTimer = 0, saveTimer = 0;
+  function frame(t) {
+    requestAnimationFrame(frame);
+    const dt = last === null ? 0 : Math.min(.1, (t - last) / 1000);
+    last = t;
+    if (!paused) Sim.update(dt * speed);
+    state.time = Sim.minutes;
+    if (followed) updateFollow();
+    if ((hudTimer += dt) > .25) { hudTimer = 0; updateHud(); }
+    if ((saveTimer += dt) > 10) { saveTimer = 0; autosave(); }
+    if (paused && !dirty && !followed) return;
+    dirty = false;
+    let preview = null;
+    if (drag && drag.kind === 'line') preview = { kind: 'line', a: drag.a, b: drag.b, width: tool.id === 'walk' ? 6 : ROADS[tool.id].width };
+    if (drag && drag.kind === 'rect') preview = { kind: 'rect', a: drag.a, b: drag.b, color: ZONES[tool.id].edge };
+    Renderer.draw(ctx, view, width, height, dpr, preview, followed);
+    updateScale();
   }
+
+  const setText = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
+  function updateHud() {
+    Sim.sync();
+    const d = Sim.stats(), fmt = n => n.toLocaleString('hu-HU');
+    setText('statPop', fmt(d.population));
+    setText('statJobs', fmt(d.jobs));
+    setText('statCars', fmt(d.cars));
+    setText('statRoad', (d.meters / 1000).toLocaleString('hu-HU', { maximumFractionDigits: 1 }) + ' km');
+    const m = Math.floor(Sim.minutes), night = Sim.darkness() > .5;
+    setText('time', String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60 - m % 5).padStart(2, '0'));
+    setText('dayNight', night ? '🌙' : '☀️');
+    document.body.classList.toggle('night', night);
+  }
+
+  /* --- autó követése --- */
+  const PLACE = { home: 'Otthonról', work: 'Munkahelyről', shop: 'Üzletből' };
+  function describe(car) {
+    const b = Sim.buildings.get(car.dest);
+    const to = car.toType === 'home' ? 'haza' : b && b.type === 'ind' ? 'a gyárba' : b && car.toType === 'shop' ? 'vásárolni' : 'az üzletbe';
+    return `🚗 ${PLACE[car.fromType]} ${to}`;
+  }
+  function follow(car) {
+    followed = car;
+    view.zoom = Math.max(view.zoom, 2);
+    $('followText').textContent = describe(car);
+    $('follow').hidden = false;
+    redraw();
+  }
+  function stopFollow() {
+    followed = null;
+    $('follow').hidden = true;
+    redraw();
+  }
+  function updateFollow() {
+    if (followed.done) { stopFollow(); hint('Az autó megérkezett'); return; }
+    view.x = followed.x;
+    view.y = followed.y;
+  }
+  $('followStop').addEventListener('click', stopFollow);
+  $('followCar').addEventListener('click', () => {
+    if (!Sim.cars.length) { hint('Most nincs autó az úton. Kell lakózóna, üzleti vagy gyárzóna és összekötő út.', 4000); return; }
+    // a leghosszabb hátralévő úttal rendelkezők közül választ, hogy legyen mit követni
+    const best = [...Sim.cars].filter(c => c !== followed).sort((a, b) => (b.pts.length - b.seg) - (a.pts.length - a.seg)).slice(0, 5);
+    follow(best[Math.random() * best.length | 0] || followed);
+  });
+  function carAt(px, py) {
+    const p = toWorld(px, py), limit = Math.max(8, 16 / view.zoom);
+    let found = null, best = limit;
+    for (const car of Sim.cars) {
+      const d = Math.hypot(car.x - p.x, car.y - p.y);
+      if (d < best) { found = car; best = d; }
+    }
+    return found;
+  }
+
+  /* --- idő --- */
+  $('pause').addEventListener('click', () => {
+    paused = !paused;
+    $('pause').setAttribute('aria-pressed', String(paused));
+    $('pause').textContent = paused ? '▶' : '⏸';
+    redraw();
+  });
+  $('speed').addEventListener('click', () => {
+    speed = speed === 4 ? 1 : speed * 2;
+    $('speed').textContent = speed + '×';
+  });
+  $('dayNight').addEventListener('click', () => {
+    Sim.setTime(Sim.darkness() > .5 ? 390 : 1100);
+    state.time = Sim.minutes;
+    updateHud();
+    redraw();
+  });
 
   function updateScale() {
     const perMeter = CELL * view.zoom / City.METERS_PER_CELL;
@@ -60,14 +143,11 @@
 
   let autosaveTimer = null;
   function changed() {
-    const d = City.derived(), fmt = n => n.toLocaleString('hu-HU');
-    $('statPop').textContent = fmt(d.population);
-    $('statJobs').textContent = fmt(d.jobs);
-    $('statRoad').textContent = (d.meters / 1000).toLocaleString('hu-HU', { maximumFractionDigits: 1 }) + ' km';
     $('undo').disabled = !City.canUndo();
     $('redo').disabled = !City.canRedo();
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(autosave, 500);
+    updateHud();
     redraw();
   }
   function autosave() {
@@ -155,6 +235,7 @@
     view.y = Math.min(H * CELL, Math.max(0, view.y));
   }
   function zoomAt(px, py, factor) {
+    if (followed) { px = width / 2; py = height / 2; }
     const before = toWorld(px, py);
     view.zoom = Math.min(4, Math.max(.25, view.zoom * factor));
     const after = toWorld(px, py);
@@ -191,6 +272,8 @@
       return;
     }
     if (pointers.size > 2) return;
+    const car = tool.id !== 'erase' && e.button === 0 ? carAt(e.clientX, e.clientY) : null;
+    if (car) { follow(car); return; }
     if (e.button === 1 || e.button === 2 || spaceDown || tool.id === 'pan') {
       drag = { kind: 'pan', id: e.pointerId, x: e.clientX, y: e.clientY };
     } else if (e.button === 0) {
@@ -225,6 +308,7 @@
     }
     if (!drag || drag.id !== e.pointerId) return;
     if (drag.kind === 'pan') {
+      if (followed && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 2) stopFollow();
       view.x -= (e.clientX - drag.x) / view.zoom;
       view.y -= (e.clientY - drag.y) / view.zoom;
       drag.x = e.clientX; drag.y = e.clientY;
@@ -303,6 +387,8 @@
   });
 
   function afterReplace(message) {
+    stopFollow();
+    Sim.reset();
     $('cityName').value = state.name;
     view.x = W * CELL / 2; view.y = H * CELL / 2;
     changed();
@@ -348,7 +434,8 @@
       return;
     }
     if (k === ' ') { if (e.target.tagName !== 'BUTTON') { spaceDown = true; e.preventDefault(); } return; }
-    if (k === 'escape') { cancelDrag(); closeMenu(); return; }
+    if (k === 'escape') { cancelDrag(); closeMenu(); stopFollow(); return; }
+    if (k === 'p') { $('pause').click(); return; }
     const t = TOOLS.find(t => t && t.key === k);
     if (t) select(t);
   });
@@ -365,8 +452,10 @@
   } catch (e) { console.warn('Az automatikus mentés nem olvasható:', e); }
   if (!restored) City.reset('Új Város', 'river');
   $('cityName').value = state.name;
+  Sim.reset();
   resize();
   changed();
   select(tool);
   if (restored) hint('A legutóbbi városod visszaállítva');
+  requestAnimationFrame(frame);
 })();

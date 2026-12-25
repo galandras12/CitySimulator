@@ -17,6 +17,13 @@
       <span title="Lakosság">👥 <b id="statPop">0</b></span>
       <span title="Munkahelyek">💼 <b id="statJobs">0</b></span>
       <span title="Úthálózat hossza">🛣️ <b id="statRoad">0 km</b></span>
+      <span title="Úton lévő autók">🚗 <b id="statCars">0</b></span>
+    </div>
+    <div id="clock">
+      <button id="dayNight" title="Ugrás estére / reggelre" aria-label="Ugrás estére vagy reggelre">☀️</button>
+      <b id="time">06:30</b>
+      <button id="pause" title="Szünet (P)" aria-label="Szünet" aria-pressed="false">⏸</button>
+      <button id="speed" title="Sebesség">1×</button>
     </div>
   </div>
 
@@ -32,7 +39,15 @@
   </div>
   <input id="fileInput" type="file" accept=".json,application/json" hidden>
 
+  <div id="follow" class="card" hidden>
+    <span id="followText"></span>
+    <button id="followStop" aria-label="Követés vége">✕</button>
+  </div>
+
   <div id="side">
+    <div class="card stack">
+      <button id="followCar" aria-label="Autó követése" title="Egy autó követése">🚗</button>
+    </div>
     <div class="card stack">
       <button id="undo" aria-label="Visszavonás" title="Visszavonás (Ctrl+Z)">↶</button>
       <button id="redo" aria-label="Mégis" title="Mégis (Ctrl+Y)">↷</button>
@@ -67,6 +82,9 @@
       <ul>
         <li><b>Út / járda:</b> válassz eszközt, majd húzd a térképen (egyenes és 45°-os szakaszok).</li>
         <li><b>Zóna:</b> húzz téglalapot. Épület akkor nő ki, ha 2 mezőn belül van út (az autópálya nem számít).</li>
+        <li><b>Forgalom:</b> a lakók a házaktól az üzletekbe és gyárakba autóznak, ha van összefüggő út.</li>
+        <li><b>Autó követése:</b> koppints egy autóra, vagy nyomd meg a 🚗 gombot.</li>
+        <li><b>Napszak:</b> a ☀️ / 🌙 gomb estére vagy reggelre ugrik; P = szünet.</li>
         <li><b>Bontás:</b> húzd végig az eltávolítandó elemeken.</li>
         <li><b>Mozgatás:</b> ✋ eszköz, jobb / középső gomb, Szóköz + húzás, vagy két ujj.</li>
         <li><b>Nagyítás:</b> görgő, csippentés vagy a + / − gombok.</li>
@@ -77,6 +95,7 @@
   </dialog>
 
   <script src="js/model.js"></script>
+  <script src="js/sim.js"></script>
   <script src="js/render.js"></script>
   <script src="js/ui.js"></script>
 </body>

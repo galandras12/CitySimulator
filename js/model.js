@@ -25,6 +25,7 @@ const City = (() => {
 
   const state = {
     name: 'Új Város',
+    time: 390,          // napszak percben (mentéshez)
     terrain: new Uint8Array(W * H),
     zones: new Map(),   // mezőindex -> zónatípus
     roads: new Map(),   // élkulcs -> úttípus
@@ -179,6 +180,7 @@ const City = (() => {
   /* --- új játék, mentés, betöltés --- */
   function reset(name, kind) {
     state.name = name || 'Új Város';
+    state.time = 390;
     state.terrain = new Uint8Array(W * H);
     state.zones = new Map();
     state.roads = new Map();
@@ -208,7 +210,7 @@ const City = (() => {
   function serialize() {
     return {
       app: 'CitySimulator', format: 1, savedAt: new Date().toISOString(),
-      name: state.name, width: W, height: H,
+      name: state.name, width: W, height: H, time: Math.round(state.time),
       terrain: rle(state.terrain),
       zones: [...state.zones].map(([i, t]) => [i, ZONE_KEYS.indexOf(t)]),
       roads: [...state.roads].map(([k, t]) => [k, ROAD_KEYS.indexOf(t)]),
@@ -257,6 +259,7 @@ const City = (() => {
     const paths = new Set(data.paths.map(validEdge));
 
     state.name = String(data.name || 'Névtelen város').slice(0, 40);
+    state.time = Number.isFinite(data.time) && data.time >= 0 && data.time < 1440 ? data.time : 390;
     state.terrain = terrain;
     state.zones = zones;
     state.roads = roads;

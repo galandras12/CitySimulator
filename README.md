@@ -7,6 +7,10 @@ Nincs build lépés és külső függőség.
 
 - **Utak:** kis utca, mellékút, nagy út, főút, többsávos út, kétirányú autópálya, járda
 - **Zónák:** lakó, üzleti, gyár – az épületek út közelében (2 mezőn belül) nőnek ki
+- **Animált építkezés:** a kijelölt zónában a házak fokozatosan, daruval épülnek fel
+- **Autós forgalom:** a lakók a házaktól az üzletekig és gyárakig autóznak; egy autó végig követhető
+- **Nappal és éjszaka** (egy nap 4 perc), éjjel csak az otthon lévő, ébren lévő lakók ablaka világít
+- Szünet, 2× / 4× sebesség, ugrás estére vagy reggelre
 - **Bontás**, visszavonás / mégis, nagyítás, mozgatás (egér, érintés, billentyűzet)
 - **Menü (jobb felül):** új játék, mentés fájlba, mentés betöltése, súgó
 - Automatikus mentés a böngészőben (`localStorage`)
