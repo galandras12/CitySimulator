@@ -1,11 +1,19 @@
 'use strict';
 /* Térkép kirajzolása Google Maps-szerű stílusban. */
 const Renderer = (() => {
-  const { W, H, CELL, DIRS, ROADS, ROAD_KEYS, TERRAIN, state, idx, inside, edgeKey, hash } = City;
-  const STREET_NAMES = ['Kossuth Lajos', 'Petőfi Sándor', 'Rákóczi', 'Ady Endre', 'Jókai Mór', 'Széchenyi', 'Arany János', 'Deák Ferenc',
-    'Bartók Béla', 'József Attila', 'Árpád', 'Dózsa György', 'Akácfa', 'Hársfa', 'Tölgyfa', 'Liliom', 'Vörösmarty', 'Kölcsey', 'Zrínyi', 'Bem József'];
-  const SUFFIX = { street: 'utca', side: 'utca', big: 'út', main: 'út', multilane: 'körút' };
-
+  const { CELL, DIRS, ROADS, ROAD_KEYS, TERRAIN, state, idx, inside, edgeKey, hash } = City;
+  const NAMES = {
+    hu: {
+      names: ['Kossuth Lajos', 'Petőfi Sándor', 'Rákóczi', 'Ady Endre', 'Jókai Mór', 'Széchenyi', 'Arany János', 'Deák Ferenc',
+        'Bartók Béla', 'József Attila', 'Árpád', 'Dózsa György', 'Akácfa', 'Hársfa', 'Tölgyfa', 'Liliom', 'Vörösmarty', 'Kölcsey', 'Zrínyi', 'Bem József'],
+      suffix: { street: 'utca', side: 'utca', big: 'út', main: 'út', multilane: 'körút' },
+    },
+    en: {
+      names: ['Church', 'Station', 'Victoria', 'Baker', 'Mill', 'Park', 'King’s', 'Queen’s', 'Albert', 'Windsor',
+        'Oak', 'Elm', 'Willow', 'Chestnut', 'Orchard', 'Meadow', 'Nelson', 'Wellington', 'Chapel', 'Kingsway'],
+      suffix: { street: 'Close', side: 'Lane', big: 'Street', main: 'Road', multilane: 'Avenue' },
+    },
+  };
   let runsCache = null, runsVersion = -1;
 
   // [nappali, éjszakai] színpárok; a kettő között a sötétség mértéke szerint keverünk.
@@ -19,6 +27,8 @@ const Renderer = (() => {
     main: ['#feefc3', '#5d5743'], mainEdge: ['#f2b63c', '#2a2a22'], mainMark: ['#f2b63c', '#a8925a'],
     multilane: ['#fde293', '#6c5f3f'], multilaneEdge: ['#e8a317', '#2a2822'], laneMark: ['#ffffff', '#b9b29c'], laneLine: ['#d18e0b', '#c49a45'],
     highway: ['#f8a85c', '#8a6143'], highwayEdge: ['#d9731f', '#2b221d'], median: ['#fff4e5', '#b8ab9b'], green: ['#5f9e6e', '#3f6b52'], arrow: ['#8a4310', '#f0d3b0'],
+    drive: ['#cfd3d8', '#3d4a5c'], walk: ['#e6dfd1', '#43506a'], parking: ['#e4e6ea', '#333e50'], stall: ['#ffffff', '#6b7890'],
+    yard: ['#dcd9e3', '#35354a'], pool: ['#81d4fa', '#1f5673'], tree: ['#a5cf9c', '#2f5443'], door: ['#8d6e63', '#c59a7a'],
     res: ['#dcefd9', '#27393a'], resEdge: ['#81b978', '#4f7a58'], com: ['#fdf0d5', '#3a3732'], comEdge: ['#e3b04b', '#8a7240'],
     ind: ['#e6e1ee', '#302f41'], indEdge: ['#9d8cbc', '#655a85'],
     resB: ['#e8e4dc', '#38465a'], resBE: ['#c9c2b4', '#55657d'], comB: ['#fbe3b5', '#4d4534'], comBE: ['#e0bd7a', '#75643f'],
@@ -40,7 +50,7 @@ const Renderer = (() => {
     const build = (has, typeOf) => {
       const out = [];
       for (const key of has.keys()) {
-        const i = key >> 2, d = key & 3, x = i % W, y = (i / W) | 0;
+        const W = City.W, i = key >> 2, d = key & 3, x = i % W, y = (i / W) | 0;
         const [dx, dy] = DIRS[d], type = typeOf(key);
         const same = (nx, ny) => inside(nx, ny) && has.has(edgeKey(nx, ny, d)) && typeOf(edgeKey(nx, ny, d)) === type;
         if (same(x - dx, y - dy)) continue;
@@ -86,47 +96,73 @@ const Renderer = (() => {
     ctx.fillText(glyph, x, y + .5);
   }
 
-  function building(ctx, i, type, x, y, detail) {
-    const c = CELL;
-    for (const [bx, by, bw, bh] of Sim.footprint(i, type)) rect(ctx, x + bx, y + by, bw, bh, C[type + 'B'], C[type + 'BE']);
-    if (type === 'com') {
-      if (detail && hash(i, 2) < .2) {
-        const kinds = [['#4285f4', '€'], ['#f29900', '☕'], ['#1e8e3e', '✚'], ['#4285f4', 'P']];
-        const [color, glyph] = kinds[Math.floor(hash(i, 3) * kinds.length)];
-        pin(ctx, x + c / 2, y + c / 2, color, glyph);
+  const PARKED = ['#e53935', '#1e88e5', '#ffffff', '#37474f', '#fbc02d', '#43a047', '#8e24aa', '#90a4ae'];
+  const PINS = [['#4285f4', '€'], ['#f29900', '☕'], ['#1e8e3e', '✚'], ['#4285f4', 'P']];
+
+  const circle = (ctx, x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
+
+  function partColors(type, kind) {
+    return kind === 'annex' ? [C[type === 'ind' ? 'indRoof' : type + 'B'], C[type + 'BE']] : [C[type + 'B'], C[type + 'BE']];
+  }
+
+  // Telek rajzolása a saját (utca felé forgatott) koordináta-rendszerében.
+  function inLot(ctx, lot, fn) {
+    ctx.save();
+    ctx.translate((lot.x + lot.w / 2) * CELL, (lot.y + lot.h / 2) * CELL);
+    ctx.rotate(Lots.ANGLE[lot.dir]);
+    fn();
+    ctx.restore();
+  }
+
+  function building(ctx, b, detail) {
+    const { plan, type, lot } = b;
+    inLot(ctx, lot, () => {
+      for (const g of plan.ground) rect(ctx, g.u, g.v, g.w, g.h, C[g.k]);
+      if (detail) for (const d of plan.deco) if (d.kind === 'stall') rect(ctx, d.u, d.v, .7, d.h, C.stall);
+      for (const q of plan.parts) rect(ctx, q.u, q.v, q.w, q.h, ...partColors(type, q.k));
+      rect(ctx, plan.door.u - 1.8, plan.door.v - 1.6, 3.6, 1.8, C.door);
+      if (!detail) return;
+      for (const d of plan.deco) {
+        if (d.kind === 'tree') circle(ctx, d.u, d.v, d.r, C.tree);
+        else if (d.kind === 'awning') rect(ctx, d.u, d.v - .5, d.w, 2.4, d.color);
+        else if (d.kind === 'car') { rect(ctx, d.u - 2.1, d.v - 3.6, 4.2, 7.2, PARKED[d.color], 'rgba(0,0,0,.4)'); }
+        else if (d.kind === 'roof') rect(ctx, d.u, d.v, d.w, 2.5, C.indRoof);
+        else if (d.kind === 'silo') { circle(ctx, d.u, d.v, d.r, C.indB); ctx.strokeStyle = C.chimney; ctx.lineWidth = 1; ctx.stroke(); }
+        else if (d.kind === 'chimney') circle(ctx, d.u, d.v, d.r, C.chimney);
       }
-    } else if (type === 'ind') {
-      if (hash(i, 1) < .6) rect(ctx, x + 4, y + 6, c - 12, 3, C.indRoof);
-      if (detail && hash(i, 4) < .25) {
-        ctx.fillStyle = C.chimney;
-        ctx.beginPath(); ctx.arc(x + c - 7, y + 8, 3.5, 0, Math.PI * 2); ctx.fill();
-      }
+    });
+    if (detail && plan.pin) {
+      const [x, y] = Lots.toWorld(lot, plan.pin.u, plan.pin.v);
+      pin(ctx, x, y, ...PINS[plan.pin.kind]);
     }
   }
 
   // Építkezés: alapozás → falak emelkednek állványzattal és daruval → kész ház.
-  function construction(ctx, i, type, x, y, p) {
-    const parts = Sim.footprint(i, type);
-    rect(ctx, x + 1, y + 1, CELL - 2, CELL - 2, 'rgba(176,137,104,.45)');
-    ctx.setLineDash([2, 2]);
-    ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 1;
-    for (const [bx, by, bw, bh] of parts) ctx.strokeRect(x + bx, y + by, bw, bh);
-    ctx.setLineDash([]);
+  function construction(ctx, b, p) {
+    const { plan, type, lot } = b;
     const rise = Math.max(0, Math.min(1, (p - .2) / .7));
-    if (rise > 0)
-      for (const [bx, by, bw, bh] of parts) {
-        const h = bh * rise;
-        rect(ctx, x + bx, y + by + bh - h, bw, h, C[type + 'B'], C[type + 'BE']);
+    inLot(ctx, lot, () => {
+      rect(ctx, -plan.L / 2 + 1, -plan.D / 2 + 1, plan.L - 2, plan.D - 2, 'rgba(176,137,104,.45)');
+      ctx.setLineDash([2, 2]);
+      ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 1;
+      for (const q of plan.parts) ctx.strokeRect(q.u, q.v, q.w, q.h);
+      ctx.setLineDash([]);
+      if (rise <= 0) return;
+      for (const q of plan.parts) {
+        const h = q.h * rise, top = q.v + q.h - h;
+        rect(ctx, q.u, top, q.w, h, ...partColors(type, q.k));
         ctx.strokeStyle = '#f29900'; ctx.lineWidth = .7;
         ctx.beginPath();
-        for (let sx = 0; sx <= bw; sx += 4) { ctx.moveTo(x + bx + sx, y + by + bh - h - 2); ctx.lineTo(x + bx + sx, y + by + bh); }
-        ctx.moveTo(x + bx, y + by + bh - h); ctx.lineTo(x + bx + bw, y + by + bh - h);
+        for (let s = 0; s <= q.w; s += 4) { ctx.moveTo(q.u + s, top - 2); ctx.lineTo(q.u + s, q.v + q.h); }
+        ctx.moveTo(q.u, top); ctx.lineTo(q.u + q.w, top);
         ctx.stroke();
       }
+    });
     // daru
-    const swing = Math.sin(Sim.now * 1.6 + i) * 7, mx = x + 4, top = y - 3;
+    const swing = Math.sin(Sim.now * 1.6 + lot.x + lot.y) * 7;
+    const mx = lot.x * CELL + 4, bottom = (lot.y + lot.h) * CELL - 3, top = lot.y * CELL - 3;
     ctx.strokeStyle = '#f9ab00'; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(mx, y + CELL - 3); ctx.lineTo(mx, top); ctx.lineTo(mx + 15, top); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(mx, bottom); ctx.lineTo(mx, top); ctx.lineTo(mx + 15, top); ctx.stroke();
     ctx.lineWidth = .6;
     ctx.beginPath(); ctx.moveTo(mx + 9 + swing * .5, top); ctx.lineTo(mx + 9 + swing * .5, top + 8 + Math.abs(swing)); ctx.stroke();
     rect(ctx, mx + 7.5 + swing * .5, top + 8 + Math.abs(swing), 3, 3, '#6d4c41');
@@ -182,7 +218,7 @@ const Renderer = (() => {
 
   // Terep "marching squares" eljárással: a mezőközepek alapján egyenes és 45°-os partvonal.
   function terrain(ctx, kind, color, x0, y0, x1, y1) {
-    const is = (x, y) => state.terrain[idx(Math.min(W - 1, Math.max(0, x)), Math.min(H - 1, Math.max(0, y)))] === kind;
+    const is = (x, y) => state.terrain[idx(Math.min(City.W - 1, Math.max(0, x)), Math.min(City.H - 1, Math.max(0, y)))] === kind;
     ctx.fillStyle = ctx.strokeStyle = color;
     ctx.beginPath();
     for (let y = y0 - 1; y <= y1; y++)
@@ -191,7 +227,7 @@ const Renderer = (() => {
         const flags = corners.map(([cx, cy]) => is(cx, cy));
         if (!flags.includes(true)) continue;
         const pts = [];
-        const at = (cx, cy) => [Math.min(W, Math.max(0, cx + .5)) * CELL, Math.min(H, Math.max(0, cy + .5)) * CELL];
+        const at = (cx, cy) => [Math.min(City.W, Math.max(0, cx + .5)) * CELL, Math.min(City.H, Math.max(0, cy + .5)) * CELL];
         for (let i = 0; i < 4; i++) {
           const [ax, ay] = corners[i], [bx, by] = corners[(i + 1) % 4];
           if (flags[i]) pts.push(at(ax, ay));
@@ -210,6 +246,7 @@ const Renderer = (() => {
     const z = view.zoom, dark = Sim.darkness();
     mix(dark);
     Sim.sync();
+    const W = City.W, H = City.H;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = C.outside;
     ctx.fillRect(0, 0, width, height);
@@ -235,19 +272,36 @@ const Renderer = (() => {
       ctx.stroke();
     }
 
-    const lit = [];
+    // zónaszínezés soronként összevont téglalapokkal
     for (let y = y0; y <= y1; y++)
-      for (let x = x0; x <= x1; x++) {
-        const i = idx(x, y), type = state.zones.get(i);
-        if (!type) continue;
-        rect(ctx, x * CELL, y * CELL, CELL + .3, CELL + .3, C[type]);
-        const b = Sim.buildings.get(i), p = b ? Sim.progress(b) : 0;
-        if (p >= 1) {
-          building(ctx, i, type, x * CELL, y * CELL, z > .7);
-          if (b.windows) lit.push(b.windows);
-        } else if (p > 0) construction(ctx, i, type, x * CELL, y * CELL, p);
-        else rect(ctx, x * CELL + 9, y * CELL + 9, 6, 6, C[type + 'Edge']);
+      for (let x = x0; x <= x1;) {
+        const type = state.zones.get(idx(x, y));
+        let n = 1;
+        while (x + n <= x1 && state.zones.get(idx(x + n, y)) === type) n++;
+        if (type) rect(ctx, x * CELL, y * CELL, n * CELL + .3, CELL + .3, C[type]);
+        x += n;
       }
+    const lit = [], far = z < .45, covered = new Set();
+    for (const b of Sim.buildings.values()) {
+      const l = b.lot;
+      if (l.x > x1 || l.y > y1 || l.x + l.w < x0 || l.y + l.h < y0) continue;
+      const p = Sim.progress(b);
+      if (p <= 0) continue;
+      // messziről elég telkenként egyetlen tömb
+      if (far) { rect(ctx, l.x * CELL + 3, l.y * CELL + 3, l.w * CELL - 6, l.h * CELL - 6, C[b.type + 'B']); continue; }
+      for (const c of Lots.cellsOf(l, W)) covered.add(c);
+      if (p >= 1) {
+        building(ctx, b, z > .7);
+        if (b.windows) lit.push(b.windows);
+      } else construction(ctx, b, p);
+    }
+    // még be nem épített zónamezők jelölése
+    if (!far)
+      for (let y = y0; y <= y1; y++)
+        for (let x = x0; x <= x1; x++) {
+          const i = idx(x, y), type = state.zones.get(i);
+          if (type && !covered.has(i)) rect(ctx, x * CELL + 9, y * CELL + 9, 6, 6, C[type + 'Edge']);
+        }
     if (z > .4) lit.forEach(list => windows(ctx, list));
 
     const { roads, paths } = runs();
@@ -311,7 +365,7 @@ const Renderer = (() => {
   // A felirat helye: a középhez legközelebbi, kereszteződéstől mentes rész.
   function freeSpot(r, textWidth) {
     const [dx, dy] = DIRS[r.d], step = CELL * Math.hypot(dx, dy);
-    const x = (r.key >> 2) % W, y = (r.key >> 2) / W | 0;
+    const x = (r.key >> 2) % City.W, y = (r.key >> 2) / City.W | 0;
     const half = textWidth / 2 / step, mid = r.n / 2;
     for (let off = 0; off <= mid; off += .5)
       for (const t of off ? [mid - off, mid + off] : [mid]) {
@@ -328,6 +382,7 @@ const Renderer = (() => {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
+    const W = City.W, street = NAMES[state.streetLang];
     for (const t of ROAD_KEYS)
       for (const r of roads[t]) {
         const x = (r.key >> 2) % W, y = (r.key >> 2) / W | 0;
@@ -337,7 +392,7 @@ const Renderer = (() => {
         ctx.font = highway ? 'bold 9px Roboto, Arial, sans-serif' : `500 ${t === 'street' ? 7 : 8.5}px Roboto, Arial, sans-serif`;
         const name = highway
           ? 'M' + (1 + Math.floor(hash(line, 9) * 7))
-          : STREET_NAMES[Math.floor(hash(line, r.d + 11) * STREET_NAMES.length)] + ' ' + SUFFIX[t];
+          : street.names[Math.floor(hash(line, r.d + 11) * street.names.length)] + ' ' + street.suffix[t];
         const at = freeSpot(r, highway ? 20 : ctx.measureText(name).width);
         if (at === null) continue;
         ctx.save();

@@ -1,0 +1,251 @@
+'use strict';
+/* Telkek: a zónamezőket utcára néző telkekre osztja, és megtervezi az épületeket.
+   Saját (kanonikus) koordináták: u az utcával párhuzamos, v az utca felé nő, (0,0) a telek közepe. */
+const Lots = (() => {
+  const C = 24;
+  const FRONT = [[0, 1], [0, -1], [1, 0], [-1, 0]]; // az utca iránya: D, É, K, Ny
+  const ANGLE = [0, Math.PI, -Math.PI / 2, Math.PI / 2];
+
+  function rng(seed) {
+    let s = (seed * 2654435761) >>> 0 || 1;
+    return () => {
+      s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0;
+      return s / 4294967296;
+    };
+  }
+
+  const cellsOf = (l, W) => {
+    const out = [];
+    for (let y = l.y; y < l.y + l.h; y++) for (let x = l.x; x < l.x + l.w; x++) out.push(y * W + x);
+    return out;
+  };
+  const frontCells = l => {
+    const out = [];
+    if (l.dir < 2) for (let x = l.x; x < l.x + l.w; x++) out.push([x, l.dir ? l.y : l.y + l.h - 1]);
+    else for (let y = l.y; y < l.y + l.h; y++) out.push([l.dir === 2 ? l.x + l.w - 1 : l.x, y]);
+    return out;
+  };
+
+  /* Érvénytelen telkek törlése, majd a szabad, utca melletti zónamezők felosztása.
+     A meglévő telkek megmaradnak, így bővítéskor nem rendeződik át a város. */
+  function update({ W, H, lots, zones, roadCells, blocked }) {
+    const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
+    const road = (x, y) => inside(x, y) && roadCells.has(y * W + x);
+    const taken = new Set();
+    for (const [key, l] of lots) {
+      const cells = cellsOf(l, W);
+      const [fx, fy] = FRONT[l.dir];
+      if (cells.every(i => zones.get(i) === l.type && !blocked.has(i) && !taken.has(i)) && frontCells(l).every(([x, y]) => road(x + fx, y + fy)))
+        for (const i of cells) taken.add(i);
+      else lots.delete(key);
+    }
+
+    const candidates = [...zones.keys()].filter(i => !taken.has(i)).sort((a, b) => a - b);
+    for (let dir = 0; dir < 4; dir++) {
+      const [fx, fy] = FRONT[dir];
+      const [ax, ay] = dir < 2 ? [1, 0] : [0, 1];
+      for (const i of candidates) {
+        const x = i % W, y = (i / W) | 0, type = zones.get(i);
+        const free = (cx, cy) => {
+          const c = cy * W + cx;
+          return inside(cx, cy) && zones.get(c) === type && !taken.has(c) && !blocked.has(c);
+        };
+        if (!free(x, y) || !road(x + fx, y + fy)) continue;
+        const r = rng(i + 17);
+
+        // mennyi hely van az utca mentén és hátrafelé
+        let maxAlong = 1;
+        while (maxAlong < 7 && free(x + ax * maxAlong, y + ay * maxAlong) && road(x + ax * maxAlong + fx, y + ay * maxAlong + fy)) maxAlong++;
+        let room = 1;
+        while (room < 12 && free(x - fx * room, y - fy * room)) room++;
+        const twoStreets = road(x - fx * room, y - fy * room);
+        let maxDepth = room;
+        if (twoStreets && (type === 'res' || room > 4)) maxDepth = Math.ceil(room / 2);
+
+        let along, depth;
+        const pick = r();
+        if (type === 'res') {
+          along = pick < .72 ? 1 : 2;
+          depth = 2;
+        } else if (type === 'com') {
+          if (maxAlong >= 4 && maxDepth >= 3 && pick < .75) { along = 4 + (r() * 4 | 0); depth = 5; }      // pláza
+          else if (maxAlong >= 3 && maxDepth >= 2) { along = 3 + (r() * 2 | 0); depth = 3; }               // üzletudvar
+          else { along = 1 + (r() * 3 | 0); depth = 2; }                                                   // üzletsor
+        } else {
+          along = 2 + (r() * 3 | 0);
+          depth = 2 + (r() * 3 | 0);
+        }
+        along = Math.min(along, maxAlong);
+        depth = Math.min(depth, maxDepth);
+        // üzlet és gyár ne hagyjon maga mögött használhatatlan egysoros csíkot
+        if (type !== 'res' && maxDepth <= 5 && maxDepth - depth <= 1) depth = maxDepth;
+        // a hátsó sorok csak a teljes szélességben szabad részig nyúlhatnak
+        let d = 1;
+        const rowFree = j => Array.from({ length: along }, (_, k) => free(x + ax * k - fx * j, y + ay * k - fy * j)).every(Boolean);
+        while (d < depth && rowFree(d)) d++;
+
+        const xs = [x, x + ax * (along - 1) - fx * (d - 1)], ys = [y, y + ay * (along - 1) - fy * (d - 1)];
+        const lot = { x: Math.min(...xs), y: Math.min(...ys), w: Math.abs(xs[0] - xs[1]) + 1, h: Math.abs(ys[0] - ys[1]) + 1, dir, type };
+        lots.set(lot.y * W + lot.x, lot);
+        for (const c of cellsOf(lot, W)) taken.add(c);
+      }
+    }
+  }
+
+  /* Kanonikus koordináta -> világkoordináta */
+  function toWorld(l, u, v) {
+    const cx = (l.x + l.w / 2) * C, cy = (l.y + l.h / 2) * C;
+    if (l.dir === 0) return [cx + u, cy + v];
+    if (l.dir === 1) return [cx - u, cy - v];
+    if (l.dir === 2) return [cx + v, cy - u];
+    return [cx - v, cy + u];
+  }
+
+  /* --- épülettervek --- */
+  const box = (u0, v0, u1, v1, k = 'main') => ({ u: u0, v: v0, w: u1 - u0, h: v1 - v0, k });
+
+  function plan(l, seed) {
+    const r = rng(seed * 7 + l.w * 31 + l.h);
+    const along = l.dir < 2 ? l.w : l.h, deep = l.dir < 2 ? l.h : l.w;
+    const L = along * C, D = deep * C;
+    const p = { L, D, along, deep, ground: [], parts: [], deco: [], windows: [], door: null, drive: null, pin: null };
+    ({ res: planHome, com: planShop, ind: planFactory })[l.type](p, r);
+    return p;
+  }
+
+  const tree = (p, u, v, rad) => p.deco.push({ kind: 'tree', u, v, r: rad });
+  const parked = (p, u, v, r) => p.deco.push({ kind: 'car', u, v, color: Math.floor(r() * 8) });
+
+  function planHome(p, r) {
+    const { L, D, along, deep } = p, front = D / 2, back = -D / 2;
+    const side = r() < .5 ? -1 : 1;                    // melyik oldalon a kocsibejáró
+    const du = side * (L / 2 - 4.5);
+    const hx0 = side > 0 ? -L / 2 + 2 : -L / 2 + 10, hx1 = side > 0 ? L / 2 - 10 : L / 2 - 2;
+    const setback = 3 + r() * 3;
+    const depth = deep === 1 ? 10 + r() * 4 : 14 + r() * 8;
+    const v1 = front - setback, v0 = Math.max(back + 2, v1 - depth), hw = hx1 - hx0;
+    const shape = Math.floor(r() * (along > 1 ? 5 : 4));
+    if (shape === 0) p.parts.push(box(hx0, v0, hx1, v1));
+    else if (shape === 1) {                            // L alak
+      const wing = hw * (.4 + r() * .15);
+      p.parts.push(box(hx0, v1 - (v1 - v0) * .6, hx1, v1), box(side > 0 ? hx0 : hx1 - wing, v0, side > 0 ? hx0 + wing : hx1, v1 - (v1 - v0) * .6));
+    } else if (shape === 2) {                          // keskenyebb ház hátsó toldalékkal
+      p.parts.push(box(hx0 + 1, v0 + 4, hx1 - 1, v1), box(hx0 + hw * .25, v0, hx0 + hw * .7, v0 + 4, 'annex'));
+    } else if (shape === 3) {                          // lépcsőzetes ikertömb
+      p.parts.push(box(hx0, v0, hx0 + hw * .55, v1 - 3), box(hx0 + hw * .55, v0 + 3, hx1, v1));
+    } else {                                           // U alak (széles telken)
+      const wing = hw * .26;
+      p.parts.push(box(hx0, v0, hx1, v0 + (v1 - v0) * .45), box(hx0, v0 + (v1 - v0) * .45, hx0 + wing, v1), box(hx1 - wing, v0 + (v1 - v0) * .45, hx1, v1));
+    }
+    // egyetlen bejárat: az utca felőli legelső falon
+    const facade = p.parts.reduce((a, b) => (b.v + b.h > a.v + a.h + .1 || (Math.abs(b.v + b.h - a.v - a.h) <= .1 && b.w > a.w) ? b : a));
+    p.door = { u: facade.u + facade.w / 2, v: facade.v + facade.h };
+    p.ground.push({ ...box(p.door.u - 1.2, p.door.v, p.door.u + 1.2, front), k: 'walk' });
+
+    let garageV = front - 8;
+    if (r() < .45) {                                   // garázs a bejáró végén
+      garageV = front - 11 - r() * 3;
+      p.parts.push(box(du - 3.8, Math.max(back + 2, garageV - 9), du + 3.8, garageV, 'annex'));
+    }
+    p.drive = { u: du, v: garageV };
+    p.ground.push({ ...box(du - 3, garageV, du + 3, front), k: 'drive' });
+
+    if (deep > 1) {
+      const yard = v0 - back;
+      if (yard > 12 && r() < .55) p.parts.push(box(-side * (L / 2 - 12) - 5, back + 2, -side * (L / 2 - 12) + 5, back + 9 + r() * 3, 'annex'));
+      if (yard > 14 && r() < .18) p.ground.push({ ...box(side * 1, back + 3, side * 1 + 8, back + 9), k: 'pool' });
+      for (let n = r() * 3 | 0; n >= 0; n--) tree(p, (r() - .5) * (L - 8), back + 4 + r() * Math.max(1, yard - 8), 2 + r() * 2);
+    } else if (r() < .5) tree(p, -side * (L / 2 - 4), front - 3, 2);
+
+    for (const q of p.parts) {
+      if (q.k !== 'main') continue;
+      for (const [u, v] of [[q.u + q.w * .22, q.v + q.h - .6], [q.u + q.w * .78, q.v + q.h - .6], [q.u + .6, q.v + q.h * .45], [q.u + q.w - .6, q.v + q.h * .55], [q.u + q.w * .5, q.v + .6]])
+        p.windows.push({ u, v });
+    }
+  }
+
+  function planShop(p, r) {
+    const { L, D, along, deep } = p, front = D / 2, back = -D / 2;
+    const AWNINGS = ['#e57373', '#64b5f6', '#81c784', '#ffb74d', '#ba68c8'];
+    const awning = (u0, u1, v) => p.deco.push({ kind: 'awning', u: u0, v, w: u1 - u0, color: AWNINGS[r() * AWNINGS.length | 0] });
+    const carpark = (u0, v0, u1, v1) => {
+      p.ground.push({ ...box(u0, v0, u1, v1), k: 'parking' });
+      for (let v = v0 + 3; v + 9 <= v1; v += 13)
+        for (let u = u0 + 3; u + 5 <= u1; u += 7) {
+          p.deco.push({ kind: 'stall', u, v, h: 8 });
+          if (r() < .4) parked(p, u + 3.2, v + 4, r);
+        }
+    };
+    p.drive = { u: 0, v: front - 5 };
+    if (deep === 1) {                                  // szorosan egymás melletti üzletsor
+      p.ground.push({ ...box(-L / 2, front - 6, L / 2, front), k: 'parking' });
+      const units = Math.max(1, Math.round(L / 16)), uw = (L - 1) / units;
+      for (let n = 0; n < units; n++) {
+        const u0 = -L / 2 + .5 + n * uw;
+        p.parts.push(box(u0, back + 2 + (r() * 3 | 0), u0 + uw, front - 7));
+        awning(u0 + 1, u0 + uw - 1, front - 7);
+      }
+    } else if (along >= 4 && deep >= 3) {              // pláza nagy parkolóval
+      const mid = back + D * (.44 + r() * .1);
+      p.parts.push(box(-L / 2 + 3, back + 3, L / 2 - 3, mid));
+      let left = -L / 2 + 2;
+      if (r() < .5) {                                  // L alakú oldalszárny
+        p.parts.push(box(-L / 2 + 3, mid, -L / 2 + 3 + C, front - 8));
+        left += C + 3;
+      }
+      awning(-12, 12, mid);
+      carpark(left, mid + 4, L / 2 - 2, front - 1);
+      p.drive = { u: L / 2 - 8, v: front - 8 };
+    } else if (along >= 3) {                           // üzletudvar: kis egységek a parkoló körül
+      const wing = 17;
+      const n = Math.max(2, Math.round(L / 24)), uw = (L - 4) / n;
+      for (let k = 0; k < n; k++) p.parts.push(box(-L / 2 + 2 + k * uw, back + 2, -L / 2 + 1 + (k + 1) * uw, back + 17));
+      for (const s of [-1, 1]) {
+        const u0 = s < 0 ? -L / 2 + 2 : L / 2 - 2 - wing;
+        p.parts.push(box(u0, back + 18, u0 + wing, front - 4, 'annex'));
+      }
+      carpark(-L / 2 + wing + 3, back + 18, L / 2 - wing - 3, front - 1);
+    } else {                                           // üzlet raktárral és kis parkolóval
+      const mid = back + D * .58;
+      p.parts.push(box(-L / 2 + 2, mid - 14 - r() * 6, L / 2 - 2, mid));
+      p.parts.push(box(-L / 2 + 3, back + 2, -L / 2 + 13 + r() * 6, back + 10, 'annex'));
+      awning(-L / 2 + 4, L / 2 - 4, mid);
+      carpark(-L / 2 + 1, mid + 3, L / 2 - 1, front - 1);
+    }
+    const main = p.parts[0];
+    p.door = { u: p.parts.length && deep > 1 ? 0 : main.u + main.w / 2, v: deep > 1 && along >= 3 && !(along >= 4 && deep >= 3) ? back + 17 : main.v + main.h };
+    if (r() < .35) p.pin = { u: main.u + main.w / 2, v: main.v + main.h / 2, kind: r() * 4 | 0 };
+  }
+
+  function planFactory(p, r) {
+    const { L, D, along, deep } = p, front = D / 2, back = -D / 2;
+    p.ground.push({ ...box(-L / 2 + 1, back + 1, L / 2 - 1, front), k: 'yard' });
+    const side = r() < .5 ? -1 : 1;
+    const gate = side * (L / 2 - 7);
+    p.drive = { u: gate, v: front - 9 };
+    p.ground.push({ ...box(gate - 4, front - 10, gate + 4, front), k: 'drive' });
+    const hallFront = deep === 1 ? front - 7 : back + D * (.55 + r() * .2);
+    const shape = along > 1 && deep > 1 ? r() * 3 | 0 : 0;
+    if (shape === 0) p.parts.push(box(-L / 2 + 3, back + 3, L / 2 - 3, hallFront));
+    else if (shape === 1) {                            // két párhuzamos csarnok
+      p.parts.push(box(-L / 2 + 3, back + 3, -2, hallFront), box(2, back + 3, L / 2 - 3, hallFront - r() * 6));
+    } else {                                           // L alakú csarnok
+      p.parts.push(box(-L / 2 + 3, back + 3, L / 2 - 3, back + (hallFront - back) * .55),
+        box(side > 0 ? -L / 2 + 3 : 1, back + (hallFront - back) * .55, side > 0 ? -1 : L / 2 - 3, hallFront));
+    }
+    const main = p.parts[0];
+    p.door = { u: main.u + main.w / 2, v: main.v + main.h };
+    for (let v = back + 7; v < hallFront - 6; v += 8) p.deco.push({ kind: 'roof', u: main.u + 3, v, w: main.w - 6 });
+    if (deep > 1) {
+      const ou = -side * (L / 2 - 11);
+      if (r() < .7) p.parts.push(box(ou - 8, front - 13, ou + 8, front - 3, 'annex'));   // iroda
+      if (r() < .5 && front - hallFront > 16) {
+        const n = 1 + (r() * 3 | 0);
+        for (let k = 0; k < n; k++) p.deco.push({ kind: 'silo', u: gate - side * (10 + k * 9), v: hallFront + 7, r: 4 });
+      }
+    }
+    if (r() < .5) p.deco.push({ kind: 'chimney', u: main.u + main.w - 6, v: main.v + 6, r: 3.5 });
+  }
+
+  return { C, FRONT, ANGLE, update, cellsOf, frontCells, toWorld, plan };
+})();

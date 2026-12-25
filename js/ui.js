@@ -1,14 +1,17 @@
 'use strict';
 /* Kezelőfelület: eszköztár, egér/érintés, menü, mentés. */
 (() => {
-  const { W, H, CELL, ROADS, ZONES, state } = City;
+  const { CELL, ROADS, ZONES, state } = City;
+  const t = I18N.t;
   const AUTOSAVE_KEY = 'citysimulator-autosave';
   const SEEN_KEY = 'citysimulator-seen-version';
+  const LANG_KEY = 'citysimulator-language';
+  let hasCity = false;        // amíg nincs elindított város, nem mentünk
   const $ = id => document.getElementById(id);
   const canvas = $('map'), ctx = canvas.getContext('2d'), toolbar = $('toolbar');
 
   const TOOLS = [
-    { id: 'pan', key: '0', label: 'Mozgatás', icon: '✋', hint: 'Húzd a térképet' },
+    { id: 'pan', key: '0', icon: '✋', hint: 'panHint' },
     null,
     { id: 'street', key: '1', road: true },
     { id: 'side', key: '2', road: true },
@@ -16,19 +19,17 @@
     { id: 'main', key: '4', road: true },
     { id: 'multilane', key: '5', road: true },
     { id: 'highway', key: '6', road: true },
-    { id: 'walk', key: '7', label: 'Járda', road: true },
+    { id: 'walk', key: '7', road: true },
     null,
-    { id: 'res', key: '8', zone: true, label: 'Lakó' },
-    { id: 'com', key: '9', zone: true, label: 'Üzleti' },
-    { id: 'ind', key: 'r', zone: true, label: 'Gyár' },
+    { id: 'res', key: '8', zone: true },
+    { id: 'com', key: '9', zone: true },
+    { id: 'ind', key: 'r', zone: true },
     null,
-    { id: 'erase', key: 'e', label: 'Bontás', icon: '🧹', hint: 'Húzd végig a bontandó elemeken' },
-  ].map(t => t && Object.assign(t, {
-    label: t.label || ROADS[t.id].name,
-    hint: t.hint || (t.road ? 'Húzd a térképen a vonal megrajzolásához' : 'Húzz téglalapot a zóna kijelöléséhez'),
-  }));
+    { id: 'erase', key: 'e', icon: '🧹', hint: 'eraseHint' },
+  ].map(x => x && Object.assign(x, { hint: x.hint || (x.road ? 'roadHint' : 'zoneHint') }));
+  const LOCKED = [['services', '🏛️'], ['companies', '🏢'], ['sights', '🎡'], ['transit', '🚌']];
 
-  const view = { x: W * CELL / 2, y: H * CELL / 2, zoom: 1.2 };
+  const view = { x: City.W * CELL / 2, y: City.H * CELL / 2, zoom: 1.2 };
   let width = 0, height = 0, dpr = 1;
   let tool = TOOLS.find(t => t && t.id === 'side');
   let drag = null;            // folyamatban lévő egy-mutatós művelet
@@ -64,11 +65,11 @@
   const setText = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
   function updateHud() {
     Sim.sync();
-    const d = Sim.stats(), fmt = n => n.toLocaleString('hu-HU');
+    const d = Sim.stats(), fmt = n => n.toLocaleString(t('locale'));
     setText('statPop', fmt(d.population));
     setText('statJobs', fmt(d.jobs));
     setText('statCars', fmt(d.cars));
-    setText('statRoad', (d.meters / 1000).toLocaleString('hu-HU', { maximumFractionDigits: 1 }) + ' km');
+    setText('statRoad', (d.meters / 1000).toLocaleString(t('locale'), { maximumFractionDigits: 1 }) + ' km');
     const m = Math.floor(Sim.minutes), night = Sim.darkness() > .5;
     setText('time', String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60 - m % 5).padStart(2, '0'));
     setText('dayNight', night ? '🌙' : '☀️');
@@ -76,11 +77,10 @@
   }
 
   /* --- autó követése --- */
-  const PLACE = { home: 'Otthonról', work: 'Munkahelyről', shop: 'Üzletből' };
   function describe(car) {
     const b = Sim.buildings.get(car.dest);
-    const to = car.toType === 'home' ? 'haza' : b && b.type === 'ind' ? 'a gyárba' : b && car.toType === 'shop' ? 'vásárolni' : 'az üzletbe';
-    return `🚗 ${PLACE[car.fromType]} ${to}`;
+    const to = car.toType === 'home' ? 'tohome' : b && b.type === 'ind' ? 'tofactory' : car.toType === 'shop' ? 'toshopping' : 'tostore';
+    return `🚗 ${t('from' + car.fromType)} ${t(to)}`;
   }
   function follow(car) {
     followed = car;
@@ -95,13 +95,13 @@
     redraw();
   }
   function updateFollow() {
-    if (followed.done) { stopFollow(); hint('Az autó megérkezett'); return; }
+    if (followed.done) { stopFollow(); hint(t('arrived')); return; }
     view.x = followed.x;
     view.y = followed.y;
   }
   $('followStop').addEventListener('click', stopFollow);
   $('followCar').addEventListener('click', () => {
-    if (!Sim.cars.length) { hint('Most nincs autó az úton. Kell lakózóna, üzleti vagy gyárzóna és összekötő út.', 4000); return; }
+    if (!Sim.cars.length) { hint(t('noCar'), 4000); return; }
     // a leghosszabb hátralévő úttal rendelkezők közül választ, hogy legyen mit követni
     const best = [...Sim.cars].filter(c => c !== followed).sort((a, b) => (b.pts.length - b.seg) - (a.pts.length - a.seg)).slice(0, 5);
     follow(best[Math.random() * best.length | 0] || followed);
@@ -152,6 +152,7 @@
     redraw();
   }
   function autosave() {
+    if (!hasCity) return;
     try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(City.serialize())); } catch (e) { /* privát mód / betelt tár */ }
   }
 
@@ -197,26 +198,41 @@
     return c;
   }
 
-  for (const t of TOOLS) {
-    if (!t) { toolbar.appendChild(Object.assign(document.createElement('div'), { className: 'sep' })); continue; }
+  for (const item of TOOLS) {
+    if (!item) { toolbar.appendChild(Object.assign(document.createElement('div'), { className: 'sep' })); continue; }
     const b = document.createElement('button');
     b.className = 'tool';
-    b.dataset.tool = t.id;
-    b.title = `${t.label} (${t.key.toUpperCase()})`;
+    b.dataset.tool = item.id;
     const label = document.createElement('span');
-    label.textContent = t.label;
-    b.append(icon(t), label);
-    b.addEventListener('click', () => select(t));
+    label.dataset.i18n = item.id;
+    b.append(icon(item), label);
+    b.addEventListener('click', () => select(item));
     toolbar.appendChild(b);
   }
 
-  function select(t) {
+  // A készülő „Saját épületek” kategóriák: szürkén, még nem választhatók.
+  const locked = Object.assign(document.createElement('div'), { className: 'locked' });
+  const caption = document.createElement('small'), row = document.createElement('div');
+  locked.append(caption, row);
+  for (const [id, glyph] of LOCKED) {
+    const b = Object.assign(document.createElement('button'), { className: 'tool' });
+    b.setAttribute('aria-disabled', 'true');
+    const label = document.createElement('span');
+    label.dataset.i18n = id;
+    b.append(Object.assign(document.createElement('i'), { textContent: glyph }), label);
+    b.addEventListener('click', () => hint(t('lockedHint', { name: t(id) })));
+    row.appendChild(b);
+  }
+  toolbar.append(Object.assign(document.createElement('div'), { className: 'sep' }), locked);
+  const updateCaption = () => { caption.textContent = `${t('own')} · ${t('soon')}`; };
+
+  function select(item) {
     cancelDrag();
-    tool = t;
-    for (const b of toolbar.querySelectorAll('.tool')) b.setAttribute('aria-pressed', b.dataset.tool === t.id);
-    toolbar.querySelector(`[data-tool="${t.id}"]`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    canvas.style.cursor = t.id === 'pan' ? 'grab' : 'crosshair';
-    hint(`${t.label}: ${t.hint}`);
+    tool = item;
+    for (const b of toolbar.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === item.id);
+    toolbar.querySelector(`[data-tool="${item.id}"]`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    canvas.style.cursor = item.id === 'pan' ? 'grab' : 'crosshair';
+    hint(`${t(item.id)}: ${t(item.hint)}`);
   }
   toolbar.addEventListener('wheel', e => {
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { toolbar.scrollLeft += e.deltaY; e.preventDefault(); }
@@ -227,18 +243,18 @@
   const toCell = e => {
     const p = toWorld(e.clientX, e.clientY);
     return {
-      x: Math.min(W - 1, Math.max(0, Math.floor(p.x / CELL))),
-      y: Math.min(H - 1, Math.max(0, Math.floor(p.y / CELL))),
+      x: Math.min(City.W - 1, Math.max(0, Math.floor(p.x / CELL))),
+      y: Math.min(City.H - 1, Math.max(0, Math.floor(p.y / CELL))),
     };
   };
   function clampView() {
-    view.x = Math.min(W * CELL, Math.max(0, view.x));
-    view.y = Math.min(H * CELL, Math.max(0, view.y));
+    view.x = Math.min(City.W * CELL, Math.max(0, view.x));
+    view.y = Math.min(City.H * CELL, Math.max(0, view.y));
   }
   function zoomAt(px, py, factor) {
     if (followed) { px = width / 2; py = height / 2; }
     const before = toWorld(px, py);
-    view.zoom = Math.min(4, Math.max(.25, view.zoom * factor));
+    view.zoom = Math.min(4, Math.max(.2, view.zoom * factor));
     const after = toWorld(px, py);
     view.x += before.x - after.x;
     view.y += before.y - after.y;
@@ -369,27 +385,61 @@
     menuBtn.setAttribute('aria-expanded', String(!menu.hidden));
   });
   menu.addEventListener('click', e => {
-    const action = e.target.dataset.action;
+    const action = e.target.closest('[data-action]')?.dataset.action;
     if (!action) return;
     closeMenu();
     cancelDrag();
-    if (action === 'new') { $('newDialog').returnValue = ''; $('newDialog').showModal(); }
+    if (action === 'new') openNewGame();
     if (action === 'save') save();
     if (action === 'load') $('fileInput').click();
     if (action === 'help') $('helpDialog').showModal();
     if (action === 'changelog') showChangelog();
   });
 
+  /* --- nyelv --- */
+  function setLanguage(lang) {
+    I18N.set(lang);
+    try { localStorage.setItem(LANG_KEY, I18N.lang); } catch (e) { /* privát mód */ }
+    for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String(b.dataset.lang === I18N.lang));
+    for (const b of toolbar.querySelectorAll('[data-tool]')) {
+      const item = TOOLS.find(x => x && x.id === b.dataset.tool);
+      b.title = `${t(item.id)} (${item.key.toUpperCase()})`;
+    }
+    updateCaption();
+    renderChangelog();
+    renderHelp();
+    if (followed) $('followText').textContent = describe(followed);
+    $('hint').classList.add('off');
+    updateHud();
+    redraw();
+  }
+  for (const b of document.querySelectorAll('[data-lang]'))
+    b.addEventListener('click', () => {
+      setLanguage(b.dataset.lang);
+      closeMenu();
+      if ($('langDialog').open) $('langDialog').close();
+    });
+
+  function renderHelp() {
+    $('helpList').replaceChildren(...I18N.list('helpItems').map(([head, text]) => {
+      const li = document.createElement('li');
+      li.append(Object.assign(document.createElement('b'), { textContent: head + ': ' }), text);
+      return li;
+    }));
+  }
+
   /* --- változásnapló --- */
-  CHANGELOG.forEach((release, n) => {
-    const section = document.createElement('section');
-    const title = document.createElement('h3');
-    title.textContent = `${release.version} verzió` + (n === 0 ? ' (aktuális)' : '');
-    const list = document.createElement('ul');
-    for (const text of release.changes) list.appendChild(Object.assign(document.createElement('li'), { textContent: text }));
-    section.append(title, list);
-    $('changelogList').appendChild(section);
-  });
+  function renderChangelog() {
+    $('changelogList').replaceChildren(...CHANGELOG.map((release, n) => {
+      const section = document.createElement('section');
+      const title = document.createElement('h3');
+      title.textContent = t('versionWord', { v: release.version }) + (n === 0 ? ` (${t('current')})` : '');
+      const list = document.createElement('ul');
+      for (const text of release[I18N.lang]) list.appendChild(Object.assign(document.createElement('li'), { textContent: text }));
+      section.append(title, list);
+      return section;
+    }));
+  }
   function showChangelog() {
     $('changelogDialog').showModal();
     $('changelogList').scrollTop = 0;
@@ -397,18 +447,20 @@
   // Bármilyen bezárás (gomb vagy Esc) után ez a verzió látottnak számít.
   $('changelogDialog').addEventListener('close', () => {
     try { localStorage.setItem(SEEN_KEY, APP_VERSION); } catch (e) { /* privát mód */ }
+    ensureCity();
   });
   function showChangelogIfNew() {
     let seen = null;
     try { seen = localStorage.getItem(SEEN_KEY); } catch (e) { /* privát mód */ }
     if (seen !== APP_VERSION) showChangelog();
+    else ensureCity();
   }
 
   // A 0.2 előtti mentések még nem tárolták a verziót: azok 0.1-esek.
   function warnIfOtherVersion(saved) {
     const version = typeof saved === 'string' ? saved.slice(0, 20) : '0.1';
     if (version === APP_VERSION) return;
-    $('versionText').textContent = `Ez a mentés a(z) ${version} verzióval készült, a játék jelenlegi verziója ${APP_VERSION}.`;
+    $('versionText').textContent = t('versionText', { old: version, now: APP_VERSION });
     $('versionDialog').returnValue = '';
     $('versionDialog').showModal();
   }
@@ -416,19 +468,31 @@
     if ($('versionDialog').returnValue === 'changelog') showChangelog();
   });
 
+  /* --- új játék --- */
+  function openNewGame() {
+    const dlg = $('newDialog');
+    dlg.querySelector('form').elements.city.value = '';
+    $('newWarn').hidden = $('newCancel').hidden = !hasCity;
+    dlg.returnValue = '';
+    dlg.showModal();
+  }
+  // Első indításkor kötelező várost létrehozni.
+  function ensureCity() { if (!hasCity && !$('newDialog').open) openNewGame(); }
+  $('newDialog').addEventListener('cancel', e => { if (!hasCity) e.preventDefault(); });
   $('newDialog').addEventListener('close', () => {
     const dlg = $('newDialog');
-    if (dlg.returnValue !== 'ok') return;
-    const form = dlg.querySelector('form');
-    City.reset(form.elements.city.value.trim(), form.elements.terrain.value);
-    afterReplace('Új játék indult');
+    if (dlg.returnValue !== 'ok') { if (!hasCity) openNewGame(); return; }
+    const f = dlg.querySelector('form').elements;
+    City.reset(f.city.value.trim(), f.terrain.value, f.size.value, I18N.lang);
+    hasCity = true;
+    afterReplace(t('started'));
   });
 
   function afterReplace(message) {
     stopFollow();
     Sim.reset();
     $('cityName').value = state.name;
-    view.x = W * CELL / 2; view.y = H * CELL / 2;
+    view.x = City.W * CELL / 2; view.y = City.H * CELL / 2;
     changed();
     hint(message);
   }
@@ -443,7 +507,7 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    hint(`Mentés elkészült: ${a.download}`, 4000);
+    hint(t('saved', { file: a.download }), 4000);
   }
 
   $('fileInput').addEventListener('change', async e => {
@@ -451,17 +515,26 @@
     e.target.value = ''; // ugyanaz a fájl újra kiválasztható legyen
     if (!file) return;
     try {
-      if (file.size > 5e6) throw new Error('Túl nagy fájl.');
+      if (file.size > 2e7) throw new Error('errBig');
       const data = JSON.parse(await file.text());
       City.load(data);
-      afterReplace(`Betöltve: ${state.name}`);
+      if (!state.name) state.name = t('unnamed');
+      hasCity = true;
+      afterReplace(t('loaded', { name: state.name }));
       warnIfOtherVersion(data.appVersion);
     } catch (err) {
-      hint('Nem sikerült betölteni: ' + (err instanceof SyntaxError ? 'a fájl nem érvényes JSON.' : err.message), 5000);
+      const known = ['errApp', 'errFormat', 'errSize', 'errBig'].includes(err.message) ? err.message : 'errData';
+      hint(t('loadFailed') + t(err instanceof SyntaxError ? 'errJson' : known), 5000);
     }
   });
 
-  $('cityName').addEventListener('input', e => { state.name = e.target.value; clearTimeout(autosaveTimer); autosaveTimer = setTimeout(autosave, 500); });
+  $('cityName').addEventListener('input', e => {
+    if (!e.target.value.trim()) return; // a városnév nem lehet üres
+    state.name = e.target.value;
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(autosave, 500);
+  });
+  $('cityName').addEventListener('change', e => { e.target.value = state.name; });
 
   /* --- billentyűzet --- */
   window.addEventListener('keydown', e => {
@@ -476,27 +549,34 @@
     if (k === ' ') { if (e.target.tagName !== 'BUTTON') { spaceDown = true; e.preventDefault(); } return; }
     if (k === 'escape') { cancelDrag(); closeMenu(); stopFollow(); return; }
     if (k === 'p') { $('pause').click(); return; }
-    const t = TOOLS.find(t => t && t.key === k);
-    if (t) select(t);
+    const item = TOOLS.find(x => x && x.key === k);
+    if (item) select(item);
   });
   window.addEventListener('keyup', e => { if (e.key === ' ') spaceDown = false; });
   window.addEventListener('blur', () => { spaceDown = false; });
   window.addEventListener('pagehide', autosave);
   window.addEventListener('resize', resize);
 
-  /* --- indulás --- */
-  let restored = false;
+  /* --- indulás: nyelv → változásnapló → (ha kell) új játék --- */
+  let restored = false, stored = null;
   try {
     const saved = localStorage.getItem(AUTOSAVE_KEY);
-    if (saved) { City.load(JSON.parse(saved)); restored = true; }
+    if (saved) { City.load(JSON.parse(saved)); restored = hasCity = true; }
   } catch (e) { console.warn('Az automatikus mentés nem olvasható:', e); }
-  if (!restored) City.reset('Új Város', 'river');
+  try { stored = localStorage.getItem(LANG_KEY); } catch (e) { /* privát mód */ }
+  if (!restored) City.reset('', 'river');
   $('cityName').value = state.name;
   Sim.reset();
   resize();
-  changed();
   select(tool);
-  if (restored) hint('A legutóbbi városod visszaállítva');
+  const browser = (navigator.language || '').toLowerCase().startsWith('hu') ? 'hu' : 'en';
+  setLanguage(I18N.has(stored) ? stored : browser);
+  changed();
   requestAnimationFrame(frame);
-  showChangelogIfNew();
+  $('langDialog').addEventListener('close', () => {
+    showChangelogIfNew();
+    if (restored) hint(t('restored'));
+    else hint(`${t(tool.id)}: ${t(tool.hint)}`);
+  });
+  $('langDialog').showModal();
 })();

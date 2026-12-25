@@ -2,9 +2,10 @@
 /* Élő város: napszak, fokozatos építkezés, lakók napirendje, autós forgalom, ablakfények.
    Az időzítések "szimulációs másodpercben" értendők (szünet és gyorsítás is hat rájuk). */
 const Sim = (() => {
-  const { W, CELL, ROADS, state, idx, inside, hash, DIRS } = City;
+  const { CELL, state, idx, inside, hash, DIRS } = City;
   const MINUTES_PER_SECOND = 6;   // egy teljes nap 4 perc (1×)
   const MAX_CARS = 350;
+  const TRIPS_PER_STEP = 3;         // útvonaltervezési keret, hogy nagy városban se akadjon
   const SPEED = { street: 2.2, side: 2.8, big: 3.4, main: 4, multilane: 4.8, highway: 7 }; // mező/s
   const LANES = { street: [2], side: [2.6], big: [3.6], main: [4], multilane: [3.4, 7.6], highway: [5.4, 9.4] };
   const CAR_COLORS = ['#e53935', '#1e88e5', '#ffffff', '#37474f', '#fbc02d', '#43a047', '#8e24aa', '#90a4ae'];
@@ -19,7 +20,7 @@ const Sim = (() => {
 
   const rnd = (a, b) => a + Math.random() * (b - a);
   const seeded = (i, salt, a, b) => a + hash(i, salt) * (b - a);
-  const center = i => [(i % W + .5) * CELL, ((i / W | 0) + .5) * CELL];
+  const center = i => [(i % City.W + .5) * CELL, ((i / City.W | 0) + .5) * CELL];
 
   /* --- napszak --- */
   const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
@@ -28,16 +29,6 @@ const Sim = (() => {
   function setTime(m) { minutes = ((m % 1440) + 1440) % 1440; }
 
   /* --- épületek és lakók --- */
-  // Épületrészek a mező bal felső sarkához képest: [x, y, szélesség, magasság]
-  function footprint(i, type) {
-    const r = hash(i, 1);
-    if (type === 'com') return [[2, 3, CELL - 4, CELL - 6]];
-    if (type === 'ind') return [[1.5, 2, CELL - 3, CELL - 5]];
-    if (r < .5) return [[4, 5, CELL - 9, CELL - 11]];
-    if (r < .8) return [[3, 3, 8, CELL - 6], [13, 6, 8, 11]];
-    return [[4, 4, 14, 8], [4, 12, 8, 8]];
-  }
-
   function makeResidents(i) {
     const list = [];
     const count = hash(i, 20) < .45 ? 2 : 1;
@@ -58,33 +49,34 @@ const Sim = (() => {
     return list;
   }
 
-  // Ablakok a házrészek oldalain.
-  function makeWindows(i) {
-    const spots = [];
-    for (const [x, y, w, h] of footprint(i, 'res')) {
-      spots.push([x + w * .3, y + h - .6], [x + w * .72, y + h - .6], [x + .6, y + h * .4], [x + w - .6, y + h * .55], [x + w * .5, y + .6]);
-    }
-    const [cx, cy] = [(i % W) * CELL, (i / W | 0) * CELL];
-    return spots
-      .map((p, n) => ({ x: cx + p[0], y: cy + p[1], n }))
-      .filter(wn => wn.n % 5 === 0 || hash(i, 60 + wn.n) < .4)
-      .map(wn => Object.assign(wn, { dusk: seeded(i, 80 + wn.n, .25, .8), on: false, glow: 0, timer: null }));
+  // Lakóházak ablakai világkoordinátában.
+  function makeWindows(i, lot, plan) {
+    return plan.windows
+      .map((w, n) => { const [x, y] = Lots.toWorld(lot, w.u, w.v); return { x, y, n }; })
+      .filter(w => w.n % 5 === 0 || hash(i, 60 + w.n) < .4)
+      .map(w => Object.assign(w, { dusk: seeded(i, 80 + w.n, .25, .8), on: false, glow: 0, timer: null }));
   }
 
   function syncBuildings(instant) {
-    const { developed } = City.derived();
-    for (const [i, b] of buildings)
-      if (!developed.has(i) || state.zones.get(i) !== b.type) buildings.delete(i);
-    for (const i of developed) {
+    City.derived(); // frissíti a telkeket
+    for (const [i, b] of buildings) {
+      const l = state.lots.get(i);
+      if (l !== b.lot && !(l && l.x === b.lot.x && l.y === b.lot.y && l.w === b.lot.w && l.h === b.lot.h && l.dir === b.lot.dir && l.type === b.type)) buildings.delete(i);
+    }
+    for (const [i, lot] of state.lots) {
       if (buildings.has(i)) continue;
-      const type = state.zones.get(i);
+      const type = lot.type, plan = Lots.plan(lot, i);
+      const [hu, hv] = [plan.drive.u, plan.drive.v];
       buildings.set(i, {
-        type,
+        type, lot, plan,
+        cells: lot.w * lot.h,
+        drive: Lots.toWorld(lot, hu, hv),             // parkolóhely a telken
+        mouth: Lots.toWorld(lot, hu, plan.D / 2),     // a bejáró és az utca találkozása
         start: instant ? -100 : now + rnd(.3, 7),
         duration: instant ? 1 : type === 'res' ? rnd(6, 9) : rnd(8, 12),
         done: instant,
         residents: type === 'res' ? makeResidents(i) : null,
-        windows: type === 'res' ? makeWindows(i) : null,
+        windows: type === 'res' ? makeWindows(i, lot, plan) : null,
       });
     }
   }
@@ -96,6 +88,7 @@ const Sim = (() => {
     graph = new Map();
     routes = new Map();
     access = new Map();
+    const W = City.W;
     const add = (a, b, type, len) => {
       if (!graph.has(a)) graph.set(a, []);
       graph.get(a).push({ to: b, type, cost: len / SPEED[type] });
@@ -107,24 +100,33 @@ const Sim = (() => {
     }
   }
 
-  // Az épülethez legközelebbi (nem autópálya) útcsomópont, legfeljebb 2 mezőre.
+  // Az a közúti csomópont, amelyre az épület kocsibejárója nyílik.
   function accessNode(i) {
     if (access.has(i)) return access.get(i);
-    const x = i % W, y = i / W | 0;
-    let best = null, bestD = Infinity;
-    for (let dy = -2; dy <= 2; dy++)
-      for (let dx = -2; dx <= 2; dx++) {
-        if (!inside(x + dx, y + dy)) continue;
-        const n = idx(x + dx, y + dy), d = Math.hypot(dx, dy);
-        if (d < bestD && graph.has(n) && graph.get(n).some(e => e.type !== 'highway')) { best = n; bestD = d; }
-      }
-    access.set(i, best);
-    return best;
+    const b = buildings.get(i);
+    let node = null;
+    if (b) {
+      const [fx, fy] = Lots.FRONT[b.lot.dir];
+      const x = Math.floor((b.mouth[0] + fx * 2) / CELL), y = Math.floor((b.mouth[1] + fy * 2) / CELL);
+      if (inside(x, y) && graph.has(idx(x, y))) node = idx(x, y);
+    }
+    access.set(i, node);
+    return node;
+  }
+
+  // Egy tetszőleges pont közelében lévő útcsomópont (újratervezéshez).
+  function nearestNode(px, py) {
+    const x = Math.floor(px / CELL), y = Math.floor(py / CELL);
+    for (let r = 0; r <= 2; r++)
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++)
+          if (inside(x + dx, y + dy) && graph.has(idx(x + dx, y + dy))) return idx(x + dx, y + dy);
+    return null;
   }
 
   // Dijkstra, menetidőre optimalizálva: a forgalom a gyorsabb utakra terelődik.
   function findRoute(from, to) {
-    const cacheKey = from * 100000 + to;
+    const cacheKey = from * City.W * City.H + to;
     if (routes.has(cacheKey)) return routes.get(cacheKey);
     const dist = new Map([[from, 0]]), prev = new Map(), heap = [[0, from]];
     const push = item => {
@@ -199,14 +201,18 @@ const Sim = (() => {
     const route = findRoute(a, b);
     if (!route) return false;
     const lane = Math.random() * 2 | 0;
+    const src = buildings.get(person.place), dst = buildings.get(dest);
+    const pts = drivePoints(src.mouth, a, route, dst.mouth, lane);
+    pts.unshift({ x: src.drive[0], y: src.drive[1], v: 1.2 });
+    pts.push({ x: dst.drive[0], y: dst.drive[1], v: 1.2 });
     const car = {
-      person, from: person.place, dest, toType: placeType, fromType: person.at, lane, route,
-      pts: drivePoints(center(person.place), a, route, center(dest), lane),
+      person, from: person.place, dest, toType: placeType, fromType: person.at, lane, route, start: a,
+      pts,
       seg: 0, t: 0, factor: rnd(.85, 1.15),
       color: CAR_COLORS[Math.floor(hash(person.home, 99) * CAR_COLORS.length)],
       x: 0, y: 0, angle: 0, done: false,
     };
-    [car.x, car.y] = center(person.place);
+    [car.x, car.y] = src.drive;
     person.car = car;
     cars.push(car);
     return true;
@@ -241,14 +247,25 @@ const Sim = (() => {
 
   // Útbontás/építés után minden autó az aktuális helyétől újratervez.
   function replanCars() {
+    // csak azt az autót kell áttervezni, amelynek az útja megszűnt vagy más típusú lett
+    const intact = car => {
+      let node = car.start;
+      return car.route.every(step => {
+        const ok = (graph.get(node) || []).some(e => e.to === step.node && e.type === step.type);
+        node = step.node;
+        return ok;
+      });
+    };
     for (const car of cars) {
-      const nearest = idx(Math.floor(car.x / CELL), Math.floor(car.y / CELL));
-      const from = graph.has(nearest) ? nearest : accessNode(nearest);
-      const to = accessNode(car.dest);
+      if (intact(car)) continue;
+      const from = nearestNode(car.x, car.y), to = accessNode(car.dest);
       const route = from !== null && to !== null ? findRoute(from, to) : null;
       if (!route) { arrive(car); continue; }
+      const dst = buildings.get(car.dest);
       car.route = route;
-      car.pts = drivePoints([car.x, car.y], from, route, center(car.dest), car.lane);
+      car.start = from;
+      car.pts = drivePoints([car.x, car.y], from, route, dst.mouth, car.lane);
+      car.pts.push({ x: dst.drive[0], y: dst.drive[1], v: 1.2 });
       car.seg = 0; car.t = 0;
     }
   }
@@ -280,6 +297,7 @@ const Sim = (() => {
 
   function updateResidents() {
     const workplaces = [], shops = [];
+    let budget = TRIPS_PER_STEP;
     for (const [i, b] of buildings) {
       if (!b.done || b.type === 'res') continue;
       workplaces.push(i);
@@ -293,7 +311,8 @@ const Sim = (() => {
         const want = desired(p);
         if (want === p.at) { p.wait = null; continue; }
         if (p.wait === null) { p.wait = now + rnd(0, 6); continue; }
-        if (now < p.wait) continue;
+        if (now < p.wait || budget <= 0 || cars.length >= MAX_CARS) continue;
+        budget--;
         const dest = pickDestination(p, want, workplaces, shops);
         if (dest === null || !startTrip(p, dest, want)) p.wait = now + rnd(5, 12); // most nem megy, később újrapróbálja
         else p.wait = null;
@@ -356,19 +375,19 @@ const Sim = (() => {
     sync();
   }
 
-  // A kijelzőn látható, már elkészült épületek alapján.
+  // A már elkészült épületek alapján.
   function stats() {
     let population = 0, jobs = 0;
     for (const [i, b] of buildings) {
       if (!b.done) continue;
       if (b.type === 'res') population += 3 + Math.floor(hash(i, 7) * 8);
-      else jobs += b.type === 'com' ? 6 : 10;
+      else jobs += Math.ceil(b.cells * (b.type === 'com' ? 4.5 : 7));
     }
     return { population, jobs, cars: cars.length, meters: City.derived().meters };
   }
 
   return {
-    buildings, footprint, progress, update, reset, sync, stats, darkness, setTime,
+    buildings, progress, update, reset, sync, stats, darkness, setTime,
     get minutes() { return minutes; },
     get cars() { return cars; },
     get now() { return now; },

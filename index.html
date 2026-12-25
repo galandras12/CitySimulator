@@ -12,111 +12,125 @@
   <canvas id="map" aria-label="Várostérkép"></canvas>
 
   <div id="info" class="card">
-    <input id="cityName" maxlength="40" aria-label="Város neve" autocomplete="off" spellcheck="false">
+    <input id="cityName" maxlength="40" data-i18n-aria="cityName" autocomplete="off" spellcheck="false">
     <div id="stats">
-      <span title="Lakosság">👥 <b id="statPop">0</b></span>
-      <span title="Munkahelyek">💼 <b id="statJobs">0</b></span>
-      <span title="Úthálózat hossza">🛣️ <b id="statRoad">0 km</b></span>
-      <span title="Úton lévő autók">🚗 <b id="statCars">0</b></span>
+      <span data-i18n-title="population">👥 <b id="statPop">0</b></span>
+      <span data-i18n-title="jobs">💼 <b id="statJobs">0</b></span>
+      <span data-i18n-title="roadLength">🛣️ <b id="statRoad">0 km</b></span>
+      <span data-i18n-title="carsOut">🚗 <b id="statCars">0</b></span>
     </div>
     <div id="clock">
-      <button id="dayNight" title="Ugrás estére / reggelre" aria-label="Ugrás estére vagy reggelre">☀️</button>
+      <button id="dayNight" data-i18n-title="dayNight">☀️</button>
       <b id="time">06:30</b>
-      <button id="pause" title="Szünet (P)" aria-label="Szünet" aria-pressed="false">⏸</button>
-      <button id="speed" title="Sebesség">1×</button>
+      <button id="pause" data-i18n-title="pause" aria-pressed="false">⏸</button>
+      <button id="speed" data-i18n-title="speed">1×</button>
     </div>
   </div>
 
   <div id="menuWrap">
-    <button id="menuBtn" class="card round" aria-label="Menü" aria-haspopup="true" aria-expanded="false">☰</button>
+    <button id="menuBtn" class="card round" data-i18n-aria="menu" aria-haspopup="true" aria-expanded="false">☰</button>
     <div id="menu" class="card" hidden>
-      <button data-action="new">🗺️ Új játék</button>
-      <button data-action="save">💾 Mentés a gépre</button>
-      <button data-action="load">📂 Mentés betöltése</button>
+      <button data-action="new">🗺️ <span data-i18n="newGame"></span></button>
+      <button data-action="save">💾 <span data-i18n="save"></span></button>
+      <button data-action="load">📂 <span data-i18n="load"></span></button>
       <hr>
-      <button data-action="changelog">📋 Változásnapló</button>
-      <button data-action="help">❔ Súgó</button>
+      <button data-action="changelog">📋 <span data-i18n="changelog"></span></button>
+      <button data-action="help">❔ <span data-i18n="help"></span></button>
+      <hr>
+      <div class="flags small">
+      <button type="button" data-lang="hu" lang="hu"><svg viewBox="0 0 60 40" aria-hidden="true"><path fill="#ce2939" d="M0 0h60v40H0z"/><path fill="#fff" d="M0 13.33h60V40H0z"/><path fill="#477050" d="M0 26.67h60V40H0z"/></svg><span>Magyar</span></button>
+      <button type="button" data-lang="en" lang="en-GB"><svg viewBox="0 0 60 40" aria-hidden="true"><path fill="#012169" d="M0 0h60v40H0z"/><path stroke="#fff" stroke-width="8" d="m0 0 60 40M60 0 0 40"/><path stroke="#c8102e" stroke-width="3" d="m0 0 60 40M60 0 0 40"/><path stroke="#fff" stroke-width="13" d="M30 0v40M0 20h60"/><path stroke="#c8102e" stroke-width="8" d="M30 0v40M0 20h60"/></svg><span>English (UK)</span></button>
+    </div>
     </div>
   </div>
   <input id="fileInput" type="file" accept=".json,application/json" hidden>
 
   <div id="follow" class="card" hidden>
     <span id="followText"></span>
-    <button id="followStop" aria-label="Követés vége">✕</button>
+    <button id="followStop" data-i18n-title="followStop">✕</button>
   </div>
 
   <div id="side">
     <div class="card stack">
-      <button id="followCar" aria-label="Autó követése" title="Egy autó követése">🚗</button>
+      <button id="followCar" data-i18n-title="followCar">🚗</button>
     </div>
     <div class="card stack">
-      <button id="undo" aria-label="Visszavonás" title="Visszavonás (Ctrl+Z)">↶</button>
-      <button id="redo" aria-label="Mégis" title="Mégis (Ctrl+Y)">↷</button>
+      <button id="undo" data-i18n-title="undo">↶</button>
+      <button id="redo" data-i18n-title="redo">↷</button>
     </div>
     <div class="card stack">
-      <button id="zoomIn" aria-label="Nagyítás">+</button>
-      <button id="zoomOut" aria-label="Kicsinyítés">−</button>
+      <button id="zoomIn" data-i18n-title="zoomIn">+</button>
+      <button id="zoomOut" data-i18n-title="zoomOut">−</button>
     </div>
   </div>
 
   <div id="scale"><span></span></div>
   <div id="hint" class="card" role="status"></div>
-  <nav id="toolbar" class="card" aria-label="Eszköztár"></nav>
+  <nav id="toolbar" class="card" data-i18n-aria="toolbar"></nav>
+
+  <dialog id="langDialog" aria-label="Nyelv / Language">
+    <h2>Nyelv · Language</h2>
+    <div class="flags big">
+      <button type="button" data-lang="hu" lang="hu"><svg viewBox="0 0 60 40" aria-hidden="true"><path fill="#ce2939" d="M0 0h60v40H0z"/><path fill="#fff" d="M0 13.33h60V40H0z"/><path fill="#477050" d="M0 26.67h60V40H0z"/></svg><span>Magyar</span></button>
+      <button type="button" data-lang="en" lang="en-GB"><svg viewBox="0 0 60 40" aria-hidden="true"><path fill="#012169" d="M0 0h60v40H0z"/><path stroke="#fff" stroke-width="8" d="m0 0 60 40M60 0 0 40"/><path stroke="#c8102e" stroke-width="3" d="m0 0 60 40M60 0 0 40"/><path stroke="#fff" stroke-width="13" d="M30 0v40M0 20h60"/><path stroke="#c8102e" stroke-width="8" d="M30 0v40M0 20h60"/></svg><span>English (UK)</span></button>
+    </div>
+  </dialog>
 
   <dialog id="newDialog">
     <form method="dialog">
-      <h2>Új játék</h2>
-      <p>A jelenlegi város elvész, ha nem mentetted el.</p>
-      <label>Város neve <input name="city" maxlength="40" value="Új Város"></label>
-      <label><input type="radio" name="terrain" value="river" checked> Folyó, tó és parkok</label>
-      <label><input type="radio" name="terrain" value="flat"> Üres síkság</label>
+      <h2 data-i18n="newGame"></h2>
+      <p id="newWarn" data-i18n="newWarn"></p>
+      <label><span data-i18n="nameRequired"></span><input name="city" maxlength="40" required pattern=".*\S.*" autocomplete="off"></label>
+      <fieldset><legend data-i18n="mapSize"></legend>
+        <label><input type="radio" name="size" value="small"> <span data-i18n="small"></span></label>
+        <label><input type="radio" name="size" value="medium" checked> <span data-i18n="medium"></span></label>
+        <label><input type="radio" name="size" value="large"> <span data-i18n="large"></span></label>
+        <label><input type="radio" name="size" value="huge"> <span data-i18n="huge"></span></label>
+      </fieldset>
+      <fieldset><legend data-i18n="terrain"></legend>
+        <label><input type="radio" name="terrain" value="river" checked> <span data-i18n="river"></span></label>
+        <label><input type="radio" name="terrain" value="flat"> <span data-i18n="flat"></span></label>
+      </fieldset>
+      <p class="note" data-i18n="streetLang"></p>
       <menu>
-        <button value="cancel">Mégse</button>
-        <button value="ok" class="primary">Kezdés</button>
+        <button id="newCancel" value="cancel" formnovalidate data-i18n="cancel"></button>
+        <button value="ok" class="primary" data-i18n="start"></button>
       </menu>
     </form>
   </dialog>
 
   <dialog id="changelogDialog" aria-labelledby="changelogTitle">
     <form method="dialog">
-      <h2 id="changelogTitle">Változásnapló</h2>
+      <h2 id="changelogTitle" data-i18n="changelog"></h2>
       <div id="changelogList" tabindex="0"></div>
-      <menu><button value="ok" class="primary" autofocus>Rendben</button></menu>
+      <menu><button value="ok" class="primary" autofocus data-i18n="ok"></button></menu>
     </form>
   </dialog>
 
   <dialog id="versionDialog" aria-labelledby="versionTitle">
     <form method="dialog">
-      <h2 id="versionTitle">Eltérő verziójú mentés</h2>
+      <h2 id="versionTitle" data-i18n="versionTitle"></h2>
       <p id="versionText"></p>
-      <p>A mentés elkészülte óta történhettek olyan változások, amelyek miatt egyes funkciók már nem elérhetők ebben a mentésben, vagy megváltoztak.</p>
+      <p data-i18n="versionWarn"></p>
       <menu>
-        <button value="changelog">Változásnapló</button>
-        <button value="ok" class="primary">Értem</button>
+        <button value="changelog" data-i18n="changelog"></button>
+        <button value="ok" class="primary" data-i18n="gotIt"></button>
       </menu>
     </form>
   </dialog>
 
   <dialog id="helpDialog">
     <form method="dialog">
-      <h2>Súgó</h2>
-      <ul>
-        <li><b>Út / járda:</b> válassz eszközt, majd húzd a térképen (egyenes és 45°-os szakaszok).</li>
-        <li><b>Zóna:</b> húzz téglalapot. Épület akkor nő ki, ha 2 mezőn belül van út (az autópálya nem számít).</li>
-        <li><b>Forgalom:</b> a lakók a házaktól az üzletekbe és gyárakba autóznak, ha van összefüggő út.</li>
-        <li><b>Autó követése:</b> koppints egy autóra, vagy nyomd meg a 🚗 gombot.</li>
-        <li><b>Napszak:</b> a ☀️ / 🌙 gomb estére vagy reggelre ugrik; P = szünet.</li>
-        <li><b>Bontás:</b> húzd végig az eltávolítandó elemeken.</li>
-        <li><b>Mozgatás:</b> ✋ eszköz, jobb / középső gomb, Szóköz + húzás, vagy két ujj.</li>
-        <li><b>Nagyítás:</b> görgő, csippentés vagy a + / − gombok.</li>
-        <li><b>Billentyűk:</b> 0–9, E, R eszközök · Ctrl+Z / Ctrl+Y · Ctrl+S mentés · Esc megszakítás.</li>
-      </ul>
-      <menu><button value="ok" class="primary">Rendben</button></menu>
+      <h2 data-i18n="help"></h2>
+      <ul id="helpList"></ul>
+      <menu><button value="ok" class="primary" data-i18n="ok"></button></menu>
     </form>
   </dialog>
 
   <script src="js/changelog.js"></script>
+  <script src="js/i18n.js"></script>
   <script src="js/model.js"></script>
+  <script src="js/lots.js"></script>
   <script src="js/sim.js"></script>
   <script src="js/render.js"></script>
   <script src="js/ui.js"></script>

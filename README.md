@@ -6,7 +6,11 @@ Nincs build lépés és külső függőség.
 ## Funkciók
 
 - **Utak:** kis utca, mellékút, nagy út, főút, többsávos út, kétirányú autópálya, járda
-- **Zónák:** lakó, üzleti, gyár – az épületek út közelében (2 mezőn belül) nőnek ki
+- **Zónák:** lakó, üzleti, gyár – csak utcára néző telkeken épül (egy kocsibejáró, egy bejárat)
+- **Telkek:** változatos házformák, üzletsorok, üzletudvarok, plázák parkolóval, gyártelepek
+- **Nyelv:** magyar vagy brit angol; az utcanevek nyelve az új játékkor rögzül
+- **Térképméret:** kis, közepes, nagy, gigászi
+- **Készülő kategóriák:** közszolgáltatás, egyéni cégek, parkok és látványosságok, tömegközlekedés
 - **Animált építkezés:** a kijelölt zónában a házak fokozatosan, daruval épülnek fel
 - **Autós forgalom:** a lakók a házaktól az üzletekig és gyárakig autóznak; egy autó végig követhető
 - **Nappal és éjszaka** (egy nap 4 perc), éjjel csak az otthon lévő, ébren lévő lakók ablaka világít

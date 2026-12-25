@@ -2,7 +2,9 @@
 /* Térképadat: rácsalapú modell. Az utak és járdák szomszédos mezőközéppontok közti élek
    (8 irány), a zónák és a terep mezőnként tárolódnak. */
 const City = (() => {
-  const W = 160, H = 120, CELL = 24, METERS_PER_CELL = 20;
+  const CELL = 24, METERS_PER_CELL = 20;
+  const SIZES = { small: [96, 72], medium: [160, 120], large: [256, 192], huge: [400, 300] };
+  let [W, H] = SIZES.medium;
   const DIRS = [[1, 0], [1, 1], [0, 1], [-1, 1]]; // K, DK, D, DNy
 
   // A sorrend a rajzolási rang: a későbbi típus kerül felülre.
@@ -24,7 +26,9 @@ const City = (() => {
   const TERRAIN = { LAND: 0, WATER: 1, PARK: 2 };
 
   const state = {
-    name: 'Új Város',
+    name: '',
+    streetLang: 'hu',   // az utcanevek nyelve: az új játék indításakor rögzül
+    lots: new Map(),    // bal felső mező -> telek
     time: 390,          // napszak percben (mentéshez)
     terrain: new Uint8Array(W * H),
     zones: new Map(),   // mezőindex -> zónatípus
@@ -62,10 +66,11 @@ const City = (() => {
   const undoStack = [], redoStack = [];
   let pending = null;
 
-  const snapshot = () => ({ terrain: state.terrain.slice(), zones: new Map(state.zones), roads: new Map(state.roads), paths: new Set(state.paths) });
+  const snapshot = () => ({ terrain: state.terrain.slice(), lots: new Map(state.lots), zones: new Map(state.zones), roads: new Map(state.roads), paths: new Set(state.paths) });
   function restore(s) {
     state.terrain = s.terrain.slice();
     state.zones = new Map(s.zones);
+    state.lots = new Map(s.lots);
     state.roads = new Map(s.roads);
     state.paths = new Set(s.paths);
     state.version++;
@@ -155,34 +160,27 @@ const City = (() => {
   let cache = null, cacheVersion = -1;
   function derived() {
     if (cacheVersion === state.version) return cache;
-    // Épület csak elérhető (nem autópálya) út 2 mezős körzetében nő ki.
-    const access = nodesOf(state.roads.keys(), k => state.roads.get(k) !== 'highway');
-    const developed = new Set();
-    let population = 0, jobs = 0;
-    for (const [i, type] of state.zones) {
-      const x = i % W, y = (i / W) | 0;
-      let near = false;
-      for (let dy = -2; dy <= 2 && !near; dy++)
-        for (let dx = -2; dx <= 2 && !near; dx++)
-          near = inside(x + dx, y + dy) && access.has(idx(x + dx, y + dy));
-      if (!near) continue;
-      developed.add(i);
-      if (type === 'res') population += 3 + Math.floor(hash(i, 7) * 8);
-      else jobs += type === 'com' ? 6 : 10;
-    }
+    // Telek csak közvetlenül utcára nézve jöhet létre (autópálya nem számít).
+    const roadCells = nodesOf(state.roads.keys(), k => state.roads.get(k) !== 'highway');
+    const blocked = nodesOf(state.roads.keys());
+    for (const i of nodesOf(state.paths)) blocked.add(i);
+    Lots.update({ W, H, lots: state.lots, zones: state.zones, roadCells, blocked });
     let meters = 0;
     for (const key of state.roads.keys()) meters += METERS_PER_CELL * (key & 1 ? Math.SQRT2 : 1);
-    cache = { developed, population, jobs, meters };
+    cache = { meters };
     cacheVersion = state.version;
     return cache;
   }
 
   /* --- új játék, mentés, betöltés --- */
-  function reset(name, kind) {
-    state.name = name || 'Új Város';
+  function reset(name, kind, size = 'medium', streetLang = 'hu') {
+    [W, H] = SIZES[size] || SIZES.medium;
+    state.name = name || '';
+    state.streetLang = streetLang;
     state.time = 390;
     state.terrain = new Uint8Array(W * H);
     state.zones = new Map();
+    state.lots = new Map();
     state.roads = new Map();
     state.paths = new Set();
     if (kind === 'river') generateTerrain(Math.random() * 1000);
@@ -199,7 +197,8 @@ const City = (() => {
           if (Math.hypot(x - cx, y - cy) <= r * wobble) state.terrain[idx(x, y)] = value;
         }
     };
-    for (let i = 0; i < 9; i++) blob(hash(i, seed | 0) * W, hash(i, (seed | 0) + 1) * H, 3 + hash(i, 5) * 6, TERRAIN.PARK);
+    const parks = Math.round(9 * W * H / 19200);
+    for (let i = 0; i < parks; i++) blob(hash(i, seed | 0) * W, hash(i, (seed | 0) + 1) * H, 3 + hash(i, 5) * 6, TERRAIN.PARK);
     for (let y = -4; y < H + 4; y++) {
       const x = W * 0.68 + Math.sin(y / 17 + seed) * 11 + Math.sin(y / 7 + seed * 2) * 3;
       blob(x, y, 3.2, TERRAIN.WATER);
@@ -208,11 +207,13 @@ const City = (() => {
   }
 
   function serialize() {
+    derived();
     return {
       app: 'CitySimulator', format: 1, appVersion: APP_VERSION, savedAt: new Date().toISOString(),
-      name: state.name, width: W, height: H, time: Math.round(state.time),
+      name: state.name, streetLang: state.streetLang, width: W, height: H, time: Math.round(state.time),
       terrain: rle(state.terrain),
       zones: [...state.zones].map(([i, t]) => [i, ZONE_KEYS.indexOf(t)]),
+      lots: [...state.lots.values()].map(l => [l.x, l.y, l.w, l.h, l.dir]),
       roads: [...state.roads].map(([k, t]) => [k, ROAD_KEYS.indexOf(t)]),
       paths: [...state.paths],
     };
@@ -229,39 +230,51 @@ const City = (() => {
     return out;
   }
 
-  // A teljes fájlt ellenőrzi, mielőtt bármit felülírna.
+  // A teljes fájlt ellenőrzi, mielőtt bármit felülírna. A hibaüzenet fordítási kulcs.
   function load(data) {
-    const fail = msg => { throw new Error(msg); };
-    if (!data || data.app !== 'CitySimulator') fail('Ez nem CitySimulator mentés.');
-    if (data.format !== 1) fail('Ismeretlen mentésformátum.');
-    if (data.width !== W || data.height !== H) fail('Eltérő térképméret.');
-    if (![data.terrain, data.zones, data.roads, data.paths].every(Array.isArray)) fail('Sérült mentés.');
+    const fail = code => { throw new Error(code); };
+    if (!data || data.app !== 'CitySimulator') fail('errApp');
+    if (data.format !== 1) fail('errFormat');
+    const size = Object.values(SIZES).find(([w, h]) => data.width === w && data.height === h) || fail('errSize');
+    const [w, h] = size, total = w * h;
+    if (![data.terrain, data.zones, data.roads, data.paths].every(Array.isArray)) fail('errData');
 
-    const terrain = new Uint8Array(W * H);
+    const terrain = new Uint8Array(total);
     let pos = 0;
     for (const [value, count] of data.terrain) {
-      if (![0, 1, 2].includes(value) || !Number.isInteger(count) || count < 1 || pos + count > W * H) fail('Sérült terepadat.');
+      if (![0, 1, 2].includes(value) || !Number.isInteger(count) || count < 1 || pos + count > total) fail('errData');
       terrain.fill(value, pos, pos += count);
     }
-    if (pos !== W * H) fail('Hiányos terepadat.');
+    if (pos !== total) fail('errData');
 
     const validEdge = k => {
-      if (!Number.isInteger(k) || k < 0 || k >= W * H * 4) fail('Sérült útadat.');
-      const i = k >> 2, [dx, dy] = DIRS[k & 3];
-      if (!inside(i % W + dx, ((i / W) | 0) + dy)) fail('Sérült útadat.');
+      if (!Number.isInteger(k) || k < 0 || k >= total * 4) fail('errData');
+      const i = k >> 2, [dx, dy] = DIRS[k & 3], x = i % w + dx, y = ((i / w) | 0) + dy;
+      if (x < 0 || y < 0 || x >= w || y >= h) fail('errData');
       return k;
     };
     const zones = new Map(data.zones.map(([i, t]) => {
-      if (!Number.isInteger(i) || i < 0 || i >= W * H || !ZONE_KEYS[t]) fail('Sérült zónaadat.');
+      if (!Number.isInteger(i) || i < 0 || i >= total || !ZONE_KEYS[t]) fail('errData');
       return [i, ZONE_KEYS[t]];
     }));
-    const roads = new Map(data.roads.map(([k, t]) => [validEdge(k), ROAD_KEYS[t] || fail('Ismeretlen úttípus.')]));
+    const roads = new Map(data.roads.map(([k, t]) => [validEdge(k), ROAD_KEYS[t] || fail('errData')]));
     const paths = new Set(data.paths.map(validEdge));
+    const lots = new Map();
+    for (const [x, y, lw, lh, dir] of Array.isArray(data.lots) ? data.lots : []) {
+      const ok = [x, y, lw, lh, dir].every(Number.isInteger) && x >= 0 && y >= 0 && lw >= 1 && lh >= 1 && lw <= 12 && lh <= 12 &&
+        x + lw <= w && y + lh <= h && dir >= 0 && dir <= 3;
+      if (!ok) fail('errData');
+      const type = zones.get(y * w + x);
+      if (type) lots.set(y * w + x, { x, y, w: lw, h: lh, dir, type });
+    }
 
-    state.name = String(data.name || 'Névtelen város').slice(0, 40);
+    [W, H] = size;
+    state.name = String(data.name || '').slice(0, 40);
+    state.streetLang = data.streetLang === 'en' ? 'en' : 'hu'; // a 0.3 előtti mentések magyarok
     state.time = Number.isFinite(data.time) && data.time >= 0 && data.time < 1440 ? data.time : 390;
     state.terrain = terrain;
     state.zones = zones;
+    state.lots = lots;
     state.roads = roads;
     state.paths = paths;
     undoStack.length = redoStack.length = 0;
@@ -269,7 +282,7 @@ const City = (() => {
   }
 
   return {
-    W, H, CELL, METERS_PER_CELL, DIRS, ROADS, ROAD_KEYS, ZONES, TERRAIN, state,
+    get W() { return W; }, get H() { return H; }, SIZES, CELL, METERS_PER_CELL, DIRS, ROADS, ROAD_KEYS, ZONES, TERRAIN, state,
     inside, idx, edgeKey, line, addPath, addZone, erase, hash, derived,
     begin, commit, cancel, undo, redo,
     canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0,
