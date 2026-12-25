@@ -19,6 +19,7 @@ Nincs build lépés és külső függőség.
 - **Menü (jobb felül):** új játék, mentés fájlba, mentés betöltése, súgó
 - Automatikus mentés a böngészőben (`localStorage`)
 - Változásnapló felugró ablakban (verziónként egyszer); a mentés tárolja a verziószámot
+- **Hibabejelentés** (🐞): előre kitöltött GitHub Issue verzióadatokkal, játékállapottal és az utolsó lépésekkel
 - Reszponzív HUD, az eszköztár mindig a képernyő alján
 
 ## Futtatás helyben

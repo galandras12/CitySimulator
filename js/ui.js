@@ -43,10 +43,11 @@
   let dirty = true;
   function redraw() { dirty = true; }
 
-  let last = null, hudTimer = 0, saveTimer = 0;
+  let last = null, hudTimer = 0, saveTimer = 0, frameAvg = 16, frameMax = 16;
   function frame(t) {
     requestAnimationFrame(frame);
     const dt = last === null ? 0 : Math.min(.1, (t - last) / 1000);
+    if (dt > 0) { frameAvg += ((t - last) - frameAvg) * .05; frameMax = Math.max(t - last, frameMax * .995); }
     last = t;
     if (!paused) Sim.update(dt * speed);
     state.time = Sim.minutes;
@@ -62,6 +63,11 @@
     updateScale();
   }
 
+  const cellText = c => `(${c.x},${c.y})`;
+  const clockText = () => {
+    const m = Math.floor(Sim.minutes);
+    return String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  };
   const setText = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
   function updateHud() {
     Sim.sync();
@@ -83,6 +89,7 @@
     return `🚗 ${t('from' + car.fromType)} ${t(to)}`;
   }
   function follow(car) {
+    Report.log('follow car', `${car.fromType}→${car.toType} at ${cellText({ x: car.x / CELL | 0, y: car.y / CELL | 0 })}`);
     followed = car;
     view.zoom = Math.max(view.zoom, 2);
     $('followText').textContent = describe(car);
@@ -121,15 +128,18 @@
     paused = !paused;
     $('pause').setAttribute('aria-pressed', String(paused));
     $('pause').textContent = paused ? '▶' : '⏸';
+    Report.log(paused ? 'pause' : 'resume');
     redraw();
   });
   $('speed').addEventListener('click', () => {
     speed = speed === 4 ? 1 : speed * 2;
     $('speed').textContent = speed + '×';
+    Report.log('speed', speed + '×');
   });
   $('dayNight').addEventListener('click', () => {
     Sim.setTime(Sim.darkness() > .5 ? 390 : 1100);
     state.time = Sim.minutes;
+    Report.log('skip time', clockText());
     updateHud();
     redraw();
   });
@@ -227,6 +237,7 @@
   const updateCaption = () => { caption.textContent = `${t('own')} · ${t('soon')}`; };
 
   function select(item) {
+    Report.log('tool', item.id);
     cancelDrag();
     tool = item;
     for (const b of toolbar.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === item.id);
@@ -256,6 +267,7 @@
     const before = toWorld(px, py);
     view.zoom = Math.min(4, Math.max(.2, view.zoom * factor));
     const after = toWorld(px, py);
+    Report.log('zoom', view.zoom.toFixed(2), true);
     view.x += before.x - after.x;
     view.y += before.y - after.y;
     clampView();
@@ -292,13 +304,14 @@
     const car = tool.id !== 'erase' && e.button === 0 ? carAt(e.clientX, e.clientY) : null;
     if (car) { follow(car); return; }
     if (e.button === 1 || e.button === 2 || spaceDown || tool.id === 'pan') {
+      Report.log('pan', '', true);
       drag = { kind: 'pan', id: e.pointerId, x: e.clientX, y: e.clientY };
     } else if (e.button === 0) {
       const c = toCell(e);
       if (tool.id === 'erase') {
         City.begin();
         City.erase(c.x, c.y);
-        drag = { kind: 'erase', id: e.pointerId, a: c, b: c };
+        drag = { kind: 'erase', id: e.pointerId, a: c, b: c, start: c };
         changed();
       } else {
         drag = { kind: tool.zone ? 'rect' : 'line', id: e.pointerId, a: c, b: c };
@@ -353,14 +366,17 @@
       City.addPath(City.line(d.a, d.b), tool.id);
       City.commit();
       changed();
+      Report.log('draw ' + tool.id, `${cellText(d.a)} → ${cellText(d.b)}`);
     } else if (d.kind === 'rect') {
       City.begin();
       City.addZone(d.a, d.b, tool.id);
       City.commit();
       changed();
+      Report.log('zone ' + tool.id, `${cellText(d.a)} → ${cellText(d.b)}, lots now ${state.lots.size}`);
     } else if (d.kind === 'erase') {
       City.commit();
       changed();
+      Report.log('erase', `${cellText(d.start)} → ${cellText(d.b)}`);
     }
   }
   canvas.addEventListener('pointerup', pointerEnd);
@@ -373,7 +389,7 @@
 
   $('zoomIn').addEventListener('click', () => zoomAt(width / 2, height / 2, 1.3));
   $('zoomOut').addEventListener('click', () => zoomAt(width / 2, height / 2, 1 / 1.3));
-  const history = fn => { cancelDrag(); fn(); changed(); };
+  const history = fn => { cancelDrag(); Report.log(fn === City.undo ? 'undo' : 'redo'); fn(); changed(); };
   $('undo').addEventListener('click', () => history(City.undo));
   $('redo').addEventListener('click', () => history(City.redo));
 
@@ -389,6 +405,7 @@
     if (!action) return;
     closeMenu();
     cancelDrag();
+    Report.log('menu', action);
     if (action === 'new') openNewGame();
     if (action === 'save') save();
     if (action === 'load') $('fileInput').click();
@@ -416,6 +433,7 @@
   for (const b of document.querySelectorAll('[data-lang]'))
     b.addEventListener('click', () => {
       setLanguage(b.dataset.lang);
+      Report.log('language', I18N.lang);
       closeMenu();
       if ($('langDialog').open) $('langDialog').close();
     });
@@ -485,6 +503,7 @@
     const f = dlg.querySelector('form').elements;
     City.reset(f.city.value.trim(), f.terrain.value, f.size.value, I18N.lang);
     hasCity = true;
+    Report.log('new game', `size=${f.size.value} (${City.W}×${City.H}) terrain=${f.terrain.value} streets=${state.streetLang}`);
     afterReplace(t('started'));
   });
 
@@ -507,6 +526,7 @@
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    Report.log('save file', `lots ${state.lots.size}, roads ${state.roads.size}`);
     hint(t('saved', { file: a.download }), 4000);
   }
 
@@ -520,10 +540,12 @@
       City.load(data);
       if (!state.name) state.name = t('unnamed');
       hasCity = true;
+      Report.log('load file', `version ${String(data.appVersion || '0.1').slice(0, 20)}, ${City.W}×${City.H}, lots ${state.lots.size}, roads ${state.roads.size}`);
       afterReplace(t('loaded', { name: state.name }));
       warnIfOtherVersion(data.appVersion);
     } catch (err) {
       const known = ['errApp', 'errFormat', 'errSize', 'errBig'].includes(err.message) ? err.message : 'errData';
+      Report.log('load failed', err instanceof SyntaxError ? 'invalid JSON' : `${err.name}: ${err.message}`.slice(0, 200));
       hint(t('loadFailed') + t(err instanceof SyntaxError ? 'errJson' : known), 5000);
     }
   });
@@ -535,6 +557,65 @@
     autosaveTimer = setTimeout(autosave, 500);
   });
   $('cityName').addEventListener('change', e => { e.target.value = state.name; });
+
+  /* --- hibabejelentés --- */
+  const count = values => [...values].reduce((out, v) => (out[v] = (out[v] || 0) + 1, out), {});
+  function reportState() {
+    Sim.sync();
+    const s = Sim.stats(), buildings = [...Sim.buildings.values()];
+    const shown = [...document.querySelectorAll('dialog[open]')].map(d => d.id).filter(id => id !== 'bugDialog');
+    return {
+      version: { game: APP_VERSION, 'save format': 1, language: I18N.lang, 'street names': state.streetLang },
+      env: {
+        browser: navigator.userAgent,
+        viewport: `${width}×${height} @${dpr}x`,
+        touch: navigator.maxTouchPoints > 0,
+        'served from': location.protocol === 'file:' ? 'local file' : location.host,
+        'frame time ms (avg / worst recent)': `${frameAvg.toFixed(0)} / ${frameMax.toFixed(0)}`,
+      },
+      game: {
+        'city started': hasCity,
+        map: `${City.W}×${City.H}`,
+        'time of day': `${clockText()} (${paused ? 'paused' : speed + '×'})`,
+        view: `centre ${cellText({ x: view.x / CELL | 0, y: view.y / CELL | 0 })}, zoom ${view.zoom.toFixed(2)}`,
+        tool: tool.id,
+        'following a car': !!followed,
+        'road edges': count(state.roads.values()),
+        'pavement edges': state.paths.size,
+        'zoned squares': count(state.zones.values()),
+        lots: count([...state.lots.values()].map(l => l.type)),
+        'buildings finished': `${buildings.filter(b => b.done).length}/${buildings.length}`,
+        'population / jobs / cars': `${s.population} / ${s.jobs} / ${s.cars}`,
+        'undo available': City.canUndo(),
+        'other open dialogs': shown.join(', ') || 'none',
+      },
+    };
+  }
+  let snapshot = null;
+  function updateReport() {
+    $('bugOpen').href = Report.issueUrl($('bugText').value, snapshot);
+    $('bugPreview').textContent = Report.compose($('bugText').value, snapshot);
+  }
+  $('bugBtn').addEventListener('click', () => {
+    closeMenu();
+    cancelDrag();
+    Report.log('open bug report');
+    snapshot = reportState(); // a megnyitás pillanatának állapota
+    $('bugText').value = '';
+    $('bugStatus').textContent = '';
+    updateReport();
+    $('bugDialog').showModal();
+  });
+  $('bugText').addEventListener('input', updateReport);
+  $('bugSave').addEventListener('click', () => { save(); $('bugStatus').textContent = t('bugSaved'); });
+  $('bugCopy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(Report.compose($('bugText').value, snapshot));
+      $('bugStatus').textContent = t('bugCopied');
+    } catch (e) { $('bugStatus').textContent = t('bugCopyFail'); }
+  });
+  // a link megnyílása után zárjuk be az ablakot
+  $('bugOpen').addEventListener('click', () => setTimeout(() => $('bugDialog').close(), 100));
 
   /* --- billentyűzet --- */
   window.addEventListener('keydown', e => {
@@ -558,11 +639,16 @@
   window.addEventListener('resize', resize);
 
   /* --- indulás: nyelv → változásnapló → (ha kell) új játék --- */
+  Report.log('--- session start', 'v' + APP_VERSION);
   let restored = false, stored = null;
   try {
     const saved = localStorage.getItem(AUTOSAVE_KEY);
     if (saved) { City.load(JSON.parse(saved)); restored = hasCity = true; }
-  } catch (e) { console.warn('Az automatikus mentés nem olvasható:', e); }
+  } catch (e) {
+    console.warn('Az automatikus mentés nem olvasható:', e);
+    Report.log('autosave unreadable', `${e.name}: ${e.message}`.slice(0, 200));
+  }
+  if (restored) Report.log('autosave restored', `${City.W}×${City.H}, lots ${state.lots.size}, roads ${state.roads.size}`);
   try { stored = localStorage.getItem(LANG_KEY); } catch (e) { /* privát mód */ }
   if (!restored) City.reset('', 'river');
   $('cityName').value = state.name;

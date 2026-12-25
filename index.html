@@ -28,7 +28,10 @@
   </div>
 
   <div id="menuWrap">
-    <button id="menuBtn" class="card round" data-i18n-aria="menu" aria-haspopup="true" aria-expanded="false">☰</button>
+    <div id="topButtons">
+      <button id="bugBtn" class="card round" data-i18n-title="bugReport">🐞</button>
+      <button id="menuBtn" class="card round" data-i18n-aria="menu" aria-haspopup="true" aria-expanded="false">☰</button>
+    </div>
     <div id="menu" class="card" hidden>
       <button data-action="new">🗺️ <span data-i18n="newGame"></span></button>
       <button data-action="save">💾 <span data-i18n="save"></span></button>
@@ -119,6 +122,28 @@
     </form>
   </dialog>
 
+  <dialog id="bugDialog" aria-labelledby="bugTitle">
+    <form method="dialog">
+      <h2 id="bugTitle" data-i18n="bugReport"></h2>
+      <label for="bugText" data-i18n="bugWhat"></label>
+      <textarea id="bugText" rows="4" maxlength="1200"></textarea>
+      <p class="note" data-i18n="bugPublic"></p>
+      <details>
+        <summary data-i18n="bugPreview"></summary>
+        <pre id="bugPreview" tabindex="0"></pre>
+      </details>
+      <div class="bugExtra">
+        <button type="button" id="bugSave" data-i18n="bugSave"></button>
+        <button type="button" id="bugCopy" data-i18n="bugCopy"></button>
+      </div>
+      <p id="bugStatus" class="note" role="status"></p>
+      <menu>
+        <button value="cancel" data-i18n="cancel"></button>
+        <a id="bugOpen" class="primary" target="_blank" rel="noopener noreferrer" data-i18n="bugOpen"></a>
+      </menu>
+    </form>
+  </dialog>
+
   <dialog id="helpDialog">
     <form method="dialog">
       <h2 data-i18n="help"></h2>
@@ -128,6 +153,7 @@
   </dialog>
 
   <script src="js/changelog.js"></script>
+  <script src="js/report.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/model.js"></script>
   <script src="js/lots.js"></script>

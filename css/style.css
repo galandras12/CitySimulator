@@ -44,6 +44,15 @@ fieldset { border: 1px solid #dadce0; border-radius: 8px; margin: 10px 0 0; padd
 fieldset label { margin: 4px 0; }
 .note { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
 
+/* hibajelentés */
+#topButtons { display: flex; gap: 8px; }
+#bugDialog textarea { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; font: inherit; color: inherit; background: transparent; border: 1px solid #dadce0; border-radius: 8px; resize: vertical; user-select: text; -webkit-user-select: text; }
+#bugDialog summary { cursor: pointer; margin: 8px 0; }
+#bugPreview { max-height: 30vh; overflow: auto; margin: 0; padding: 8px; font-size: 11px; white-space: pre-wrap; word-break: break-word; border: 1px solid #dadce0; border-radius: 8px; user-select: text; -webkit-user-select: text; }
+.bugExtra { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.bugExtra button { border: 1px solid #dadce0; border-radius: 20px; padding: 6px 14px; }
+#bugOpen { padding: 8px 18px; border-radius: 20px; text-decoration: none; }
+
 /* készülő kategóriák */
 .locked { flex: 0 0 auto; display: flex; flex-direction: column; background: #f1f3f4; border-radius: 8px; padding: 0 2px; color: #80868b; }
 .locked > small { font-size: 9px; line-height: 11px; text-align: center; white-space: nowrap; text-transform: uppercase; letter-spacing: .04em; }
@@ -63,7 +72,7 @@ body.night .stack button + button, body.night #menu hr { border-color: #3a4556; 
 body.night dialog input[name="city"] { background: #1a212c; border-color: #3a4556; }
 body.night .primary { color: #16202e; }
 
-#info { position: fixed; top: var(--gap); left: var(--gap); padding: 8px 16px 10px; max-width: calc(100vw - 90px); }
+#info { position: fixed; top: var(--gap); left: var(--gap); padding: 8px 16px 10px; max-width: calc(100vw - 148px); }
 #cityName { border: 0; width: 100%; font-size: 18px; font-weight: 500; background: transparent; user-select: text; -webkit-user-select: text; }
 #stats { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); white-space: nowrap; }
 

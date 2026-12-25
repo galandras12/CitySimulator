@@ -2,6 +2,15 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '0.3.1',
+    hu: [
+      'Hibabejelentő gomb (🐞): előre kitöltött GitHub jegyet nyit verzióadatokkal, játékállapottal és az utolsó lépésekkel.',
+    ],
+    en: [
+      'Bug report button (🐞): opens a pre-filled GitHub issue with version details, game state and your last actions.',
+    ],
+  },
+  {
     version: '0.3',
     hu: [
       'Választható nyelv induláskor: magyar vagy brit angol. Az utcanevek az új játék nyelvén maradnak meg.',
