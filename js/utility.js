@@ -26,7 +26,7 @@ const Utility = (() => {
   function need(key, b, now, q) {
     if (b.structure) return { power: b.type in POWER ? 0 : LARGE[b.type] || 3, water: 0 };
     const evening = now.evening, s = Seasons.demand(key, b, now.temperature, q.electric);
-    const size = SIZE[Develop.levelOf(key) - 1];   // a magasabb szint többet fogyaszt
+    const size = SIZE[Develop.levelOf(key) - 1] * City.DENSITY.size[City.densityOf(key)];   // a magasabb szint többet fogyaszt
     s.power *= size; s.water *= size; s.extra *= size;
     if (b.type === 'res') return { power: 5 * evening * s.power + s.extra, water: s.water };
     if (b.type === 'com') return { power: 4 * b.cells * evening * s.power, water: .4 * b.cells * s.water };
@@ -35,7 +35,8 @@ const Utility = (() => {
   }
 
   const SIZE = [1, 1.6, 2.4];
-  const LARGE = { garage: 15, underground: 15, airportSmall: 40, airport: 180, port: 30, cargoPort: 70 };   // kW
+  const LARGE = { garage: 15, underground: 15, airportSmall: 40, airport: 180, port: 30, cargoPort: 70,
+    farm: 10, forestry: 10, mine: 90, foodPlant: 60, sawmill: 60, steelworks: 220, furnitureFactory: 45, machineFactory: 120, warehouse: 15 };   // kW
   const needsService = b => b.done && !b.structure && (b.type !== 'res' || b.occupied);
   const depots = () => [...state.structures].filter(([k, s]) => s.kind === 'wasteDepot' && Sim.accessNode(k) !== null);
   const dumps = () => [...state.structures].filter(([k, s]) => (s.kind === 'landfill' || s.kind === 'recycling') && Sim.accessNode(k) !== null);

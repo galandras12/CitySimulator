@@ -23,13 +23,18 @@ const Economy = (() => {
     kindergarten: [7000, 180], highSchool: [26000, 700], library: [9000, 160], tramDepot: [22000, 400], metro: [45000, 550],
     creche: [8000, 200], dayClub: [6000, 140], elderHome: [28000, 650], socialCentre: [14000, 300],
     townHall: [30000, 500],
+    farm: [14000, 140], forestry: [10000, 120], mine: [18000, 220], foodPlant: [16000, 260], sawmill: [14000, 240], steelworks: [28000, 380],
+    furnitureFactory: [22000, 320], machineFactory: [45000, 600], warehouse: [9000, 120],
     airportSmall: [90000, 1900], airport: [260000, 5600], port: [60000, 1000], cargoPort: [95000, 1700],
   };
   // városi alapszolgáltatások: ennyi lakosig ingyenes, fölötte fejenként ennyibe kerül havonta
   const FREE_CITIZENS = 200, PER_CITIZEN = 8;
   // ekkora városban telnek meg teljesen a látványosságok, illetve a saját cégek
   const SIGHT_CROWD = 1200, SHOP_CROWD = 500, FARE_CROWD = 800, PORT_CROWD = 1500;
-  const ZONE = 50, STOP = 300, LIGHT = 1500, BUS = 60, BUS_FARES = 110, ROUNDABOUT = 5000, OVERPASS = 8000, ONEWAY = 20;
+  const ZONE = [0, 40, 50, 90];        // zónamező ára sűrűség szerint (kertvárosi, normál, sűrű)
+  // egy mező kijelölése vagy átsorolása; ugyanazon a típuson csak a különbözetet kell fizetni
+  const zoneRate = (oldType, oldDensity, type, density) => oldType === type ? Math.max(0, ZONE[density] - ZONE[oldDensity]) : ZONE[density];
+  const STOP = 300, LIGHT = 1500, BUS = 60, BUS_FARES = 110, ROUNDABOUT = 5000, OVERPASS = 8000, ONEWAY = 20;
   const DEFAULT_TAX = 9;
 
   const fresh = () => ({ creative: false, money: START, loan: 0, tax: { res: DEFAULT_TAX, com: DEFAULT_TAX, ind: DEFAULT_TAX } });
@@ -70,7 +75,7 @@ const Economy = (() => {
     for (const i of state.overpasses.keys()) if (!before.overpasses.has(i)) cost += OVERPASS;
     for (const kind of ['busLanes', 'bikeways']) for (const key of state[kind]) if (!before[kind].has(key)) cost += LANE[kind][0] * span(key);
     for (const [key, way] of state.oneway) if (before.oneway.get(key) !== way) cost += ONEWAY;
-    for (const [i, type] of state.zones) if (before.zones.get(i) !== type) cost += ZONE;
+    for (const [i, type] of state.zones) cost += zoneRate(before.zones.get(i), before.density.get(i) || 2, type, City.densityOf(i));
     for (const [i, s] of state.structures) if (before.structures.get(i) !== s) cost += BUILD[s.kind][0];
     for (const i of state.stops) if (!before.stops.has(i)) cost += STOP;
     for (const i of state.lights) if (!before.lights.has(i)) cost += LIGHT;
@@ -96,7 +101,6 @@ const Economy = (() => {
     }
     return cost;
   }
-  const zonePrice = cells => cells * ZONE;
   const upkeep = id => BUILD[id]?.[1] ?? 0;
   const itemPrice = id => BUILD[id]?.[0] ?? { stop: STOP, tramStop: TRAM_STOP, roundabout: ROUNDABOUT, overpass: OVERPASS }[id] ?? LIGHT;
 
@@ -171,6 +175,7 @@ const Economy = (() => {
       rail: Rail.income(),
       fares: (Lines.income() + Transit.buses.length * BUS_FARES * Council.revenue('bus')) * Math.min(1, population / FARE_CROWD),
       ports: Ports.income() * Math.min(1, population / PORT_CROWD),
+      goods: Goods.income(),
     };
     let roads = 0, buildings = 0;
     for (const [key, type] of state.roads) if (!state.fixed.has(key)) roads += ROAD[type][1] * span(key);
@@ -180,9 +185,9 @@ const Economy = (() => {
     roads += state.tunnels.size * TUNNEL[1] + state.tramStops.size * 12 + state.roundabouts.size * 30 + state.overpasses.size * 60;
     roads += state.paths.size * ROAD.walk[1] + state.lights.size * 20 + state.stops.size * 10;
     for (const s of state.structures.values()) buildings += BUILD[s.kind][1];
-    const expense = { roads, buildings, city: Math.max(0, population - FREE_CITIZENS) * PER_CITIZEN, buses: state.lines.reduce((n, l) => n + l.buses, 0) * BUS, interest: e.loan * INTEREST, council: Council.cost(total, wards) };
+    const expense = { roads, buildings, city: Math.max(0, population - FREE_CITIZENS) * PER_CITIZEN, buses: state.lines.reduce((n, l) => n + l.buses, 0) * BUS, interest: e.loan * INTEREST, council: Council.cost(total, wards), imports: Goods.imports() };
     const sum = o => Object.values(o).reduce((a, v) => a + v, 0);
-    return { population, jobs, workforce, happiness, demand, rates, total, wards, income, expense, net: sum(income) - sum(expense) };
+    return { population, jobs, workforce, happiness, filled, demand, rates, total, wards, income, expense, net: sum(income) - sum(expense) };
   }
   const current = () => report || (report = figures());
 
@@ -233,7 +238,7 @@ const Economy = (() => {
   Sim.extensions.push({ update, reset: () => { report = null; warned = false; } });
 
   return {
-    START, LOAN_STEP, LOAN_MAX, fresh, restore, price, roadPrice, lanePrice, zonePrice, itemPrice, upkeep, afford, charge, refund,
+    START, LOAN_STEP, LOAN_MAX, fresh, restore, price, roadPrice, lanePrice, zoneRate, itemPrice, upkeep, afford, charge, refund,
     allows, started, borrow, repay, setTax, enableCreative,
     get creative() { return creative(); },
     get money() { return eco().money; },

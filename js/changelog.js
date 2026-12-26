@@ -2,6 +2,27 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '1.9',
+    hu: [
+      'Természeti kincsek: termőföld, erdő és vasérc a térképen (🗺️ → Kincsek). A meglévő városokban is megjelennek.',
+      'Farm, erdészet és bánya (Saját épületek → Termelés). A farm nyáron arat, télen nem terem.',
+      'Termelési láncok: élelmiszerüzem, fűrészüzem, acélmű, bútorgyár és gépgyár, továbbá raktár. Az árut teherautók viszik.',
+      'Az áruk a helyi boltoknak és gyáraknak vagy a városon kívülre kelnek el; a hiányzó alapanyag importálható.',
+      'Új Termelés ablak a menüben (🏭): készlet, termelés, eladás és import áruk szerint.',
+      'Sűrűségi zónák: kertvárosi, normál és sűrű beépítés. A kész zónák is átsorolhatók, az épületek megmaradnak.',
+      'Két új térképréteg és négy új cél.',
+    ],
+    en: [
+      'Natural resources: fertile soil, woodland and iron ore on the map (🗺️ → Resources), in existing cities too.',
+      'Farms, forestry and mines (My buildings → Production). Farms harvest in summer and grow nothing in winter.',
+      'Production chains: food plant, sawmill, steelworks, furniture factory and machine factory, plus a warehouse. Lorries carry the goods.',
+      'Goods are sold to local shops and factories or out of town; missing materials can be imported.',
+      'New Production window in the menu (🏭): stock, output, sales and imports for each good.',
+      'Density zones: suburban, normal and dense. Finished zones can be changed too, and the buildings stay.',
+      'Two new map layers and four new goals.',
+    ],
+  },
+  {
     version: '1.8',
     hu: [
       'Utak 2.0: az utak kanyarjai íveltek, a járművek, a villamosok és az utcanevek is követik az ívet. A meglévő városok sarkai is lekerekednek.',

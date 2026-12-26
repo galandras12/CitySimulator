@@ -321,6 +321,81 @@ const Lots = (() => {
         dock();
         bays(3);
         return true;
+      case 'farm':
+        flat('res');
+        part(l + 8, back + 8, 30, 18);
+        part(l + 42, back + 10, 14, 12, 'annex');
+        deco('silo', l + 64, back + 15, { r: 6 });
+        p.ground.push({ u: l + 4, v: back + 30, w: L - 8, h: 5, k: 'drive' }, { u: L / 2 - 16, v: back + 30, w: 10, h: D - 30, k: 'drive' });
+        for (const [u, v, w, h] of [[l + 72, back + 5, L - 78, 22], [l + 5, back + 38, L * .5 - 28, D - 60], [l + L * .5 - 18, back + 38, L * .5 - 4, D - 60]]) deco('field', u, v, { w, h });
+        bays(4);
+        dock();
+        return true;
+      case 'forestry':
+        flat('res');
+        part(l + 8, front - 40, 24, 16);
+        for (let v = back + 9; v < front - 44; v += 13) for (let u = l + 8; u < L / 2 - 5; u += 13) deco('tree', u + (v * 7 % 5), v, { r: 5.5 });
+        for (let n = 0; n < 4; n++) deco('box', 2 + (n % 2) * 21, front - 39 + (n >> 1) * 8, { w: 18, h: 6, color: '#8d6e4b' });
+        bays(3);
+        dock();
+        return true;
+      case 'mine':
+        flat('yard');
+        deco('tank', -L / 6, back + 26, { r: 21, color: '#8d8271' });
+        deco('tank', -L / 6, back + 26, { r: 15, color: '#6b6256' });
+        deco('tank', -L / 6, back + 26, { r: 8, color: '#453f38' });
+        part(L / 2 - 32, back + 8, 24, 30);
+        for (const [u, v, r] of [[L / 2 - 40, back + 50, 9], [L / 2 - 20, back + 48, 7]]) deco('pile', u, v, { r, color: '#7c6f64' });
+        bays(4);
+        dock();
+        return true;
+      case 'foodPlant':
+        flat('yard');
+        part(l + 6, back + 6, L * .6, D * .46);
+        for (const v of [back + 14, back + 32]) deco('silo', L / 2 - 14, v, { r: 7 });
+        bays(5);
+        dock();
+        return true;
+      case 'sawmill':
+        flat('yard');
+        part(l + 6, back + 6, L * .5, D * .42);
+        for (let n = 0; n < 6; n++) deco('box', 10 + (n % 2) * 17, back + 7 + (n >> 1) * 9, { w: 14, h: 7, color: n % 2 ? '#d7a86e' : '#8d6e4b' });
+        bays(4);
+        dock();
+        return true;
+      case 'steelworks':
+        flat('yard');
+        part(l + 6, back + 6, L * .62, D * .4);
+        part(l + 6, back + 10 + D * .4, L * .3, 14, 'annex');
+        for (const n of [0, 1]) deco('chimney', L / 2 - 14 - n * 14, back + 14, { r: 5, smoke: true });
+        deco('pile', L / 2 - 22, back + 38, { r: 10, color: '#6b4f3f' });
+        bays(6);
+        dock();
+        return true;
+      case 'furnitureFactory':
+        flat('yard');
+        part(l + 6, back + 6, L - 12, D * .34);
+        part(l + 6, back + 6, L * .32, D * .5, 'annex');
+        for (let u = l + 14; u < L / 2 - 12; u += 12) deco('roof', u, back + 14, { w: 8 });
+        bays(5);
+        dock();
+        return true;
+      case 'machineFactory':
+        flat('yard');
+        part(l + 6, back + 6, L * .56, D * .5);
+        part(l + 12 + L * .56, back + 6, L * .24, D * .34, 'annex');
+        for (let v = back + 14; v < back + D * .5; v += 9) deco('roof', l + 12, v, { w: L * .56 - 12 });
+        deco('tank', L / 2 - 16, back + 42, { r: 6, color: '#90a4ae' });
+        bays(7);
+        dock();
+        return true;
+      case 'warehouse':
+        flat('yard');
+        part(l + 5, back + 5, L - 10, D * .5);
+        for (let n = 0; n < 4; n++) deco('box', l + 40 + n * 14, back + 9 + D * .5, { w: 11, h: 5, color: ['#1d4ed8', '#d97706', '#0f766e', '#64748b'][n] });
+        bays(2);
+        dock();
+        return true;
       case 'bakery':
       case 'cafe':
         part(l + 5, back + 6, L - 10, D * .5);

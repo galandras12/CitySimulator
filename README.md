@@ -23,6 +23,8 @@ Nincs build lépés és külső függőség.
 - **Repülőtér** (kis és nemzetközi) le- és felszálló gépekkel, **kikötő** (személy- és teherkikötő) a folyón közlekedő hajókkal
 - **Íves utak**, **útátépítés** egy húzással, **buszsáv** és **kerékpárút**
 - **Körforgalom** elsőbbségadással, **egyirányú utak**, **felüljárók** (út és vasút fölött)
+- **Termelési láncok:** farm, erdészet, bánya, feldolgozó üzemek, raktár; természeti kincsek, import és kivitel
+- **Sűrűségi zónák:** kertvárosi, normál, sűrű
 - **Utcanevek:** több száz magyar és angol név, minden utca egyedi
 - **Hidak, vasút és saját épületek** (cégek, látványosságok)
 - **Célok, mérföldkövek, oktató mód és hang**

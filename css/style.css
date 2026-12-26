@@ -431,3 +431,11 @@ body.night #pplBody { --series: #818cf8; }
 body.night #districtNameRow input { background: #1a212c; border-color: #3a4556; }
 .councilBody .taxrow small { white-space: nowrap; }
 @media (max-width: 420px) { .councilBody .taxrow { grid-template-columns: 82px 1fr 40px 76px; } #wardPanel { bottom: calc(var(--toolbar-h) + var(--safe-b) + var(--gap) + 62px); } }
+.goodsScroll { overflow-x: auto; }
+#goodsDialog table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+#goodsDialog th, #goodsDialog td { padding: 5px 4px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
+@media (max-width: 480px) { #goodsDialog table { font-size: 11px; } #goodsDialog th, #goodsDialog td { padding: 5px 2px; } #goodsDialog th { font-size: 10px; } }
+#goodsDialog { width: min(500px, calc(100vw - 24px)); }
+#goodsDialog th { color: var(--muted); font-weight: 500; }
+#goodsDialog td:first-child { text-align: left; }
+#goodsMoney { font-size: 14px; }

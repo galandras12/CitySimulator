@@ -42,18 +42,25 @@ const City = (() => {
     airportSmall: [8, 4], airport: [12, 7], port: [5, 3], cargoPort: [6, 4],
     creche: [2, 2], dayClub: [2, 2], elderHome: [4, 3], socialCentre: [3, 2],
     townHall: [4, 3],
+    farm: [6, 5], forestry: [4, 4], mine: [4, 4], foodPlant: [4, 3], sawmill: [4, 3], steelworks: [5, 4], furnitureFactory: [4, 3], machineFactory: [5, 4], warehouse: [4, 3],
   };
   // Saját céges épületek: munkahely, havi bevétel (teli állománynál), üzlet-e
   const COMPANIES = {
     bakery: { jobs: 6, income: 520, shop: true }, cafe: { jobs: 5, income: 430, shop: true }, market: { jobs: 22, income: 1900, shop: true },
     fuel: { jobs: 6, income: 700, shop: true }, hotel: { jobs: 18, income: 1600 }, office: { jobs: 45, income: 3000 },
+    // termelő üzemek: a bevételük az eladott áruból jön (goods.js)
+    farm: { jobs: 10, income: 0 }, forestry: { jobs: 8, income: 0 }, mine: { jobs: 16, income: 0 }, foodPlant: { jobs: 18, income: 0 }, sawmill: { jobs: 14, income: 0 },
+    steelworks: { jobs: 30, income: 0 }, furnitureFactory: { jobs: 24, income: 0 }, machineFactory: { jobs: 40, income: 0 }, warehouse: { jobs: 6, income: 0 },
   };
   // Látványosságok: mennyivel több látogatót vonzanak, és mennyi a havi jegybevétel
   const SIGHTS = {
     playground: { draw: .03, ticket: 0 }, fountain: { draw: .05, ticket: 0 }, museum: { draw: .18, ticket: 900 },
     church: { draw: .08, ticket: 0 }, stadium: { draw: .35, ticket: 3500 }, zoo: { draw: .3, ticket: 2800 },
   };
-  const PLACEMENT = { hydro: 'river', pumpRiver: 'bank', treatmentRiver: 'bank', trainStation: 'rail', cargoTerminal: 'rail', tramDepot: 'tram', port: 'shore', cargoPort: 'shore' };
+  const PLACEMENT = { hydro: 'river', pumpRiver: 'bank', treatmentRiver: 'bank', trainStation: 'rail', cargoTerminal: 'rail', tramDepot: 'tram', port: 'shore', cargoPort: 'shore', farm: 'soil', forestry: 'forest', mine: 'ore' };
+  const NATURAL = { soil: 'needSoil', forest: 'needForest', ore: 'needOre' };   // természeti kincsre települő épületek
+  // Zónák sűrűsége: 1 kertvárosi, 2 normál, 3 sűrű
+  const DENSITY = { size: [0, .7, 1, 1.8], cap: [0, 2, 3, 3] };
   const STRUCTURE_KEYS = Object.keys(STRUCTURES);
 
   const state = {
@@ -77,6 +84,9 @@ const City = (() => {
     wards: new Uint8Array(W * H), // mező -> kerület azonosítója, 0: egyik sem
     terrain: new Uint8Array(W * H),
     zones: new Map(),   // mezőindex -> zónatípus
+    density: new Map(), // zónamező -> sűrűség (1 vagy 3); ami hiányzik, az normál
+    seed: 0,            // a természeti kincsek térképének magja
+    goods: null,        // termelési láncok (goods.js)
     roads: new Map(),   // élkulcs -> úttípus
     paths: new Set(),   // élkulcs (járda)
     rails: new Set(),   // élkulcs (vasúti sín)
@@ -122,10 +132,11 @@ const City = (() => {
   let pending = null;
 
   const copyLines = lines => lines.map(l => ({ stops: [...l.stops], buses: l.buses }));
-  const snapshot = () => ({ structures: new Map(state.structures), stops: new Set(state.stops), lights: new Set(state.lights), lines: copyLines(state.lines), wards: state.wards.slice(), districts: [...Council.districts], terrain: state.terrain.slice(), lots: new Map(state.lots), zones: new Map(state.zones), roads: new Map(state.roads), paths: new Set(state.paths), rails: new Set(state.rails), trams: new Set(state.trams), tramStops: new Set(state.tramStops), tunnels: new Set(state.tunnels), roundabouts: new Set(state.roundabouts), busLanes: new Set(state.busLanes), bikeways: new Set(state.bikeways), oneway: new Map(state.oneway), overpasses: new Map(state.overpasses) });
+  const snapshot = () => ({ structures: new Map(state.structures), stops: new Set(state.stops), lights: new Set(state.lights), lines: copyLines(state.lines), wards: state.wards.slice(), districts: [...Council.districts], terrain: state.terrain.slice(), lots: new Map(state.lots), zones: new Map(state.zones), density: new Map(state.density), roads: new Map(state.roads), paths: new Set(state.paths), rails: new Set(state.rails), trams: new Set(state.trams), tramStops: new Set(state.tramStops), tunnels: new Set(state.tunnels), roundabouts: new Set(state.roundabouts), busLanes: new Set(state.busLanes), bikeways: new Set(state.bikeways), oneway: new Map(state.oneway), overpasses: new Map(state.overpasses) });
   function restore(s) {
     state.terrain = s.terrain.slice();
     state.zones = new Map(s.zones);
+    state.density = new Map(s.density);
     state.lots = new Map(s.lots);
     state.roads = new Map(s.roads);
     state.paths = new Set(s.paths);
@@ -142,9 +153,12 @@ const City = (() => {
   }
   function begin() { pending = { snap: snapshot(), version: state.version }; }
   // a magasabb szintű épületben többen laknak és dolgoznak
-  const capacityOf = i => Math.round((3 + Math.floor(hash(i, 7) * 8)) * [1, 1.8, 3][(state.levels.get(i) || 1) - 1]);
+  const densityOf = i => state.density.get(i) || 2;
+  const levelCap = i => DENSITY.cap[densityOf(i)];
+  const levelOf = i => Math.min(state.levels.get(i) || 1, levelCap(i));     // kertvárosban legfeljebb 2. szint
+  const capacityOf = i => Math.round((3 + Math.floor(hash(i, 7) * 8)) * [1, 1.8, 3][levelOf(i) - 1] * DENSITY.size[densityOf(i)]);
   const residentsOf = i => state.people.get(i)?.ages.length ?? Math.max(1, capacityOf(i) - (state.losses.get(i) || 0));
-  const jobsOf = b => Math.ceil(b.cells * (b.type === 'com' ? 1 : 1.2) * [1, 1.6, 2.5][(state.levels.get(idx(b.lot.x, b.lot.y)) || 1) - 1]);
+  const jobsOf = b => { const i = idx(b.lot.x, b.lot.y); return Math.ceil(b.cells * (b.type === 'com' ? 1 : 1.2) * [1, 1.6, 2.5][levelOf(i) - 1] * DENSITY.size[densityOf(i)]); };
 
   // Lezárja a műveletet és levonja az árát. { ok: false, cost } esetén nincs rá pénz, visszaállít.
   function commit() {
@@ -377,16 +391,35 @@ const City = (() => {
     return { usable, nearRoad };
   }
 
-  // skip: ezeket a mezőket (a meglévő épületeket) érintetlenül hagyja
-  function addZone(a, b, type, skip) {
+  function occupiedCells() {
     const used = nodesOf(state.roads.keys());
     for (const i of nodesOf(state.paths)) used.add(i); for (const i of nodesOf(state.rails)) used.add(i);
     for (const s of state.structures.values()) for (const i of Lots.cellsOf(s, W)) used.add(i);
+    return used;
+  }
+  // Mi változna a zóna kijelölésekor? Új mezők száma, átsorolt sűrűségű mezők száma és az ár.
+  function zoneChange(a, b, type, density = 2) {
+    const used = occupiedCells(), out = { fresh: 0, moved: 0, cost: 0 };
+    for (const i of areaCells(a, b)) {
+      if (used.has(i) || state.terrain[i] === TERRAIN.WATER) continue;
+      if (state.zones.get(i) !== type) out.fresh++;
+      else if (densityOf(i) !== density) out.moved++;
+      else continue;
+      out.cost += Economy.zoneRate(state.zones.get(i), densityOf(i), type, density);
+    }
+    return out;
+  }
+
+  // skip: ezeket a mezőket (a meglévő épületeket) érintetlenül hagyja
+  // density: az azonos típusú, már kijelölt területnek csak a sűrűségét írja át, az épületek maradnak
+  function addZone(a, b, type, skip, density = 2) {
+    const used = occupiedCells();
     for (let y = Math.min(a.y, b.y); y <= Math.max(a.y, b.y); y++) {
       for (let x = Math.min(a.x, b.x); x <= Math.max(a.x, b.x); x++) {
         const i = idx(x, y);
-        if (skip?.has(i) || used.has(i) || state.terrain[i] === TERRAIN.WATER || state.zones.get(i) === type) continue;
+        if (skip?.has(i) || used.has(i) || state.terrain[i] === TERRAIN.WATER || (state.zones.get(i) === type && densityOf(i) === density)) continue;
         state.zones.set(i, type);
+        if (density === 2) state.density.delete(i); else state.density.set(i, density);
         state.version++;
       }
     }
@@ -577,6 +610,7 @@ const City = (() => {
             if (!Lots.frontCells(s).every(([x, y]) => inside(x + fx, y + fy) && road[idx(x + fx, y + fy)])) continue;
             if (rule === 'tram' && !Lots.frontCells(s).every(([x, y]) => tram[idx(x + fx, y + fy)])) continue;
             if (rule === 'rail' && !cells.some(i => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => inside(i % W + dx, (i / W | 0) + dy) && rail[idx(i % W + dx, (i / W | 0) + dy)]))) continue;
+            if (NATURAL[rule] && !Goods.fits(kind, s)) continue;
             if (rule === 'bank' && hasWater() && !cells.some(i => nearWater(i % W, (i / W) | 0, 3))) continue;
           }
           // a szabad hely az első; különben az, amelyik a legkevesebb épületet érinti
@@ -584,7 +618,7 @@ const City = (() => {
           if (count < bestCount) { best = s; bestCount = count; }
         }
     }
-    const reason = single ? 'haveHall' : rule === 'river' ? 'needRiver' : rule === 'bank' ? 'needBank' : rule === 'rail' ? 'needRail' : rule === 'tram' ? 'needTram' : rule === 'shore' ? (hasWater() ? 'needShore' : 'needSea') : 'needRoom';
+    const reason = single ? 'haveHall' : NATURAL[rule] ? NATURAL[rule] : rule === 'river' ? 'needRiver' : rule === 'bank' ? 'needBank' : rule === 'rail' ? 'needRail' : rule === 'tram' ? 'needTram' : rule === 'shore' ? (hasWater() ? 'needShore' : 'needSea') : 'needRoom';
     if (best) return { spot: best, occupied: bestCount, reason: null };
     // nem fér el: a kattintott mező köré rajzolt, piros körvonalhoz
     const x = Math.max(0, Math.min(W - along, cell.x - (along >> 1))), y = Math.max(0, Math.min(H - deep, cell.y - (deep >> 1)));
@@ -683,6 +717,9 @@ const City = (() => {
     Streets.restore([]);
     state.time = 390;
     state.terrain = new Uint8Array(W * H);
+    state.density = new Map();
+    state.seed = 1 + Math.floor(Math.random() * 1e6);
+    state.goods = null;
     state.zones = new Map();
     state.lots = new Map();
     state.roads = new Map();
@@ -741,6 +778,7 @@ const City = (() => {
       width: W, height: H,
       terrain: rle(state.terrain),
       zones: [...state.zones].map(([i, t]) => [i, ZONE_KEYS.indexOf(t)]),
+      density: [...state.density].filter(([i]) => state.zones.has(i)), seed: state.seed,
       lots: [...state.lots.values()].map(l => [l.x, l.y, l.w, l.h, l.dir]),
       roads: [...state.roads].map(([k, t]) => [k, ROAD_KEYS.indexOf(t)]),
       paths: [...state.paths],
@@ -767,7 +805,7 @@ const City = (() => {
       levels: [...state.levels].filter(([k]) => state.lots.has(k)),
       people: People.save(), vital: state.vital || undefined,
       vacant: [...Sim.buildings].filter(([, b]) => b.type === 'res' && b.done && !b.occupied).map(([k]) => k),
-      goals: state.goals ? [...state.goals] : undefined,
+      goals: state.goals ? [...state.goals] : undefined, goods: Goods.save(),
     };
   }
 
@@ -866,6 +904,9 @@ const City = (() => {
     const overpasses = new Map(pairs(data.overpasses, [0, 2]).map(([k, axis]) => [cellIndex(k), axis]));
     // 1.8 előtti mentésekben ezek hiányoznak
     const busLanes = new Set(list(data.busLanes).map(validEdge)), bikeways = new Set(list(data.bikeways).map(validEdge));
+    // 1.9 előtti mentésekben ezek hiányoznak: a kincsek helyét a térképből számoljuk, így mindig ugyanott lesznek
+    const density = new Map(pairs(data.density, [1, 3]).map(([k, v]) => [cellIndex(k), v]).filter(([k]) => zones.has(k)));
+    const seed = Number.isInteger(data.seed) && data.seed > 0 && data.seed < 1e9 ? data.seed : 1 + ([...fixed].reduce((n, k) => (n * 31 + k) % 999983, terrain.reduce((n, v, i) => (n + v * (i % 1013)) % 999983, w)));
     const education = new Map(list(data.education).filter(v => Array.isArray(v) && v[1] >= 0 && v[1] <= 100).map(([k, v]) => [cellIndex(k), v]));
 
     [W, H] = size;
@@ -874,6 +915,9 @@ const City = (() => {
     state.time = Number.isFinite(data.time) && data.time >= 0 && data.time < 1440 ? data.time : 390;
     state.terrain = terrain;
     state.zones = zones;
+    state.density = density;
+    state.seed = seed;
+    state.goods = Goods.read(data.goods);
     state.lots = lots;
     state.roads = roads;
     Streets.restore(data.streets);   // 1.5 előtti mentésben nincs: a régi nevekből indul, az ismétlődők újat kapnak
@@ -909,7 +953,7 @@ const City = (() => {
 
   return {
     get W() { return W; }, get H() { return H; }, SIZES, CELL, METERS_PER_CELL, DIRS, ROADS, ROAD_KEYS, ZONES, TERRAIN, state,
-    inside, idx, edgeKey, line, addPath, addZone, residentsOf, capacityOf, jobsOf, nearWater, lotsOn, areaCells, pathCells, zoneInfo, planStructure, structureMask: () => masks().struct, edgeBetween, erase, hash, derived,
+    inside, idx, edgeKey, line, addPath, addZone, zoneChange, densityOf, levelOf, levelCap, DENSITY, NATURAL, residentsOf, capacityOf, jobsOf, nearWater, lotsOn, areaCells, pathCells, zoneInfo, planStructure, structureMask: () => masks().struct, edgeBetween, erase, hash, derived,
     STRUCTURES, PLACEMENT, COMPANIES, SIGHTS, wet, structureAt, placeStructure, toggleLight, roundaboutSpot, toggleRoundabout, allows, armsAt, setOneway, widthOf, setLane, rebuild, rebuildable, takes, edgesOf, overpassSpot, toggleOverpass, calmShare, eraseTunnel, addTramStop, junctions, addStop, addLine, changeLine,
     begin, commit, cancel, undo, redo, nodesOf,
     canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0,

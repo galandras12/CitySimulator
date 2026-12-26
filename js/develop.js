@@ -17,7 +17,9 @@ const Develop = (() => {
     culture: { museum: 18, church: 14, stadium: 30, zoo: 24, library: 12, townHall: 16 },
   };
   // szennyező és zajos források: fajta -> [erősség, sugár]
-  const DIRTY = { coal: [30, 30], gas: [14, 10], landfill: [22, 12], recycling: [8, 6], crematorium: [8, 5], depot: [6, 5], cargoTerminal: [14, 9], fuel: [6, 4], stadium: [10, 8], airportSmall: [14, 11], airport: [26, 19], port: [6, 6], cargoPort: [15, 10] };
+  const DIRTY = { coal: [30, 30], gas: [14, 10], landfill: [22, 12], recycling: [8, 6], crematorium: [8, 5], depot: [6, 5], cargoTerminal: [14, 9], fuel: [6, 4], stadium: [10, 8], airportSmall: [14, 11], airport: [26, 19], port: [6, 6], cargoPort: [15, 10],
+    mine: [14, 9], foodPlant: [5, 5], sawmill: [6, 5], steelworks: [18, 11], furnitureFactory: [5, 5], machineFactory: [9, 7], warehouse: [4, 4] };
+  const DENSE_DIRT = [0, .6, 1, 1.5];
   const HAPPY_FOR = [0, 58, 72];          // ennyi elégedettség kell a 2. és 3. szinthez
   const VALUE_FOR = [0, 20, 45];          // és ennyi telekérték
   const BUILD_TIME = 8, ROUND = 3;
@@ -25,7 +27,7 @@ const Develop = (() => {
   let grids = null, gridKey = '', gridAt = -10, tick = 0, traffic = new Map(), trafficTick = 0, average = null, levelRev = 0;
   const upgrading = new Map();            // épület mezője -> átépülő épület
 
-  const levelOf = key => state.levels.get(key) || 1;
+  const { levelOf, levelCap } = City;
 
   /* --- rácsok --- */
   function stamp(grid, cx, cy, radius, value, combine) {
@@ -52,7 +54,7 @@ const Develop = (() => {
     for (const [key, lot] of state.lots) {
       if (lot.type !== 'ind') continue;
       const level = levelOf(key);
-      stamp(out.pollution, lot.x + lot.w / 2, lot.y + lot.h / 2, 7, [9, 7, 2][level - 1] * (Council.on('clean', key) ? .6 : 1), add);   // a high-tech ipar tiszta
+      stamp(out.pollution, lot.x + lot.w / 2, lot.y + lot.h / 2, 7, [9, 7, 2][level - 1] * (Council.on('clean', key) ? .6 : 1) * DENSE_DIRT[City.densityOf(key)], add);   // a high-tech ipar tiszta
     }
     for (const [key, type] of state.roads) {
       if (type !== 'highway') continue;
@@ -103,6 +105,7 @@ const Develop = (() => {
     push('fTax', -3 * (Council.tax(type, key) - 9));
     if (state.bikeways.size && type !== 'ind') { const n = Sim.accessNode(key); if (n !== null && City.armsAt(n).some(a => state.bikeways.has(a.key))) push('fBike', 3); }
     push('fPotholes', -8 * g.holes[i]);
+    if (type === 'res') { const d = City.densityOf(key); if (d !== 2) push(d === 1 ? 'fSuburb' : 'fDense', d === 1 ? 5 : -5); }
     if (b.alert) push('fAlert', -10);
     return list;
   }
@@ -124,7 +127,7 @@ const Develop = (() => {
   // Mi hiányzik a következő szinthez? (fordítási kulcsok)
   function missing(key, b) {
     const level = levelOf(key);
-    if (level >= 3) return [];
+    if (level >= levelCap(key)) return [];
     const i = centre(b.lot), g = fields(), out = [];
     if (b.type === 'res' && !b.occupied) out.push('needResidents');
     if (b.problems?.length) out.push('needSupplies');
@@ -161,7 +164,7 @@ const Develop = (() => {
         } else if (b.type === 'res' && b.occupied && People.leave(key)) b.unhappy = 0;
         continue;
       }
-      if (round.upgrades > 0 && Sim.now - b.since > 45 && Math.random() < .25 && levelOf(key) < 3 && !missing(key, b).length) {
+      if (round.upgrades > 0 && Sim.now - b.since > 45 && Math.random() < .25 && levelOf(key) < levelCap(key) && !missing(key, b).length) {
         round.upgrades--;
         upgrading.set(key, b);
         b.upgrade = { start: Sim.now, until: Sim.now + BUILD_TIME };

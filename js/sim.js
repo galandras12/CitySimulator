@@ -1120,7 +1120,7 @@ const Sim = (() => {
   }
 
   return {
-    ship, visit, LANES, cutOff,
+    ship, visit, LANES, cutOff, crowded: vehiclesFull,
     buildings, moveOut, progress, update, reset, sync, stats, darkness, setTime, parkingUsage,
     // a közlekedési szolgáltatások (transit.js) számára
     extensions, greenGroup, groupOf, launch, accessNode, findRoute, reachable, routeLength, center, settle, rnd, pick,
