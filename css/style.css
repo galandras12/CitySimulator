@@ -221,3 +221,5 @@ body.night #stats .bad, body.night #utilPanel .bad { color: #fca5a5; }
 @media (max-width: 600px), (max-height: 500px) { #utilPanel { font-size: 11px; padding: 7px 10px; max-height: 26vh; overflow: auto; } }
 #tabs { overflow-x: auto; scrollbar-width: none; flex: 0 0 auto; }
 @media (max-width: 600px) { #tabs { justify-content: flex-start; gap: 2px; } .tab { padding: 3px 7px; font-size: 10.5px; } }
+
+#occupiedDialog menu { flex-wrap: wrap; }

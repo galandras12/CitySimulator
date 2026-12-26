@@ -139,6 +139,18 @@
     </form>
   </dialog>
 
+  <dialog id="occupiedDialog" aria-labelledby="occupiedTitle">
+    <form method="dialog">
+      <h2 id="occupiedTitle" data-i18n="occupiedTitle"></h2>
+      <p id="occupiedText"></p>
+      <menu>
+        <button value="cancel" data-i18n="cancel" autofocus></button>
+        <button value="free" id="occupiedFree" data-i18n="occupiedFree"></button>
+        <button value="demolish" class="primary" data-i18n="occupiedDemolish"></button>
+      </menu>
+    </form>
+  </dialog>
+
   <dialog id="versionDialog" aria-labelledby="versionTitle">
     <form method="dialog">
       <h2 id="versionTitle" data-i18n="versionTitle"></h2>

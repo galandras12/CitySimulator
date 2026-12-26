@@ -144,14 +144,29 @@ const City = (() => {
     }
   }
 
-  function addZone(a, b, type) {
+  /* --- foglalt hely: mit bontana le egy művelet? --- */
+  // Azok a telkek (épületek), amelyek érintik a mezőhalmazt; a keepType típusúak nem számítanak.
+  function lotsOn(cells, keepType) {
+    derived();
+    return [...state.lots.values()].filter(l => l.type !== keepType && Lots.cellsOf(l, W).some(i => cells.has(i)));
+  }
+  function areaCells(a, b) {
+    const cells = new Set();
+    for (let y = Math.min(a.y, b.y); y <= Math.max(a.y, b.y); y++)
+      for (let x = Math.min(a.x, b.x); x <= Math.max(a.x, b.x); x++) cells.add(idx(x, y));
+    return cells;
+  }
+  const pathCells = points => new Set(points.map(([x, y]) => idx(x, y)));
+
+  // skip: ezeket a mezőket (a meglévő épületeket) érintetlenül hagyja
+  function addZone(a, b, type, skip) {
     const used = nodesOf(state.roads.keys());
     for (const i of nodesOf(state.paths)) used.add(i);
     for (const s of state.structures.values()) for (const i of Lots.cellsOf(s, W)) used.add(i);
     for (let y = Math.min(a.y, b.y); y <= Math.max(a.y, b.y); y++) {
       for (let x = Math.min(a.x, b.x); x <= Math.max(a.x, b.x); x++) {
         const i = idx(x, y);
-        if (used.has(i) || state.terrain[i] === TERRAIN.WATER || state.zones.get(i) === type) continue;
+        if (skip?.has(i) || used.has(i) || state.terrain[i] === TERRAIN.WATER || state.zones.get(i) === type) continue;
         state.zones.set(i, type);
         state.version++;
       }
@@ -229,11 +244,16 @@ const City = (() => {
 
   // Épület elhelyezése a kattintott mezőnél; false, ha nincs hozzá megfelelő hely.
   // road: utca mellé; bank: utca mellé, vízpartra (ha van víz a térképen); river: a folyó fölé.
-  function placeStructure(kind, cell) {
+  // Ha csak meglévő épület helyén férne el, { occupied: n } a válasz; demolish esetén lebontja.
+  function placeStructure(kind, cell, demolish = false) {
     const [along, deep] = STRUCTURES[kind], rule = PLACEMENT[kind] || 'road';
     const roadCells = nodesOf(state.roads.keys(), k => state.roads.get(k) !== 'highway');
     const taken = nodesOf(state.roads.keys());
     for (const i of nodesOf(state.paths)) taken.add(i);
+    derived();
+    const built = new Map();
+    for (const l of state.lots.values()) for (const i of Lots.cellsOf(l, W)) built.set(i, l);
+    let best = null, bestCount = Infinity;
     for (let dir = 0; dir < (rule === 'river' ? 2 : 4); dir++) {
       const [fx, fy] = Lots.FRONT[dir];
       const flip = rule === 'river' ? dir === 1 : dir >= 2;
@@ -253,13 +273,17 @@ const City = (() => {
             if (!Lots.frontCells(s).every(([x, y]) => inside(x + fx, y + fy) && roadCells.has(idx(x + fx, y + fy)))) continue;
             if (rule === 'bank' && hasWater() && !cells.some(i => nearWater(i % W, (i / W) | 0, 2))) continue;
           }
-          for (const i of cells) state.zones.delete(i);
-          state.structures.set(idx(s.x, s.y), s);
-          state.version++;
-          return true;
+          // a szabad hely az első; különben az, amelyik a legkevesebb épületet érinti
+          const count = new Set(cells.map(i => built.get(i)).filter(Boolean)).size;
+          if (count < bestCount) { best = s; bestCount = count; }
         }
     }
-    return false;
+    if (!best) return false;
+    if (bestCount && !demolish) return { occupied: bestCount };
+    for (const i of Lots.cellsOf(best, W)) state.zones.delete(i);
+    state.structures.set(idx(best.x, best.y), best);
+    state.version++;
+    return true;
   }
 
   function addStop(cell) {
@@ -476,7 +500,7 @@ const City = (() => {
 
   return {
     get W() { return W; }, get H() { return H; }, SIZES, CELL, METERS_PER_CELL, DIRS, ROADS, ROAD_KEYS, ZONES, TERRAIN, state,
-    inside, idx, edgeKey, line, addPath, addZone, erase, hash, derived,
+    inside, idx, edgeKey, line, addPath, addZone, lotsOn, areaCells, pathCells, erase, hash, derived,
     STRUCTURES, PLACEMENT, structureAt, placeStructure, toggleLight, junctions, addStop, addLine, changeLine,
     begin, commit, cancel, undo, redo,
     canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0,

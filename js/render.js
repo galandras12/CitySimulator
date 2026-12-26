@@ -297,6 +297,8 @@ const Renderer = (() => {
       for (const s of b.slots) if (s.car && s.car !== 'reserved' && !s.hidden) vehicle(ctx, s.x, s.y, s.angle, s.car.body, s.car.color);
       if (b.truck && b.truck !== 'reserved') vehicle(ctx, b.dock.x, b.dock.y, b.dock.angle, b.truck.body, b.truck.color);
     }
+    if (b.allNight && detail)
+      tag(ctx, (lot.x + lot.w / 2) * CELL, (lot.y + lot.h) * CELL - 7, I18N.t('nonstop'));
     if (b.structure) {
       pin(ctx, (lot.x + lot.w / 2) * CELL, lot.y * CELL + 10, ...STRUCTURE_PINS[b.type]);
       if (detail) structureLabel(ctx, b);

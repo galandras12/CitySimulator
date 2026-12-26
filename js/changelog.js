@@ -2,6 +2,19 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '0.5.1',
+    hu: [
+      'Meglévő épület helyére nem épít kérdés nélkül: lebontás, csak szabad mezők vagy mégse.',
+      'Közszolgáltatás és parkoló elhelyezésekor először a szabad helyet választja.',
+      'Éjszakai élet: non-stop (0–24) boltok, éjszakai műszak, késő esti vásárlók és látogatók.',
+    ],
+    en: [
+      'Nothing is built over existing buildings without asking: demolish, free squares only, or cancel.',
+      'Services and car parks pick free ground first when placed.',
+      'Night life: 24/7 shops, night shifts, late shoppers and visitors.',
+    ],
+  },
+  {
     version: '0.5',
     hu: [
       'Az autók tartják a követési távolságot, és nem hajtanak egymásba egy sávban.',

@@ -46,13 +46,14 @@ const Sim = (() => {
       const s = 30 + k * 10;
       const wake = seeded(i, s, 300, 430);
       const stays = hash(i, s + 1) < .12;
+      const night = !stays && hash(i, s + 11) < .14;    // éjszakai műszakban dolgozik
       list.push({
-        home: i, wake,
-        out: wake + seeded(i, s + 2, 20, 150),
-        back: seeded(i, s + 3, 900, 1170),
+        home: i, wake, night, salt: s,
+        out: night ? seeded(i, s + 2, 1260, 1340) : wake + seeded(i, s + 2, 20, 150),
+        back: night ? seeded(i, s + 3, 330, 420) : seeded(i, s + 3, 900, 1170),
         bed: seeded(i, s + 4, 1270, 1530),            // 21:10 – 01:30
         stays,
-        errand: stays ? seeded(i, s + 5, 570, 780) : hash(i, s + 6) < .3 ? seeded(i, s + 5, 1180, 1250) : null,
+        errand: stays ? seeded(i, s + 5, 570, 780) : !night && hash(i, s + 6) < .3 ? seeded(i, s + 5, 1180, 1250) : null,
         // a lakosok kb. negyedének nincs autója: gyalog, biciklivel, busszal vagy taxival jár
         car: hash(i, s + 7) < .73 ? { body: BODIES[hash(i, s + 8) * BODIES.length | 0], color: COLORS[hash(i, s + 9) * COLORS.length | 0] } : null,
         bikes: hash(i, s + 10) < .5,
@@ -499,18 +500,31 @@ const Sim = (() => {
   }
 
   /* --- napirend --- */
+  const isNight = () => minutes >= 1320 || minutes < 360;
+  // Néha valaki késő este vagy hajnalban indul el a non-stop boltba; az időpont naponta más.
+  function nightOut(p) {
+    const late = minutes < 720, clock = late ? minutes + 1440 : minutes, today = late ? day - 1 : day;
+    const key = p.home * 31 + today * 7 + p.salt;
+    if (p.night || hash(key, 98) >= .22) return false;
+    const start = 1300 + hash(key, 99) * 320;             // 21:40 – 03:00
+    return clock >= start && clock < start + 80;
+  }
   function desired(p) {
+    if (p.night) return minutes >= p.out || minutes < p.back ? 'work' : 'home';
+    if (nightOut(p)) return 'shop';
     if (p.errand !== null && minutes >= p.errand && minutes < p.errand + 75) return 'shop';
     if (!p.stays && minutes >= p.out && minutes < p.back) return 'work';
     return 'home';
   }
-  const awake = p => (minutes >= p.wake && minutes < p.bed) || minutes + 1440 < p.bed;
+  const awake = p => p.night ? minutes >= 840 && minutes < p.out
+    : (minutes >= p.wake && minutes < p.bed) || minutes + 1440 < p.bed;
   const usable = i => { const b = buildings.get(i); return b && b.done && (b.type === 'com' || b.type === 'ind'); };
 
   function chooseDestination(person, want, workplaces, shops) {
     if (want === 'home') return person.home;
     if (want === 'work' && person.job !== null && usable(person.job)) return person.job;
-    const list = want === 'shop' ? shops : workplaces;
+    const open = i => buildings.get(i).type === 'ind' || buildings.get(i).allNight;
+    const list = want === 'shop' ? (isNight() ? shops.filter(open) : shops) : person.night ? workplaces.filter(open) : workplaces;
     const from = accessNode(person.place);
     for (let n = 0; n < 6 && list.length && from !== null; n++) {
       const i = pick(list), to = accessNode(i);
@@ -619,9 +633,10 @@ const Sim = (() => {
     visitors = visitors.filter(v => !v.gone);
     if (now >= nextVisitor) {
       nextVisitor = now + rnd(3, 9) / Math.max(1, Math.sqrt(shops.length) / 2);
-      const open = minutes > 480 && minutes < 1200;
-      if (open && gateways.length && shops.length && visitors.length < MAX_VISITORS && !vehiclesFull()) {
-        const dest = pick(shops), spot = findParking(dest);
+      const daytime = minutes > 480 && minutes < 1200;
+      const targets = daytime ? shops : Math.random() < .35 ? shops.filter(i => buildings.get(i).allNight) : [];
+      if (gateways.length && targets.length && visitors.length < MAX_VISITORS && !vehiclesFull()) {
+        const dest = pick(targets), spot = findParking(dest);
         if (spot) {
           const b = buildings.get(spot.key), slot = spot.slot;
           const car = { body: pick(BODIES), color: pick(COLORS) }, gate = pick(gateways);
@@ -690,6 +705,16 @@ const Sim = (() => {
     for (const e of extensions) e.sync?.();
   }
 
+  // A boltok kb. negyede éjjel-nappal nyitva van, de legalább egy mindig.
+  function markNonStop(shops) {
+    let first = null;
+    for (const i of shops) {
+      buildings.get(i).allNight = hash(i, 97) < .25;
+      if (first === null || hash(i, 97) < hash(first, 97)) first = i;
+    }
+    if (first !== null) buildings.get(first).allNight = true;
+  }
+
   function update(dt) {
     sync();
     now += dt;
@@ -703,6 +728,7 @@ const Sim = (() => {
       workplaces.push(i);
       (b.type === 'com' ? shops : factories).push(i);
     }
+    markNonStop(shops);
     updateResidents(workplaces, shops);
     updateFreight(factories);
     updateVisitors(shops);

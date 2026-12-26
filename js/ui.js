@@ -399,6 +399,31 @@
   $('lineClear').addEventListener('click', () => { lineDraft = []; renderLines(); redraw(); });
   $('lineClose').addEventListener('click', () => select(TOOLS[0]));
 
+  /* --- foglalt hely: rákérdezés --- */
+  let pendingChoice = null;
+  // choose('demolish' | 'free'); bármilyen más bezárás elveti a műveletet.
+  function askOccupied(count, allowFree, choose) {
+    $('occupiedText').textContent = t('occupiedText', { n: count });
+    $('occupiedFree').hidden = !allowFree;
+    pendingChoice = choose;
+    $('occupiedDialog').returnValue = '';
+    $('occupiedDialog').showModal();
+  }
+  $('occupiedDialog').addEventListener('close', () => {
+    const answer = $('occupiedDialog').returnValue, choose = pendingChoice;
+    pendingChoice = null;
+    Report.log('occupied dialog', answer || 'cancel');
+    if (choose && (answer === 'demolish' || answer === 'free')) choose(answer);
+    else redraw();
+  });
+
+  function build(run) {
+    City.begin();
+    run();
+    City.commit();
+    changed();
+  }
+
   // Kattintással elhelyezhető elemek (taxiállomás, depó, állomás, megálló, járat pontja).
   function clickTool(c) {
     if (tool.line) {
@@ -408,17 +433,27 @@
       renderLines(); redraw();
       return;
     }
+    if (tool.place) { placeAt(tool, c, false); return; }
     City.begin();
     let ok;
     if (tool.light) ok = City.toggleLight(c);
     else if (tool.stop) {
       const near = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy })).filter(p => City.inside(p.x, p.y));
       ok = near.some(p => City.addStop(p));
-    } else ok = City.placeStructure(tool.id, c);
+    }
     City.commit();
     Report.log('place ' + tool.id, `${cellText(c)} ${ok ? 'ok' : 'refused'}`);
     if (ok) changed();
-    else hint(t(tool.light ? 'needJunction' : tool.stop ? 'needRoadStop' : { river: 'needRiver', bank: 'needBank' }[City.PLACEMENT[tool.id]] || 'needRoom'), 3500);
+    else hint(t(tool.light ? 'needJunction' : 'needRoadStop'), 3500);
+  }
+
+  function placeAt(item, c, demolish) {
+    let result;
+    build(() => { result = City.placeStructure(item.id, c, demolish); });
+    Report.log('place ' + item.id, `${cellText(c)} ${result === true ? 'ok' : result ? 'occupied' : 'refused'}`);
+    if (result === true) return;
+    if (result) askOccupied(result.occupied, false, () => placeAt(item, c, true));
+    else hint(t({ river: 'needRiver', bank: 'needBank' }[City.PLACEMENT[item.id]] || 'needRoom'), 3500);
   }
 
   /* --- nézet --- */
@@ -537,17 +572,25 @@
     if (e.type === 'pointercancel') { drag = d; cancelDrag(); return; }
     if (d.kind === 'click') clickTool(d.b);
     else if (d.kind === 'line') {
-      City.begin();
-      City.addPath(City.line(d.a, d.b), tool.id);
-      City.commit();
-      changed();
-      Report.log('draw ' + tool.id, `${cellText(d.a)} → ${cellText(d.b)}`);
+      const item = tool, points = City.line(d.a, d.b);
+      const draw = () => {
+        build(() => City.addPath(points, item.id));
+        Report.log('draw ' + item.id, `${cellText(d.a)} → ${cellText(d.b)}`);
+      };
+      const hit = City.lotsOn(City.pathCells(points));
+      if (hit.length) askOccupied(hit.length, false, draw);
+      else draw();
     } else if (d.kind === 'rect') {
-      City.begin();
-      City.addZone(d.a, d.b, tool.id);
-      City.commit();
-      changed();
-      Report.log('zone ' + tool.id, `${cellText(d.a)} → ${cellText(d.b)}, lots now ${state.lots.size}`);
+      const item = tool;
+      const zone = skip => {
+        build(() => City.addZone(d.a, d.b, item.id, skip));
+        Report.log('zone ' + item.id, `${cellText(d.a)} → ${cellText(d.b)}, lots now ${state.lots.size}`);
+      };
+      // az azonos típusú zóna nem írja felül a meglévő épületet
+      const hit = City.lotsOn(City.areaCells(d.a, d.b), item.id);
+      if (hit.length) askOccupied(hit.length, true, answer =>
+        zone(answer === 'free' ? new Set(hit.flatMap(l => Lots.cellsOf(l, City.W))) : undefined));
+      else zone();
     } else if (d.kind === 'erase') {
       City.commit();
       changed();
