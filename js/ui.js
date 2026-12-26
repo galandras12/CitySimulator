@@ -30,6 +30,9 @@
 
   // A közmű- és parkoló-eszközök ikonjai.
   const EMOJI = {
+    rail: '🛤️', trainStation: '🚉', cargoTerminal: '📦',
+    bakery: '🥐', cafe: '☕', market: '🛒', fuel: '⛽', hotel: '🏨', office: '🏢',
+    playground: '🛝', fountain: '⛲', museum: '🏛️', church: '⛪', stadium: '🏟️', zoo: '🦒',
     light: '🚦', parkSmall: '🅿️', parkMedium: '🚘', parkLarge: '🚗', garage: '🏢', underground: '⬇️',
     solar: '☀️', wind: '🌬️', gas: '🔥', coal: '⛏️', hydro: '🌊', nuclear: '☢️',
     pumpGround: '⛲', pumpRiver: '🚰', tower: '🗼', treatment: '🧪', wasteDepot: '🚛', landfill: '🗑️', recycling: '♻️',
@@ -51,6 +54,10 @@
     { id: 'station', key: 'a', cat: 'transit', group: 'busGroup', place: true, hint: 'placeHint' },
     { id: 'stop', key: 'm', cat: 'transit', group: 'busGroup', stop: true, hint: 'stopHint' },
     { id: 'line', key: 'j', cat: 'transit', group: 'busGroup', line: true, hint: 'lineHint' },
+    { id: 'rail', key: 'v', cat: 'transit', group: 'railGroup', hint: 'railLineHint' },
+    ...placed('transit', 'railGroup', ['trainStation', 'cargoTerminal']),
+    ...placed('own', 'companiesGroup', ['bakery', 'cafe', 'market', 'fuel', 'hotel', 'office']),
+    ...placed('own', 'sightsGroup', ['playground', 'fountain', 'museum', 'church', 'stadium', 'zoo']),
     ...placed('transit', 'parkingGroup', ['parkSmall', 'parkMedium', 'parkLarge', 'garage', 'underground']),
     ...placed('services', 'powerGroup', ['solar', 'wind', 'gas', 'coal', 'hydro', 'nuclear']),
     ...placed('services', 'waterGroup', ['pumpGround', 'pumpRiver', 'tower', 'treatment', 'treatmentRiver']),
@@ -65,7 +72,6 @@
   ];
   const SERVICE_GROUPS = ['powerGroup', 'waterGroup', 'wasteGroup', 'healthGroup', 'orderGroup', 'disasterGroup', 'deathGroup', 'roadGroup', 'eduGroup', 'gardenGroup'];
   const CATEGORIES = ['roads', 'zones', 'transit', 'services', 'own'];
-  const LOCKED = ['companies', 'sights'];
 
   const view = { x: City.W * CELL / 2, y: City.H * CELL / 2, zoom: 1.2 };
   let width = 0, height = 0, dpr = 1;
@@ -98,7 +104,7 @@
     if (paused && !dirty && !followed) return;
     dirty = false;
     let preview = null;
-    if (drag && drag.kind === 'line') preview = { kind: 'line', a: drag.a, b: drag.b, width: tool.id === 'walk' ? 6 : ROADS[tool.id].width };
+    if (drag && drag.kind === 'line') preview = { kind: 'line', a: drag.a, b: drag.b, width: ROADS[tool.id]?.width ?? (tool.id === 'walk' ? 6 : 9) };
     else preview = ghostPreview();
     Renderer.draw(ctx, view, width, height, dpr, preview, followed, lineDraft);
     updateScale();
@@ -297,7 +303,7 @@
 
   const tabs = $('tabs'), strip = $('tools'), panels = {};
   for (const cat of CATEGORIES) {
-    const tab = el('button', 'tab' + (cat === 'own' ? ' muted' : ''));
+    const tab = el('button', 'tab');
     tab.dataset.tab = cat;
     tab.setAttribute('role', 'tab');
     tab.appendChild(i18nSpan(cat));
@@ -338,17 +344,6 @@
     strip.scrollLeft = 0;
   }
   showGroup('powerGroup');
-
-  // A készülő „Saját épületek” kategóriák: szürkén, még nem választhatók.
-  for (const id of LOCKED) {
-    const b = el('button', 'tool locked');
-    b.setAttribute('aria-disabled', 'true');
-    const art = el('i', 'art');
-    art.innerHTML = ICONS[id];
-    b.append(art, i18nSpan(id));
-    b.addEventListener('click', () => hint(t('lockedHint', { name: t(id) })));
-    panels.own.appendChild(b);
-  }
 
   function showCategory(cat) {
     for (const tab of tabs.children) tab.setAttribute('aria-selected', String(tab.dataset.tab === cat));
@@ -831,6 +826,7 @@
     const signed = v => `${v >= 0 ? '+' : '−'}${money(Math.abs(v))}`;
     setText('budMoney', creative ? '∞' : money(Economy.money));
     setText('budNet', creative ? '—' : signed(r.net));
+    for (const k of ['companies', 'sights', 'rail']) setText('inc-' + k, '+' + money(r.income[k]));
     for (const k of ['res', 'com', 'ind']) { setText('inc-' + k, '+' + money(r.income[k])); setText('taxv-' + k, Economy.tax[k] + '%'); setText('dem-' + k, (r.demand[k] > 0 ? '+' : '') + r.demand[k]); }
     for (const k of ['roads', 'buildings', 'buses', 'interest']) setText('exp-' + k, '−' + money(r.expense[k]));
     setText('budWork', t('workLine', { w: r.workforce, j: r.jobs, h: r.happiness }));
@@ -931,10 +927,15 @@
     factors.textContent = '';
     if (b.structure) {
       setText('insTitle', t(b.type));
+      if (b.lot.name) setText('insTitle', `${b.lot.name} · ${t(b.type)}`);
+      const company = City.COMPANIES[b.type], sight = City.SIGHTS[b.type];
       setText('insMain', `${t('upkeep')}: ${money(Economy.upkeep(b.type))} / ${t('perMonth')}`);
-      setText('insNext', '');
+      setText('insNext', company ? t('companyInfo', { jobs: company.jobs, income: money(company.income) })
+        : sight ? t('sightInfo', { draw: Math.round(sight.draw * 100), ticket: money(sight.ticket) }) : '');
+      $('insRename').hidden = !company && !sight;
       return;
     }
+    $('insRename').hidden = true;
     const level = Develop.levelOf(inspected);
     setText('insTitle', `${t(b.type + level)} · ${t('level')} ${level}/3`);
     if (!b.done) { setText('insMain', t('underConstruction')); setText('insNext', Economy.allows(b.type) ? '' : t('needDemand')); return; }
@@ -951,6 +952,17 @@
     const missing = Develop.missing(inspected, b);
     setText('insNext', level >= 3 ? t('maxLevel') : b.upgrade ? t('upgrading') : missing.length ? `${t('toNext')} ${missing.map(m => t(m)).join(', ')}` : t('readyNext'));
   }
+  $('insRename').addEventListener('click', () => {
+    const s = inspected === null ? null : City.state.structures.get(inspected);
+    if (!s) return;
+    const name = window.prompt(t('renamePrompt'), s.name || '');
+    if (name === null) return;
+    s.name = name.trim().slice(0, 24) || undefined;
+    Report.log('rename building', s.kind);   // a nevet nem naplózzuk
+    changed();
+    autosave();
+    renderInspector();
+  });
   $('inspectorClose').addEventListener('click', () => { inspected = null; renderInspector(); });
   setInterval(() => { if (inspected !== null) renderInspector(); }, 1000);
 
@@ -1176,6 +1188,8 @@
         'following a car': !!followed,
         'road edges': count(state.roads.values()),
         'pavement edges': state.paths.size,
+        'rail edges / trains': `${state.rails.size} / ${Rail.trains.length}`,
+        'bridge edges': [...state.roads.keys(), ...state.rails].filter(City.wet).length,
         'zoned squares': count(state.zones.values()),
         lots: count([...state.lots.values()].map(l => l.type)),
         'buildings finished': `${buildings.filter(b => b.done).length}/${buildings.length}`,

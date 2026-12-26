@@ -9,6 +9,9 @@ const Economy = (() => {
   const ROAD = { street: [100, 1.5], side: [150, 2], big: [300, 4], main: [500, 6], multilane: [800, 9], highway: [1500, 15], walk: [40, .3] };
   // épület -> [építés, havi fenntartás]
   const BUILD = {
+    trainStation: [25000, 350], cargoTerminal: [35000, 450],
+    bakery: [6000, 60], cafe: [5000, 50], market: [28000, 260], fuel: [10000, 100], hotel: [26000, 240], office: [45000, 380],
+    playground: [3000, 30], fountain: [4000, 45], museum: [30000, 320], church: [22000, 150], stadium: [120000, 1500], zoo: [90000, 1200],
     taxi: [3000, 120], station: [12000, 250], depot: [15000, 300],
     parkSmall: [2000, 20], parkMedium: [5000, 45], parkLarge: [12000, 100], garage: [25000, 180], underground: [35000, 200],
     solar: [6000, 60], wind: [8000, 80], gas: [20000, 500], coal: [30000, 800], hydro: [60000, 400], nuclear: [150000, 2500],
@@ -39,14 +42,17 @@ const Economy = (() => {
   }
 
   /* --- építési költség --- */
+  const RAIL = [300, 20];          // sín: építés, havi fenntartás
+  const span = key => City.wet(key) ? 5 : 1;   // a híd ötször drágább
   // Mennyibe került, ami a korábbi állapot (before) óta épült?
   function price(before) {
     let cost = 0;
     for (const [key, type] of state.roads) {
       const old = before.roads.get(key);
-      if (old !== type) cost += Math.max(0, ROAD[type][0] - (old ? ROAD[old][0] : 0));
+      if (old !== type) cost += Math.max(0, ROAD[type][0] - (old ? ROAD[old][0] : 0)) * span(key);
     }
-    for (const key of state.paths) if (!before.paths.has(key)) cost += ROAD.walk[0];
+    for (const key of state.paths) if (!before.paths.has(key)) cost += ROAD.walk[0] * span(key);
+    for (const key of state.rails) if (!before.rails.has(key)) cost += RAIL[0] * span(key);
     for (const [i, type] of state.zones) if (before.zones.get(i) !== type) cost += ZONE;
     for (const [i, s] of state.structures) if (before.structures.get(i) !== s) cost += BUILD[s.kind][0];
     for (const i of state.stops) if (!before.stops.has(i)) cost += STOP;
@@ -58,10 +64,11 @@ const Economy = (() => {
     let cost = 0;
     for (let n = 1; n < points.length; n++) {
       const key = City.edgeBetween(...points[n - 1], ...points[n]);
-      if (type === 'walk') cost += state.paths.has(key) ? 0 : ROAD.walk[0];
+      if (type === 'walk') cost += state.paths.has(key) ? 0 : ROAD.walk[0] * span(key);
+      else if (type === 'rail') cost += state.rails.has(key) || state.roads.has(key) ? 0 : RAIL[0] * span(key);
       else {
         const old = state.roads.get(key);
-        if (old !== type) cost += Math.max(0, ROAD[type][0] - (old ? ROAD[old][0] : 0));
+        if (old !== type && !state.rails.has(key)) cost += Math.max(0, ROAD[type][0] - (old ? ROAD[old][0] : 0)) * span(key);
       }
     }
     return cost;
@@ -92,7 +99,13 @@ const Economy = (() => {
       else if (b.type === 'ind') indJobs += City.jobsOf(b);
       else if (b.done && b.occupied) population += City.residentsOf(key);
     }
-    const jobs = comJobs + indJobs, workforce = Math.round(population * .55);
+    let ownJobs = 0, ownIncome = 0, tickets = 0;
+    for (const s of state.structures.values()) {
+      const company = City.COMPANIES[s.kind];
+      if (company) { ownJobs += company.jobs; ownIncome += company.income; }
+      tickets += City.SIGHTS[s.kind]?.ticket || 0;
+    }
+    const jobs = comJobs + indJobs + ownJobs, workforce = Math.round(population * .55);
     const unemployment = workforce > 0 ? Math.max(0, workforce - jobs) / workforce : 0;
     const happiness = Math.round(Math.max(0, Math.min(100, Develop.cityAverage() - 30 * unemployment)));
 
@@ -110,9 +123,13 @@ const Economy = (() => {
       res: population * 16 * e.tax.res / DEFAULT_TAX,
       com: comJobs * filled * 14 * e.tax.com / DEFAULT_TAX,
       ind: indJobs * filled * 12 * e.tax.ind / DEFAULT_TAX,
+      companies: ownIncome * filled,
+      sights: tickets * Math.min(1, population / 300),
+      rail: Rail.income(),
     };
     let roads = 0, buildings = 0;
-    for (const [key, type] of state.roads) if (!state.fixed.has(key)) roads += ROAD[type][1];
+    for (const [key, type] of state.roads) if (!state.fixed.has(key)) roads += ROAD[type][1] * span(key);
+    for (const key of state.rails) roads += RAIL[1] * span(key);
     roads += state.paths.size * ROAD.walk[1] + state.lights.size * 20 + state.stops.size * 10;
     for (const s of state.structures.values()) buildings += BUILD[s.kind][1];
     const expense = { roads, buildings, buses: state.lines.reduce((n, l) => n + l.buses, 0) * BUS, interest: e.loan * INTEREST };

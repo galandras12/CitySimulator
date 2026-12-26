@@ -2,6 +2,21 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '1.1',
+    hu: [
+      'Hidak: a víz fölött vezetett út és sín híddá válik (ötszörös ár). Hídról nem nyílik telek.',
+      'Vasút: sín, vasútállomás, teherpályaudvar, személy- és tehervonatok, sorompós átjárók; az autó nélküliek vonattal is utaznak.',
+      'Saját épületek: 6 egyéni cég és 6 park vagy látványosság, átnevezhetően.',
+      'Négy új cél.',
+    ],
+    en: [
+      'Bridges: roads and tracks over water become bridges (five times the price). No lots open from a bridge.',
+      'Railway: track, stations, freight terminal, passenger and goods trains, level crossings; people without cars ride them too.',
+      'Own buildings: 6 businesses and 6 parks or sights, which you can rename.',
+      'Four new goals.',
+    ],
+  },
+  {
     version: '1.0',
     hu: [
       'Célok és mérföldkövek: rangok Tanyától Metropoliszig, 15 cél pénzjutalommal (🏆).',

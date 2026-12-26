@@ -272,13 +272,17 @@ const Renderer = (() => {
     solar: ['#f9ab00', '⚡'], wind: ['#f9ab00', '⚡'], gas: ['#e8710a', '⚡'], coal: ['#5f6368', '⚡'], hydro: ['#f9ab00', '⚡'], nuclear: ['#188038', '☢'],
     pumpGround: ['#039be5', '💧'], pumpRiver: ['#039be5', '💧'], tower: ['#039be5', '💧'], treatment: ['#0277bd', '💧'],
     roadDepot: ['#ef6c00', '🚜'], garden: ['#2e7d32', '🌳'], school: ['#8d6e63', '🎓'], university: ['#5e35b1', '🎓'], treatmentRiver: ['#0277bd', '💧'],
+    trainStation: ['#37474f', '🚉'], cargoTerminal: ['#5d4037', '📦'],
+    bakery: ['#c77700', '🥐'], cafe: ['#795548', '☕'], market: ['#1a73e8', '🛒'], fuel: ['#d32f2f', '⛽'], hotel: ['#6a1b9a', '🏨'], office: ['#455a64', '🏢'],
+    playground: ['#f9a825', '🛝'], fountain: ['#0288d1', '⛲'], museum: ['#6d4c41', '🏛'], church: ['#5e35b1', '⛪'], stadium: ['#2e7d32', '🏟'], zoo: ['#558b2f', '🦒'],
     wasteDepot: ['#2e7d32', '🚛'], landfill: ['#795548', '🗑'], recycling: ['#2e7d32', '♻'],
     clinic: ['#2e7d32', '✚'], hospitalSmall: ['#e53935', 'H'], hospitalBig: ['#e53935', 'H'], policeSmall: ['#1a3fa0', '★'], policeBig: ['#1a3fa0', '★'],
     fireSmall: ['#d32f2f', '🔥'], fireBig: ['#d32f2f', '🔥'], crematorium: ['#546e7a', '⚱'], cemetery: ['#546e7a', '✝'],
   };
   const circle = (ctx, x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
 
-  const LOOKS = { solar: 'depot', wind: 'station', gas: 'ind', coal: 'ind', nuclear: 'depot', hydro: 'ind', pumpGround: 'station', pumpRiver: 'station',
+  const LOOKS = { trainStation: 'station', cargoTerminal: 'ind', bakery: 'com', cafe: 'com', market: 'com', fuel: 'com', hotel: 'depot', office: 'depot',
+    playground: 'res', fountain: 'station', museum: 'station', church: 'res', stadium: 'depot', zoo: 'res', solar: 'depot', wind: 'station', gas: 'ind', coal: 'ind', nuclear: 'depot', hydro: 'ind', pumpGround: 'station', pumpRiver: 'station',
     tower: 'station', treatment: 'station', wasteDepot: 'ind', landfill: 'ind', recycling: 'station', garage: 'depot', underground: 'depot',
     parkSmall: 'depot', parkMedium: 'depot', parkLarge: 'depot', clinic: 'station', hospitalSmall: 'station', hospitalBig: 'station',
     policeSmall: 'depot', policeBig: 'depot', roadDepot: 'depot', treatmentRiver: 'station', garden: 'res', school: 'fire', university: 'depot', fireSmall: 'fire', fireBig: 'fire', crematorium: 'ind', cemetery: 'station' };
@@ -346,7 +350,8 @@ const Renderer = (() => {
   }
   function structureLabel(ctx, b) {
     const x = (b.lot.x + b.lot.w / 2) * CELL, y = (b.lot.y + b.lot.h) * CELL - 7;
-    if (b.type in Utility.POWER) tag(ctx, x, y, `${Utility.output(b.type)} kW`);
+    if (b.lot.name) tag(ctx, x, y, b.lot.name);
+    else if (b.type in Utility.POWER) tag(ctx, x, y, `${Utility.output(b.type)} kW`);
     else if (b.type === 'garage' || b.type === 'underground' || b.type.startsWith('park'))
       tag(ctx, x, y, `P ${b.slots.filter(s => s.car).length}/${b.slots.length}`);
   }
@@ -824,6 +829,7 @@ const Renderer = (() => {
     stroke(ctx, paths, 5, C.path);
     stroke(ctx, paths, 1.4, C.pathDash, [2, 4], 'butt');
 
+    bridges(ctx);
     // előbb minden szegély, utána minden burkolat: így folytonosak a kereszteződések
     for (const t of ROAD_KEYS) stroke(ctx, roads[t], ROADS[t].width + 3, C[t + 'Edge']);
     for (const t of ROAD_KEYS) stroke(ctx, roads[t], ROADS[t].width, C[t]);
@@ -841,12 +847,14 @@ const Renderer = (() => {
     }
 
     if (z > .4) roadCondition(ctx, x0, y0, x1, y1);
+    railways(ctx, z);
     if (z > .75) labels(ctx, roads);
     if (followed) routeLine(ctx, followed);
     overlay(ctx, layer, x0, y0, x1, y1, z);
     fires(ctx);
     if (z > .4) movers(ctx, dark, followed, z, x0, y0, x1, y1);
     if (z > .55) lights(ctx, z, x0, y0, x1, y1);
+    trains(ctx, z, dark);
     transit(ctx, z, lineDraft, !!lineDraft);
     if (z > .35) bubbles(ctx, z, x0, y0, x1, y1);
     for (const inc of Emergency.incidents)
@@ -862,6 +870,86 @@ const Renderer = (() => {
     ctx.strokeRect(0, 0, W * CELL, H * CELL);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     sky(ctx, width, height, dark);
+  }
+
+  /* --- hidak és vasút --- */
+  let railCache = null, railVersion = -1;
+  function railPaths() {
+    if (railVersion === state.version) return railCache;
+    railVersion = state.version;
+    const track = new Path2D(), roadDeck = new Path2D(), railDeck = new Path2D(), piers = [];
+    const segment = (path, key) => {
+      const i = key >> 2, [dx, dy] = DIRS[key & 3], x = (i % City.W + .5) * CELL, y = ((i / City.W | 0) + .5) * CELL;
+      path.moveTo(x, y);
+      path.lineTo(x + dx * CELL, y + dy * CELL);
+    };
+    for (const key of state.rails) {
+      segment(track, key);
+      if (City.wet(key)) { segment(railDeck, key); piers.push(key); }
+    }
+    let wide = false;
+    for (const [key, type] of state.roads)
+      if (City.wet(key)) { segment(roadDeck, key); piers.push(key); wide = Math.max(wide, ROADS[type].width); }
+    return (railCache = { track, roadDeck, railDeck, piers, width: wide || 8 });
+  }
+
+  function bridges(ctx) {
+    const { roadDeck, railDeck, piers, width } = railPaths();
+    if (!piers.length) return;
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
+    for (const [deck, w] of [[roadDeck, width + 9], [railDeck, 17]]) {
+      ctx.save();
+      ctx.translate(4, 6);
+      ctx.strokeStyle = 'rgba(0,30,60,.25)'; ctx.lineWidth = w; ctx.stroke(deck);
+      ctx.restore();
+      ctx.strokeStyle = '#8d8f94'; ctx.lineWidth = w; ctx.stroke(deck);
+      ctx.strokeStyle = '#d9dade'; ctx.lineWidth = w - 3; ctx.stroke(deck);
+    }
+    for (const key of piers) {
+      const i = key >> 2;
+      circle(ctx, (i % City.W + .5) * CELL, ((i / City.W | 0) + .5) * CELL, 3.5, '#77797f');
+    }
+  }
+
+  function railways(ctx, z) {
+    if (!state.rails.size) return;
+    const { track } = railPaths();
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(141,125,108,.55)'; ctx.lineWidth = 10; ctx.stroke(track);
+    ctx.setLineDash([2, 3.5]);
+    ctx.strokeStyle = '#5d4a3a'; ctx.lineWidth = 9; ctx.stroke(track);
+    ctx.setLineDash([]);
+    ctx.strokeStyle = '#4b4f55'; ctx.lineWidth = z > .5 ? 6 : 4; ctx.stroke(track);
+    if (z > .5) { ctx.strokeStyle = '#b9a896'; ctx.lineWidth = 3.4; ctx.stroke(track); }
+    // sorompók a lezárt átjárókban
+    const blink = performance.now() / 350 % 2 < 1;
+    for (const n of Rail.closed) {
+      const x = (n % City.W + .5) * CELL, y = ((n / City.W | 0) + .5) * CELL;
+      for (const [ox, oy] of [[-9, -9], [9, 9]]) {
+        rect(ctx, x + ox - 5, y + oy - 1.5, 10, 3, '#fff');
+        rect(ctx, x + ox - 3, y + oy - 1.5, 3, 3, '#d32f2f');
+        circle(ctx, x - ox, y + oy, 2, blink === ox < 0 ? '#ff1744' : '#5f1010');
+      }
+    }
+  }
+
+  function trains(ctx, z, dark) {
+    for (const train of Rail.trains) {
+      if (train.hidden) continue;
+      for (const car of Rail.cars(train)) {
+        ctx.save();
+        ctx.translate(car.x, car.y);
+        ctx.rotate(car.angle);
+        const body = car.engine ? '#c62828' : car.cargo ? ['#8d6e63', '#546e7a', '#6d8b74'][Math.round(car.x / 7) & 0] : '#1565c0';
+        rect(ctx, -10.5, -5, 21, 10, body, 'rgba(0,0,0,.35)');
+        if (!car.cargo && !car.engine) for (let u = -8; u <= 5; u += 4.5) rect(ctx, u, -3, 3, 6, dark > .5 ? '#ffe9a8' : '#bbdefb');
+        else if (car.engine) rect(ctx, 5, -3.5, 4, 7, dark > .5 ? '#fff59d' : '#eceff1');
+        else { rect(ctx, -8, -3.5, 7, 7, '#a1887f'); rect(ctx, 1, -3.5, 7, 7, '#90a4ae'); }
+        ctx.restore();
+      }
+    }
   }
 
   // Jobbra tartás: a menetirány szerinti jobb oldalon haladnak a járművek.

@@ -15,6 +15,7 @@ Nincs build lépés és külső függőség.
 - **Bevezető autópálya:** a lakosok a térkép széléről költöznek be; turisták és teherforgalom is erre érkezik
 - **Parkolás:** véges számú hely, látható parkoló autók
 - **Közművek:** erőművek, vízellátás, szemétszállítás, panaszbuborékok
+- **Hidak, vasút és saját épületek** (cégek, látványosságok)
 - **Célok, mérföldkövek, oktató mód és hang**
 - **Városfejlődés:** 3 épületszint, elégedettség, térképrétegek, épület adatlap
 - **Gazdaság** (költségek, adók, hitel, kereslet) és **kreatív mód**

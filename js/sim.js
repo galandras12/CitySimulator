@@ -342,7 +342,12 @@ const Sim = (() => {
       const speed = b.v * CELL * mover.factor * mover.flow * (mover.kind === 'walk' || mover.kind === 'bike' ? 1 : Seasons.roadFactor(a.edge));
       // piros lámpánál a megállási vonalnál vár (aki már túljutott rajta, továbbmegy)
       let limit = len;
-      if (!mover.siren && b.node !== undefined && lightAxis.has(b.node) && greenGroup(b.node) !== groupOf(b.node, b.heading)) {
+      // lezárt sorompónál mindenki megáll
+      if (b.node !== undefined && typeof Rail !== 'undefined' && Rail.closed.has(b.node)) {
+        const line = Math.max(0, len - (LENGTHS[mover.body] || 9) / 2 - 5);
+        if (mover.t <= line + .5) limit = line;
+      }
+      if (limit === len && !mover.siren && b.node !== undefined && lightAxis.has(b.node) && greenGroup(b.node) !== groupOf(b.node, b.heading)) {
         const line = Math.max(0, len - (LENGTHS[mover.body] || 9) / 2);
         if (mover.t <= line + .5) limit = line;
       }
@@ -487,7 +492,7 @@ const Sim = (() => {
     }
     // autó nélkül: közel gyalog, messzebb taxi vagy busz, végül bicikli
     if (distance <= WALK_LIMIT && Math.random() < .7) return onFoot(person, dest, type, 'walk');
-    for (const service of Math.random() < .5 ? ['taxi', 'bus'] : ['bus', 'taxi'])
+    for (const service of ['train', ...Math.random() < .5 ? ['taxi', 'bus'] : ['bus', 'taxi']])
       if (extensions.some(e => e[service]?.(person, dest, type))) return true;
     if (person.bikes && distance <= BIKE_LIMIT && Seasons.bikeFriendly()) return onFoot(person, dest, type, 'bike');
     return distance <= WALK_LIMIT * 2 && onFoot(person, dest, type, 'walk');
@@ -620,7 +625,7 @@ const Sim = (() => {
       dest: target,
     });
     if (!mover) return false;
-    if (src) { mover.pts.unshift({ x: src.dock.x, y: src.dock.y, v: 1.2 }); [mover.x, mover.y] = [src.dock.x, src.dock.y]; }
+    if (src?.dock) { mover.pts.unshift({ x: src.dock.x, y: src.dock.y, v: 1.2 }); [mover.x, mover.y] = [src.dock.x, src.dock.y]; }
     if (!dst) return true;
     dst.truck = 'reserved';
     mover.pts.push({ x: dst.dock.x, y: dst.dock.y, v: 1.2 });
@@ -666,12 +671,19 @@ const Sim = (() => {
   }
 
   /* --- turisták, látogatók --- */
-  function updateVisitors(shops) {
+  // A látványosságok több látogatót vonzanak.
+  function attraction() {
+    let draw = 1;
+    for (const s of City.state.structures.values()) draw += City.SIGHTS[s.kind]?.draw || 0;
+    return Math.min(3, draw);
+  }
+
+  function updateVisitors(shops, sights) {
     visitors = visitors.filter(v => !v.gone);
     if (now >= nextVisitor) {
-      nextVisitor = now + rnd(3, 9) / Math.max(1, Math.sqrt(shops.length) / 2) / Seasons.visitors();
+      nextVisitor = now + rnd(3, 9) / Math.max(1, Math.sqrt(shops.length) / 2) / Seasons.visitors() / attraction();
       const daytime = minutes > 480 && minutes < 1200;
-      const targets = daytime ? shops : Math.random() < .35 ? shops.filter(i => buildings.get(i).allNight) : [];
+      const targets = daytime ? shops.concat(sights) : Math.random() < .35 ? shops.filter(i => buildings.get(i).allNight) : [];
       if (gateways.length && targets.length && visitors.length < MAX_VISITORS && !vehiclesFull()) {
         const dest = pick(targets), spot = findParking(dest);
         if (spot) {
@@ -761,7 +773,7 @@ const Sim = (() => {
     const next = minutes + dt * MINUTES_PER_SECOND;
     if (next >= 1440) day++;
     setTime(next);
-    const workplaces = [], shops = [], factories = [];
+    const workplaces = [], shops = [], factories = [], sights = [];
     for (const [i, b] of buildings) {
       // építkezés csak kereslet esetén kezdődik el
       if (!b.done && !b.begun && now >= b.start) {
@@ -769,14 +781,20 @@ const Sim = (() => {
         else b.start = now + rnd(2, 5);
       }
       if (!b.done && b.begun && now >= b.start + b.duration) b.done = true;
-      if (!b.done || b.structure || b.type === 'res') continue;
+      if (!b.done || b.type === 'res') continue;
+      if (b.structure) {
+        const company = City.COMPANIES[b.type];
+        if (company) { workplaces.push(i); if (company.shop) shops.push(i); }
+        else if (City.SIGHTS[b.type]) sights.push(i);
+        continue;
+      }
       workplaces.push(i);
       (b.type === 'com' ? shops : factories).push(i);
     }
     markNonStop(shops);
     updateResidents(workplaces, shops);
     updateFreight(factories);
-    updateVisitors(shops);
+    updateVisitors(shops, sights);
     for (const e of extensions) e.update?.(dt);
     indexTraffic();
     for (const m of movers) { m.flow = headway(m, dt); move(m, dt); }
@@ -814,6 +832,7 @@ const Sim = (() => {
   }
 
   return {
+    ship,
     buildings, moveOut, progress, update, reset, sync, stats, darkness, setTime, parkingUsage,
     // a közlekedési szolgáltatások (transit.js) számára
     extensions, greenGroup, groupOf, launch, accessNode, findRoute, routeLength, center, settle, rnd, pick,

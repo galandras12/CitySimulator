@@ -285,14 +285,106 @@ const Lots = (() => {
       for (let n = 0; n < (kind === 'garage' ? 60 : 80); n++) p.slots.push({ u: 0, v: front - 12, a: -Math.PI / 2, hidden: true });
       return true;
     }
-    const bays = (n, step, u0 = l + 10) => {
-      for (let k = 0; k < n; k++) {
+    const bays = (n, step = 9, u0 = l + 10) => {
+      for (let k = 0; k < n && u0 + k * step <= L / 2 - 6; k++) {
         const u = u0 + k * step;
         deco('stall', u - step / 2, front - 17, { h: 15 });
         p.slots.push({ u, v: front - 9, a: -Math.PI / 2 });
       }
     };
+    const trees = list => { for (const [u, v] of list) deco('tree', u, v, { r: 5 }); };
+    const dock = () => { p.dock = { u: L / 2 - 11, v: front - 14, a: -Math.PI / 2 }; };
     switch (kind) {
+      case 'trainStation':
+        flat('walk');
+        part(l + 8, back + 8, L - 16, D * .4);
+        part(-11, back + 4, 22, D * .55, 'annex');
+        p.ground.push({ u: l, v: back + 1, w: L, h: 6, k: 'yard' });
+        bays(5, 9);
+        return true;
+      case 'cargoTerminal':
+        flat('yard');
+        part(l + 6, back + 8, L * .35, D * .45);
+        for (let n = 0; n < 8; n++) part(2 + (n % 4) * 13, back + 8 + (n / 4 | 0) * 13, 11, 9, 'annex');
+        dock();
+        bays(3);
+        return true;
+      case 'bakery':
+      case 'cafe':
+        part(l + 5, back + 6, L - 10, D * .5);
+        if (kind === 'cafe') for (const u of [l + 10, 0, L / 2 - 10]) deco('tank', u, front - 20, { r: 3.5, color: '#f4a261' });
+        bays(3);
+        dock();
+        return true;
+      case 'market':
+        part(l + 6, back + 6, L - 12, D * .52);
+        bays(8);
+        dock();
+        return true;
+      case 'fuel':
+        part(l + 5, back + 5, L * .4, D * .35);
+        part(2, back + 14, L / 2 - 8, D * .34, 'annex');
+        for (const u of [12, 26]) deco('tank', u, back + 20, { r: 3, color: '#e53935' });
+        bays(5);
+        return true;
+      case 'hotel':
+        part(l + 6, back + 6, L - 12, D * .3);
+        part(l + 6, back + 6, 18, D - 26, 'annex');
+        deco('tank', L / 4, 2, { r: 8, color: '#4fc3f7' });
+        bays(6);
+        return true;
+      case 'office':
+        part(l + 10, back + 8, L - 20, D - 30);
+        part(l + 18, back + 16, L - 36, D - 46, 'annex');
+        bays(7);
+        return true;
+      case 'playground':
+        flat('res');
+        deco('tank', -10, -8, { r: 9, color: '#ffd166' });
+        deco('tank', 11, 7, { r: 6, color: '#ef476f' });
+        p.ground.push({ u: -18, v: 9, w: 14, h: 8, k: 'walk' });
+        trees([[l + 7, back + 7], [L / 2 - 7, back + 7], [L / 2 - 7, front - 7]]);
+        return true;
+      case 'fountain':
+        flat('walk');
+        deco('tank', 0, 0, { r: 15, color: '#b0bec5' });
+        deco('tank', 0, 0, { r: 11, color: '#4fc3f7' });
+        deco('tank', 0, 0, { r: 4, color: '#e1f5fe' });
+        trees([[l + 6, back + 6], [L / 2 - 6, back + 6], [l + 6, front - 6], [L / 2 - 6, front - 6]]);
+        return true;
+      case 'museum':
+        flat('walk');
+        part(l + 8, back + 6, L - 16, D * .42);
+        for (let u = l + 14; u < L / 2 - 12; u += 12) deco('tank', u, back + D * .42 + 10, { r: 2.5, color: '#f5f5f4' });
+        bays(6);
+        return true;
+      case 'church':
+        flat('res');
+        part(-12, back + 8, 24, D - 34);
+        part(-22, back + 22, 44, 16, 'annex');
+        part(-8, front - 28, 16, 16, 'annex');
+        deco('tank', 0, front - 20, { r: 4, color: '#c9a227' });
+        trees([[l + 8, back + 8], [L / 2 - 8, back + 8], [l + 8, front - 12], [L / 2 - 8, front - 12]]);
+        return true;
+      case 'stadium':
+        flat('yard');
+        part(l + 8, back + 6, L - 16, 16);
+        part(l + 8, front - 44, L - 16, 16);
+        part(l + 8, back + 24, 16, D - 70, 'annex');
+        part(L / 2 - 24, back + 24, 16, D - 70, 'annex');
+        p.ground.push({ u: l + 26, v: back + 24, w: L - 52, h: D - 70, k: 'res' }, { u: -1, v: back + 24, w: 2, h: D - 70, k: 'walk' });
+        bays(14);
+        return true;
+      case 'zoo':
+        flat('res');
+        p.ground.push({ u: -4, v: back + 4, w: 8, h: D - 8, k: 'walk' }, { u: l + 4, v: -12, w: L - 8, h: 7, k: 'walk' });
+        deco('tank', -L / 4, back + 26, { r: 14, color: '#81d4fa' });
+        deco('tank', L / 4, back + 22, { r: 10, color: '#d7b98e' });
+        part(l + 10, 2, L * .25, 18, 'annex');
+        part(L / 4 - 8, 0, L * .2, 22, 'annex');
+        for (let n = 0; n < 14; n++) deco('tree', l + 10 + (n * 37) % (L - 20), back + 10 + (n * 53) % (D - 45), { r: 5 });
+        bays(10);
+        return true;
       case 'clinic':
         part(l + 5, back + 5, L - 10, D - 16);
         deco('cross', 0, back + 5 + (D - 16) / 2, { r: 7, color: '#2e7d32' });
