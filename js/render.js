@@ -271,7 +271,7 @@ const Renderer = (() => {
     parkSmall: ['#4285f4', 'P'], parkMedium: ['#4285f4', 'P'], parkLarge: ['#4285f4', 'P'], garage: ['#3949ab', 'P'], underground: ['#3949ab', 'P'],
     solar: ['#f9ab00', '⚡'], wind: ['#f9ab00', '⚡'], gas: ['#e8710a', '⚡'], coal: ['#5f6368', '⚡'], hydro: ['#f9ab00', '⚡'], nuclear: ['#188038', '☢'],
     pumpGround: ['#039be5', '💧'], pumpRiver: ['#039be5', '💧'], tower: ['#039be5', '💧'], treatment: ['#0277bd', '💧'],
-    roadDepot: ['#ef6c00', '🚜'], treatmentRiver: ['#0277bd', '💧'],
+    roadDepot: ['#ef6c00', '🚜'], garden: ['#2e7d32', '🌳'], school: ['#8d6e63', '🎓'], university: ['#5e35b1', '🎓'], treatmentRiver: ['#0277bd', '💧'],
     wasteDepot: ['#2e7d32', '🚛'], landfill: ['#795548', '🗑'], recycling: ['#2e7d32', '♻'],
     clinic: ['#2e7d32', '✚'], hospitalSmall: ['#e53935', 'H'], hospitalBig: ['#e53935', 'H'], policeSmall: ['#1a3fa0', '★'], policeBig: ['#1a3fa0', '★'],
     fireSmall: ['#d32f2f', '🔥'], fireBig: ['#d32f2f', '🔥'], crematorium: ['#546e7a', '⚱'], cemetery: ['#546e7a', '✝'],
@@ -281,7 +281,7 @@ const Renderer = (() => {
   const LOOKS = { solar: 'depot', wind: 'station', gas: 'ind', coal: 'ind', nuclear: 'depot', hydro: 'ind', pumpGround: 'station', pumpRiver: 'station',
     tower: 'station', treatment: 'station', wasteDepot: 'ind', landfill: 'ind', recycling: 'station', garage: 'depot', underground: 'depot',
     parkSmall: 'depot', parkMedium: 'depot', parkLarge: 'depot', clinic: 'station', hospitalSmall: 'station', hospitalBig: 'station',
-    policeSmall: 'depot', policeBig: 'depot', roadDepot: 'depot', treatmentRiver: 'station', fireSmall: 'fire', fireBig: 'fire', crematorium: 'ind', cemetery: 'station' };
+    policeSmall: 'depot', policeBig: 'depot', roadDepot: 'depot', treatmentRiver: 'station', garden: 'res', school: 'fire', university: 'depot', fireSmall: 'fire', fireBig: 'fire', crematorium: 'ind', cemetery: 'station' };
   function partColors(type, kind) {
     type = LOOKS[type] || type;
     return kind === 'annex' ? [C[type === 'ind' ? 'indRoof' : type + 'B'], C[type + 'BE']] : [C[type + 'B'], C[type + 'BE']];
@@ -415,6 +415,76 @@ const Renderer = (() => {
       }
   }
 
+  // Emeletek jelzése a tetőn: a 2. szint emeletes, a 3. toronyház / high-tech.
+  function storeys(ctx, plan, level, type) {
+    if (level < 2) return;
+    const roof = { res: ['#b08968', '#5c7ea8'], com: ['#d99a3d', '#3f8fb8'], ind: ['#8d86ab', '#3e9e8f'] }[type];
+    for (const q of plan.parts) {
+      if (q.w < 6 || q.h < 6) continue;
+      rect(ctx, q.u + .8, q.v + .8, q.w - 1.6, q.h - 1.6, roof[0]);
+      ctx.fillStyle = 'rgba(255,255,255,.35)';
+      for (let u = q.u + 2.5; u < q.u + q.w - 2.5; u += 3.4) ctx.fillRect(u, q.v + 2, 1.2, q.h - 4);
+      if (level < 3) continue;
+      const w = q.w * .62, h = q.h * .62, x = q.u + (q.w - w) / 2 - 1, y = q.v + (q.h - h) / 2 - 1;
+      rect(ctx, x + 2.5, y + 2.5, w, h, 'rgba(0,0,0,.28)');
+      rect(ctx, x, y, w, h, roof[1], 'rgba(255,255,255,.7)');
+      circle(ctx, x + w / 2, y + h / 2, Math.min(w, h) * .18, 'rgba(255,255,255,.8)');
+    }
+  }
+  // Átépítés közben állványzat veszi körül az épületet.
+  function scaffold(ctx, b) {
+    const l = b.lot, x = l.x * CELL + 2, y = l.y * CELL + 2, w = l.w * CELL - 4, h = l.h * CELL - 4;
+    ctx.strokeStyle = '#f29900'; ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let s = 0; s <= w; s += 6) { ctx.moveTo(x + s, y); ctx.lineTo(x + s, y + 4); ctx.moveTo(x + s, y + h); ctx.lineTo(x + s, y + h - 4); }
+    ctx.stroke();
+    ctx.strokeRect(x, y, w, h);
+    const done = Math.min(1, (Sim.now - b.upgrade.start) / (b.upgrade.until - b.upgrade.start));
+    rect(ctx, x, y + h / 2 - 2, w, 4, 'rgba(0,0,0,.25)');
+    rect(ctx, x, y + h / 2 - 2, w * done, 4, '#34a853');
+  }
+
+  /* --- térképrétegek --- */
+  const scale = v => `hsla(${Math.max(0, Math.min(1, v)) * 120},75%,45%,.62)`;
+  function overlay(ctx, layer, x0, y0, x1, y1, z) {
+    if (!layer) return;
+    const g = Develop.fields();
+    rect(ctx, x0 * CELL, y0 * CELL, (x1 - x0 + 1) * CELL, (y1 - y0 + 1) * CELL, 'rgba(255,255,255,.28)');
+    const cells = colorOf => {
+      const step = z < .45 ? 3 : 1;
+      for (let y = Math.max(0, y0 - y0 % step); y <= Math.min(City.H - 1, y1); y += step)
+        for (let x = Math.max(0, x0 - x0 % step); x <= Math.min(City.W - 1, x1); x += step) {
+          const color = colorOf(y * City.W + x);
+          if (color) rect(ctx, x * CELL, y * CELL, CELL * step, CELL * step, color);
+        }
+    };
+    const lots = colorOf => {
+      for (const [key, b] of Sim.buildings) {
+        const l = b.lot;
+        if (b.structure || !b.done || l.x > x1 || l.y > y1 || l.x + l.w < x0 || l.y + l.h < y0) continue;
+        const color = colorOf(key, b);
+        if (color) rect(ctx, l.x * CELL + 1, l.y * CELL + 1, l.w * CELL - 2, l.h * CELL - 2, color);
+      }
+    };
+    if (layer === 'happiness') lots((k, b) => scale((b.happy ?? Develop.happiness(k, b)) / 100));
+    else if (layer === 'level') lots(k => ['rgba(148,163,184,.7)', 'rgba(245,158,11,.75)', 'rgba(124,58,237,.8)'][Develop.levelOf(k) - 1]);
+    else if (layer === 'power' || layer === 'water' || layer === 'trash') lots((k, b) => b.problems?.includes(layer) ? 'rgba(220,38,38,.75)' : 'rgba(34,197,94,.55)');
+    else if (layer === 'value') cells(i => scale(Develop.value(i, 'res') / 80));
+    else if (layer === 'pollution') cells(i => g.pollution[i] > .5 ? `rgba(120,72,20,${Math.min(.75, g.pollution[i] / 30)})` : null);
+    else if (layer === 'education') cells(i => g.university[i] ? 'rgba(124,58,237,.38)' : g.school[i] ? 'rgba(37,99,235,.38)' : null);
+    else if (layer === 'traffic') {
+      ctx.lineCap = 'round';
+      for (const [key] of state.roads) {
+        const i = key >> 2, x = i % City.W, y = i / City.W | 0;
+        if (x < x0 - 1 || x > x1 || y < y0 - 1 || y > y1) continue;
+        const [dx, dy] = DIRS[key & 3], load = Develop.traffic.get(key) || 0;
+        ctx.strokeStyle = scale(1 - load / 6).replace('.62', '.9');
+        ctx.lineWidth = Math.max(5, 3 / z);
+        ctx.beginPath(); ctx.moveTo((x + .5) * CELL, (y + .5) * CELL); ctx.lineTo((x + dx + .5) * CELL, (y + dy + .5) * CELL); ctx.stroke();
+      }
+    } else if (g[layer]) cells(i => g[layer][i] ? 'rgba(34,197,94,.34)' : null);
+  }
+
   // Fűtési füst a kéményekből és decemberi fényfüzér.
   function seasonal(ctx, b) {
     const key = b.lot.y * City.W + b.lot.x, q = b.plan.parts[0];
@@ -442,12 +512,14 @@ const Renderer = (() => {
       if (detail) {
         // az árnyék mindig ugyanabba a világirányba esik, a telek elforgatásától függetlenül
         const a = Lots.ANGLE[lot.dir], sx = 2 * Math.cos(a) + 2.4 * Math.sin(a), sy = -2 * Math.sin(a) + 2.4 * Math.cos(a);
-        for (const q of plan.parts) rect(ctx, q.u + sx, q.v + sy, q.w, q.h, C.shadow);
+        const tall = b.structure ? 1 : [1, 2.4, 4][Develop.levelOf(lot.y * City.W + lot.x) - 1];
+        for (const q of plan.parts) rect(ctx, q.u + sx * tall, q.v + sy * tall, q.w, q.h, C.shadow);
       }
       for (const q of plan.parts) {
         rect(ctx, q.u, q.v, q.w, q.h, ...partColors(type, q.k));
         if (detail && q.w > 5 && q.h > 5) rect(ctx, q.u + 1.2, q.v + 1.2, q.w - 2.4, 1.1, 'rgba(255,255,255,.28)');
       }
+      if (!b.structure) storeys(ctx, plan, Develop.levelOf(lot.y * City.W + lot.x), type);
       if (plan.door) rect(ctx, plan.door.u - 1.8, plan.door.v - 1.6, 3.6, 1.8, C.door);
       if (!detail) return;
       for (const d of plan.deco) {
@@ -466,6 +538,7 @@ const Renderer = (() => {
       for (const s of b.slots) if (s.car && s.car !== 'reserved' && !s.hidden) vehicle(ctx, s.x, s.y, s.angle, s.car.body, s.car.color);
       if (b.truck && b.truck !== 'reserved') vehicle(ctx, b.dock.x, b.dock.y, b.dock.angle, b.truck.body, b.truck.color);
     }
+    if (b.upgrade) scaffold(ctx, b);
     if (detail && type === 'res') seasonal(ctx, b);
     if (b.allNight && detail)
       tag(ctx, (lot.x + lot.w / 2) * CELL, (lot.y + lot.h) * CELL - 7, I18N.t('nonstop'));
@@ -770,6 +843,7 @@ const Renderer = (() => {
     if (z > .4) roadCondition(ctx, x0, y0, x1, y1);
     if (z > .75) labels(ctx, roads);
     if (followed) routeLine(ctx, followed);
+    overlay(ctx, layer, x0, y0, x1, y1, z);
     fires(ctx);
     if (z > .4) movers(ctx, dark, followed, z, x0, y0, x1, y1);
     if (z > .55) lights(ctx, z, x0, y0, x1, y1);
@@ -966,5 +1040,6 @@ const Renderer = (() => {
     ctx.restore();
   }
 
-  return { draw, vehicle };
+  let layer = null;
+  return { draw, vehicle, get layer() { return layer; }, set layer(v) { layer = v; } };
 })();

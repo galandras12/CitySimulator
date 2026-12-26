@@ -33,7 +33,7 @@
     light: '🚦', parkSmall: '🅿️', parkMedium: '🚘', parkLarge: '🚗', garage: '🏢', underground: '⬇️',
     solar: '☀️', wind: '🌬️', gas: '🔥', coal: '⛏️', hydro: '🌊', nuclear: '☢️',
     pumpGround: '⛲', pumpRiver: '🚰', tower: '🗼', treatment: '🧪', wasteDepot: '🚛', landfill: '🗑️', recycling: '♻️',
-    roadDepot: '🚜', treatmentRiver: '🏞️',
+    roadDepot: '🚜', treatmentRiver: '🏞️', garden: '🌳', school: '🏫', university: '🎓',
     clinic: '🩺', hospitalSmall: '🏥', hospitalBig: '🚁', policeSmall: '🚓', policeBig: '👮', fireSmall: '🚒', fireBig: '🧯', crematorium: '⚱️', cemetery: '🪦',
   };
   const placed = (cat, group, ids) => ids.map(id => ({ id, cat, group, place: true, hint: City.PLACEMENT[id] ? City.PLACEMENT[id] + 'Hint' : 'placeHint' }));
@@ -60,8 +60,10 @@
     ...placed('services', 'disasterGroup', ['fireSmall', 'fireBig']),
     ...placed('services', 'deathGroup', ['crematorium', 'cemetery']),
     ...placed('services', 'roadGroup', ['roadDepot']),
+    ...placed('services', 'eduGroup', ['school', 'university']),
+    ...placed('services', 'gardenGroup', ['garden']),
   ];
-  const SERVICE_GROUPS = ['powerGroup', 'waterGroup', 'wasteGroup', 'healthGroup', 'orderGroup', 'disasterGroup', 'deathGroup', 'roadGroup'];
+  const SERVICE_GROUPS = ['powerGroup', 'waterGroup', 'wasteGroup', 'healthGroup', 'orderGroup', 'disasterGroup', 'deathGroup', 'roadGroup', 'eduGroup', 'gardenGroup'];
   const CATEGORIES = ['roads', 'zones', 'transit', 'services', 'own'];
   const LOCKED = ['companies', 'sights'];
 
@@ -382,6 +384,9 @@
     cancelDrag();
     pending = hover = null;
     $('confirm').hidden = true;
+    $('layers').hidden = true;
+    inspected = null;
+    $('inspector').hidden = true;
     tool = item;
     lineDraft = item.line ? [] : null;
     if (item.cat !== 'fixed') showCategory(item.cat);
@@ -650,7 +655,7 @@
     if (hit) { follow(hit); return; }
     if (e.button === 1 || e.button === 2 || spaceDown || tool.id === 'pan') {
       Report.log('pan', '', true);
-      drag = { kind: 'pan', id: e.pointerId, x: e.clientX, y: e.clientY };
+      drag = { kind: 'pan', id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, tap: e.button === 0 && !spaceDown };
     } else if (e.button === 0) {
       const c = toCell(e);
       if (tool.id === 'erase') {
@@ -696,6 +701,7 @@
     }
     if (!drag || drag.id !== e.pointerId) return;
     if (drag.kind === 'pan') {
+      if (Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > 6) drag.tap = false;
       if (followed && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 2) stopFollow();
       view.x -= (e.clientX - drag.x) / view.zoom;
       view.y -= (e.clientY - drag.y) / view.zoom;
@@ -730,6 +736,7 @@
     const d = drag;
     drag = null;
     if (e.type === 'pointercancel') { drag = d; cancelDrag(); return; }
+    if (d.kind === 'pan' && d.tap && tool.id === 'pan') inspect(toCell(e));
     if (d.kind === 'ghost' || d.kind === 'rect' || d.kind === 'move') { updateConfirm(); redraw(); }
     else if (d.kind === 'click') clickTool(d.b);
     else if (d.kind === 'line') {
@@ -862,6 +869,84 @@
   });
   Economy.onBroke = () => hint(t('broke'), 6000);
 
+  /* --- térképrétegek --- */
+  const LAYERS = [['', '🗺️'], ['happiness', '😊'], ['level', '🏙️'], ['value', '💎'], ['pollution', '🏭'], ['traffic', '🚦'],
+    ['power', '⚡'], ['water', '💧'], ['trash', '🗑️'], ['police', '🚓'], ['fire', '🚒'], ['health', '🏥'], ['education', '🎓'], ['green', '🌳']];
+  const layersButton = el('button');
+  layersButton.id = 'layersBtn';
+  layersButton.textContent = '🗺️';
+  const layersStack = el('div', 'card stack');
+  layersStack.appendChild(layersButton);
+  $('undo').parentElement.before(layersStack);
+  function renderLayers() {
+    $('layers').textContent = '';
+    for (const [id, icon] of LAYERS) {
+      const b = el('button');
+      b.type = 'button';
+      b.dataset.layer = id;
+      b.textContent = `${icon} ${t('layer_' + (id || 'none'))}`;
+      b.setAttribute('aria-pressed', String((Renderer.layer || '') === id));
+      b.addEventListener('click', () => {
+        Renderer.layer = id || null;
+        layersButton.setAttribute('aria-pressed', String(!!id));
+        $('layers').hidden = true;
+        if (id) hint(`${icon} ${t('layerHint_' + id)}`, 4000);
+        Report.log('layer', id || 'none');
+        redraw();
+      });
+      $('layers').appendChild(b);
+    }
+  }
+  layersButton.addEventListener('click', () => {
+    renderLayers();
+    $('layers').hidden = !$('layers').hidden;
+    $('inspector').hidden = true;
+    inspected = null;
+  });
+
+  /* --- épület adatlap --- */
+  let inspected = null;
+  function buildingAt(c) {
+    const inside = l => c.x >= l.x && c.x < l.x + l.w && c.y >= l.y && c.y < l.y + l.h;
+    for (const [key, b] of Sim.buildings) if (inside(b.lot)) return key;
+    return null;
+  }
+  function inspect(c) {
+    inspected = buildingAt(c);
+    if (inspected !== null) { $('layers').hidden = true; Report.log('inspect', cellText(c)); }
+    renderInspector();
+  }
+  function renderInspector() {
+    const b = inspected === null ? null : Sim.buildings.get(inspected);
+    $('inspector').hidden = !b;
+    if (!b) return;
+    const factors = $('insFactors');
+    factors.textContent = '';
+    if (b.structure) {
+      setText('insTitle', t(b.type));
+      setText('insMain', `${t('upkeep')}: ${money(Economy.upkeep(b.type))} / ${t('perMonth')}`);
+      setText('insNext', '');
+      return;
+    }
+    const level = Develop.levelOf(inspected);
+    setText('insTitle', `${t(b.type + level)} · ${t('level')} ${level}/3`);
+    if (!b.done) { setText('insMain', t('underConstruction')); setText('insNext', Economy.allows(b.type) ? '' : t('needDemand')); return; }
+    const who = b.type === 'res' ? (b.occupied ? `👥 ${City.residentsOf(inspected)}` : t('empty')) : `💼 ${City.jobsOf(b)}`;
+    setText('insMain', `${who} · 😊 ${Develop.happiness(inspected, b)}% · 💎 ${Develop.value(Develop.centre(b.lot), b.type)}`);
+    for (const [name, v] of Develop.factors(inspected, b)) {
+      const li = el('li'), label = el('span'), num = el('b');
+      label.textContent = t(name);
+      num.textContent = (v > 0 ? '+' : '') + v;
+      li.className = v > 0 ? 'plus' : 'minus';
+      li.append(label, num);
+      factors.appendChild(li);
+    }
+    const missing = Develop.missing(inspected, b);
+    setText('insNext', level >= 3 ? t('maxLevel') : b.upgrade ? t('upgrading') : missing.length ? `${t('toNext')} ${missing.map(m => t(m)).join(', ')}` : t('readyNext'));
+  }
+  $('inspectorClose').addEventListener('click', () => { inspected = null; renderInspector(); });
+  setInterval(() => { if (inspected !== null) renderInspector(); }, 1000);
+
   /* --- nyelv --- */
   function setLanguage(lang) {
     I18N.set(lang);
@@ -962,6 +1047,8 @@
 
   function afterReplace(message) {
     stopFollow();
+    inspected = null;
+    $('inspector').hidden = true;
     Sim.reset();
     $('cityName').value = state.name;
     const [cx, cy] = state.entry || [City.W / 2, City.H / 2];
@@ -1047,6 +1134,8 @@
         'motorway entries': Sim.gateways.length,
         structures: count([...state.structures.values()].map(x => x.kind)),
         economy: `${Economy.creative ? 'creative' : 'money ' + Math.round(Economy.money)}, loan ${Economy.loan}, tax ${Object.values(Economy.tax).join('/')}, happiness ${Economy.report.happiness}, demand ${Object.values(Economy.report.demand).join('/')}, net ${Math.round(Economy.report.net)}`,
+        levels: count([...state.levels.values()]),
+        'map layer': Renderer.layer || 'none',
         season: `${Seasons.season()} (month ${state.month}), ${Seasons.weather}, ${Seasons.temperature()} C, snow ${state.snow.toFixed(2)}, potholes ${state.potholes.size}`,
         'preview open': !!pending,
         'traffic lights': state.lights.size,

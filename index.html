@@ -118,6 +118,15 @@
     <button id="confirmOk" class="primary">✔ <span data-i18n="confirm"></span></button>
   </div>
 
+  <div id="layers" class="card" hidden></div>
+  <div id="inspector" class="card" hidden>
+    <button id="inspectorClose" aria-label="×">✖</button>
+    <h3 id="insTitle"></h3>
+    <p id="insMain"></p>
+    <ul id="insFactors"></ul>
+    <p id="insNext" class="note"></p>
+  </div>
+
   <nav id="dock" class="card" data-i18n-aria="toolbar">
     <div id="tabs" role="tablist"></div>
     <div id="subtabs" hidden></div>
@@ -267,6 +276,7 @@
   <script src="js/emergency.js"></script>
   <script src="js/seasons.js"></script>
   <script src="js/economy.js"></script>
+  <script src="js/develop.js"></script>
   <script src="js/render.js"></script>
   <script src="js/ui.js"></script>
 </body>

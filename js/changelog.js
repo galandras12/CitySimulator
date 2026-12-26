@@ -2,6 +2,25 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '0.9',
+    hu: [
+      'Épületszintek: családi ház → társasház → toronyház, üzlet → felhőkarcoló, műhely → high-tech üzem.',
+      'Épületenkénti elégedettség és telekérték; lefedettség, szennyezés, zaj.',
+      'Iskola, egyetem és park.',
+      'Térképrétegek (🗺️): elégedettség, szintek, telekérték, szennyezés, forgalom, ellátás, lefedettség.',
+      'Épület adatlap: mozgatás módban koppints egy épületre.',
+      'A tartósan elégedetlen lakók elköltöznek, az épület visszaeshet egy szintet.',
+    ],
+    en: [
+      'Building levels: house → apartment block → tower, shop → skyscraper, workshop → high-tech plant.',
+      'Happiness and land value per building; service cover, pollution and noise.',
+      'School, university and park.',
+      'Map layers (🗺️): happiness, levels, land value, pollution, traffic, supplies and cover.',
+      'Building details: tap a building in Pan mode.',
+      'Residents who stay unhappy move out, and buildings can drop a level.',
+    ],
+  },
+  {
     version: '0.8.1',
     hu: ['Épület sikeres lerakása után az eszköz visszavált Mozgatás módra (hibajegy #5).'],
     en: ['After a building is placed the tool goes back to Pan (issue #5).'],

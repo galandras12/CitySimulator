@@ -16,6 +16,7 @@ const Economy = (() => {
     wasteDepot: [8000, 300], landfill: [10000, 150], recycling: [18000, 250],
     clinic: [6000, 200], hospitalSmall: [25000, 600], hospitalBig: [70000, 1500], policeSmall: [10000, 300], policeBig: [28000, 800],
     fireSmall: [10000, 300], fireBig: [28000, 800], crematorium: [9000, 150], cemetery: [15000, 200], roadDepot: [14000, 350],
+    garden: [3000, 40], school: [16000, 450], university: [60000, 1500],
   };
   const ZONE = 50, STOP = 300, LIGHT = 1500, BUS = 60;
   const DEFAULT_TAX = 9;
@@ -66,6 +67,7 @@ const Economy = (() => {
     return cost;
   }
   const zonePrice = cells => cells * ZONE;
+  const upkeep = id => BUILD[id]?.[1] ?? 0;
   const itemPrice = id => BUILD[id]?.[0] ?? (id === 'busStop' ? STOP : LIGHT);
 
   const afford = cost => creative() || cost <= 0 || eco().money >= cost;
@@ -82,28 +84,17 @@ const Economy = (() => {
 
   function figures() {
     const e = eco();
-    let population = 0, houses = 0, comJobs = 0, indJobs = 0, serviced = 0, troubled = 0;
+    let population = 0, comJobs = 0, indJobs = 0;
     for (const [key, b] of Sim.buildings) {
       if (b.structure || (!b.done && b.start > Sim.now)) continue;
       // a kereslethez az épülő házak is számítanak, az adóhoz csak a készek
-      if (b.type === 'res') houses++;
-      else if (b.type === 'com') comJobs += City.jobsOf(b);
-      else indJobs += City.jobsOf(b);
-      if (!b.done || (b.type === 'res' && !b.occupied)) continue;
-      if (b.type === 'res') population += City.residentsOf(key);
-      serviced++;
-      if (b.problems?.length) troubled += b.problems.length / 3;
+      if (b.type === 'com') comJobs += City.jobsOf(b);
+      else if (b.type === 'ind') indJobs += City.jobsOf(b);
+      else if (b.done && b.occupied) population += City.residentsOf(key);
     }
     const jobs = comJobs + indJobs, workforce = Math.round(population * .55);
-    const has = (...kinds) => [...state.structures.values()].some(s => kinds.includes(s.kind));
-    const tax = (e.tax.res + e.tax.com + e.tax.ind) / 3;
     const unemployment = workforce > 0 ? Math.max(0, workforce - jobs) / workforce : 0;
-    let happiness = 60 - (serviced ? 35 * troubled / serviced : 0) - 3 * (tax - DEFAULT_TAX) - 30 * unemployment;
-    if (has('policeSmall', 'policeBig')) happiness += 8;
-    if (has('fireSmall', 'fireBig')) happiness += 8;
-    if (has('clinic', 'hospitalSmall', 'hospitalBig')) happiness += 8;
-    happiness -= Math.min(10, state.potholes.size);
-    happiness = Math.round(Math.max(0, Math.min(100, happiness)));
+    const happiness = Math.round(Math.max(0, Math.min(100, Develop.cityAverage() - 30 * unemployment)));
 
     const clamp = v => Math.round(Math.max(-100, Math.min(100, v)));
     const gap = (wanted, have) => 100 * (wanted - have) / (wanted + 10);
@@ -175,7 +166,7 @@ const Economy = (() => {
   Sim.extensions.push({ update, reset: () => { report = null; warned = false; } });
 
   return {
-    START, LOAN_STEP, LOAN_MAX, fresh, restore, price, roadPrice, zonePrice, itemPrice, afford, charge, refund,
+    START, LOAN_STEP, LOAN_MAX, fresh, restore, price, roadPrice, zonePrice, itemPrice, upkeep, afford, charge, refund,
     allows, started, borrow, repay, setTax, enableCreative,
     get creative() { return creative(); },
     get money() { return eco().money; },

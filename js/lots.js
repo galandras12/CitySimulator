@@ -344,6 +344,29 @@ const Lots = (() => {
         part(l + 5, front - 22, 24, 14);
         for (const [u, v] of [[l + 17, back + 17], [L / 2 - 17, back + 17], [L / 2 - 17, front - 19]]) deco('tank', u, v, { r: 14, color: '#29b6f6' });
         return true;
+      case 'garden':
+        flat('res');
+        p.ground.push({ u: -3.5, v: back, w: 7, h: D, k: 'walk' }, { u: l, v: -3.5, w: L, h: 7, k: 'walk' });
+        deco('tank', -L / 4 - 2, -D / 4 - 2, { r: 8, color: '#4fc3f7' });
+        for (const [u, v] of [[L / 4 + 2, -D / 4], [L / 4 + 12, -D / 4 - 8], [L / 4, D / 4], [L / 4 + 10, D / 4 + 8], [-L / 4, D / 4 + 4], [-L / 4 - 10, D / 4 - 6], [L / 4 - 8, -D / 4 - 10]])
+          deco('tree', u, v, { r: 6 });
+        return true;
+      case 'school':
+        flat('yard');
+        part(l + 6, back + 6, L - 12, D * .34);
+        part(l + 6, back + 6, 20, D - 24, 'annex');
+        part(L / 2 - 26, back + 6, 20, D - 24, 'annex');
+        deco('tree', -14, front - 14, { r: 5 });
+        deco('tree', 14, front - 14, { r: 5 });
+        return true;
+      case 'university':
+        flat('yard');
+        part(l + 7, back + 7, L - 14, D * .28);
+        part(l + 7, back + D * .42, L * .26, D * .42, 'annex');
+        part(L / 2 - 7 - L * .26, back + D * .42, L * .26, D * .42, 'annex');
+        deco('tank', 0, D * .16, { r: 9, color: '#4fc3f7' });
+        for (const u of [-26, -13, 13, 26]) deco('tree', u, front - 10, { r: 5 });
+        return true;
       case 'cemetery':
         flat('yard');
         p.ground.push({ u: -4, v: back + 2, w: 8, h: D - 4, k: 'walk' });

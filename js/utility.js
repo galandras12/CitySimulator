@@ -25,6 +25,8 @@ const Utility = (() => {
   function need(key, b) {
     if (b.structure) return { power: b.type in POWER ? 0 : b.type === 'garage' || b.type === 'underground' ? 15 : 3, water: 0 };
     const evening = 1 + .4 * Sim.darkness(), s = Seasons.demand(key, b);
+    const size = [1, 1.6, 2.4][Develop.levelOf(key) - 1];   // a magasabb szint többet fogyaszt
+    s.power *= size; s.water *= size; s.extra *= size;
     if (b.type === 'res') return { power: 5 * evening * s.power + s.extra, water: s.water };
     if (b.type === 'com') return { power: 4 * b.cells * evening * s.power, water: .4 * b.cells * s.water };
     // néhány gyár vízigényes

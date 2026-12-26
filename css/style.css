@@ -269,3 +269,18 @@ body.services #tools .tool { flex-basis: 86px; }
 @media (max-width: 420px) { .taxrow { grid-template-columns: 44px 1fr 36px 84px; } }
 #budgetDialog fieldset { display: block; min-width: 0; }
 #budgetDialog .taxrow { display: grid !important; }
+
+/* ===== 0.9: térképrétegek, épület adatlap ===== */
+#layersBtn[aria-pressed="true"] { background: var(--grad); }
+#layers { position: fixed; right: calc(var(--gap) + 56px); bottom: calc(var(--toolbar-h) + var(--safe-b) + var(--gap) + 8px); display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 8px; z-index: 6; max-height: calc(100vh - var(--toolbar-h) - 100px); overflow: auto; }
+#layers[hidden], #inspector[hidden] { display: none; }
+#layers button { padding: 6px 10px; border-radius: 999px; background: var(--line); font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; }
+#layers button[aria-pressed="true"] { background: var(--grad); color: #fff; }
+#layers small { grid-column: 1 / -1; color: var(--muted); font-size: 11px; text-align: center; }
+#inspector { position: fixed; left: var(--gap); bottom: calc(var(--toolbar-h) + var(--safe-b) + var(--gap) + 8px); width: min(280px, calc(100vw - 2 * var(--gap) - 56px)); max-height: calc(100vh - var(--toolbar-h) - 100px); overflow: auto; padding: 10px 14px; z-index: 6; font-size: 12px; }
+#inspector h3 { margin: 0 28px 4px 0; font-size: 14px; }
+#inspector p { margin: 4px 0; }
+#inspector ul { list-style: none; margin: 4px 0; padding: 0; }
+#inspector li { display: flex; justify-content: space-between; gap: 8px; }
+#inspector li.minus b { color: #d93025; } #inspector li.plus b { color: #188038; }
+#inspectorClose { position: absolute; top: 6px; right: 8px; width: 28px; height: 28px; border-radius: 50%; }

@@ -1,0 +1,197 @@
+'use strict';
+/* Városfejlődés: lefedettség, szennyezés, telekérték, épületenkénti elégedettség,
+   épületszintek, elköltözés és a térképrétegek adatai. */
+const Develop = (() => {
+  const { CELL, state, DIRS } = City;
+  const MONTH = 240;
+  const COVER = {
+    police: { policeSmall: 18, policeBig: 32 },
+    fire: { fireSmall: 18, fireBig: 32 },
+    health: { clinic: 14, hospitalSmall: 24, hospitalBig: 40 },
+    school: { school: 18 },
+    university: { university: 40 },
+    green: { garden: 9 },
+  };
+  // szennyező és zajos források: fajta -> [erősség, sugár]
+  const DIRTY = { coal: [30, 30], gas: [14, 10], landfill: [22, 12], recycling: [8, 6], crematorium: [8, 5], depot: [6, 5] };
+  const HAPPY_FOR = [0, 58, 72];          // ennyi elégedettség kell a 2. és 3. szinthez
+  const VALUE_FOR = [0, 20, 45];          // és ennyi telekérték
+  const BUILD_TIME = 8;
+
+  let grids = null, gridKey = '', gridAt = -10, tick = 0, traffic = new Map(), trafficTick = 0, average = null;
+
+  const levelOf = key => state.levels.get(key) || 1;
+
+  /* --- rácsok --- */
+  function stamp(grid, cx, cy, radius, value, combine) {
+    const W = City.W, H = City.H;
+    for (let y = Math.max(0, Math.floor(cy - radius)); y < Math.min(H, Math.ceil(cy + radius)); y++)
+      for (let x = Math.max(0, Math.floor(cx - radius)); x < Math.min(W, Math.ceil(cx + radius)); x++) {
+        const d = Math.hypot(x + .5 - cx, y + .5 - cy);
+        if (d < radius) combine(grid, y * W + x, value * (1 - d / radius), value);
+      }
+  }
+  const flat = (g, i, v, full) => { g[i] = full; };
+  const add = (g, i, v) => { g[i] = Math.min(60, g[i] + v); };
+
+  function compute() {
+    const n = City.W * City.H, out = {};
+    for (const name of Object.keys(COVER)) out[name] = new Uint8Array(n);
+    out.pollution = new Float32Array(n);
+    out.holes = new Uint8Array(n);
+    for (const s of state.structures.values()) {
+      const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
+      for (const [name, kinds] of Object.entries(COVER)) if (kinds[s.kind]) stamp(out[name], cx, cy, kinds[s.kind], 1, flat);
+      if (DIRTY[s.kind]) stamp(out.pollution, cx, cy, DIRTY[s.kind][1], DIRTY[s.kind][0], add);
+    }
+    for (const [key, lot] of state.lots) {
+      if (lot.type !== 'ind') continue;
+      const level = levelOf(key);
+      stamp(out.pollution, lot.x + lot.w / 2, lot.y + lot.h / 2, 7, [9, 7, 2][level - 1], add);   // a high-tech ipar tiszta
+    }
+    for (const [key, type] of state.roads) {
+      if (type !== 'highway') continue;
+      const i = key >> 2;
+      stamp(out.pollution, i % City.W + .5, (i / City.W | 0) + .5, 3, 3, add);
+    }
+    for (const key of state.potholes) {
+      const i = key >> 2;
+      stamp(out.holes, i % City.W + .5, (i / City.W | 0) + .5, 3, 1, flat);
+    }
+    return out;
+  }
+  function fields() {
+    const key = `${state.version} ${state.potholes.size} ${City.W}`;
+    if (!grids || (Sim.now - gridAt > 3) || (key !== gridKey && Sim.now - gridAt > .5) || grids.pollution.length !== City.W * City.H) {
+      grids = compute();
+      gridKey = key;
+      gridAt = Sim.now;
+    }
+    return grids;
+  }
+
+  const centre = lot => City.idx(Math.min(City.W - 1, lot.x + (lot.w >> 1)), Math.min(City.H - 1, lot.y + (lot.h >> 1)));
+  const nearWater = i => City.nearWater(i % City.W, i / City.W | 0, 6);
+
+  // Telekérték 0..100 egy mezőn.
+  function value(i, type) {
+    const g = fields();
+    let v = 12 * (g.police[i] + g.fire[i] + g.health[i]) + 14 * g.school[i] + 10 * g.university[i] + 25 * g.green[i] + (nearWater(i) ? 10 : 0);
+    if (type !== 'ind') v -= g.pollution[i];
+    return Math.round(Math.max(0, Math.min(100, v)));
+  }
+
+  // Egy épület elégedettsége, tételesen: [fordítási kulcs, pont].
+  function factors(key, b) {
+    const g = fields(), i = centre(b.lot), type = b.type;
+    const list = [['fBase', 50]];
+    const push = (name, v) => v && list.push([name, Math.round(v)]);
+    for (const p of b.problems || []) push({ power: 'fNoPower', water: 'fNoWater', trash: 'fTrash' }[p], -10);
+    push('orderGroup', 8 * g.police[i]);
+    push('disasterGroup', 8 * g.fire[i]);
+    push('healthGroup', 8 * g.health[i]);
+    if (type === 'res') { push('school', 8 * g.school[i]); push('university', 4 * g.university[i]); push('garden', 10 * g.green[i]); }
+    else { push('university', (type === 'ind' ? 8 : 4) * g.university[i]); push('garden', 3 * g.green[i]); }
+    if (type !== 'ind') push('fPollution', -Math.min(25, g.pollution[i]));
+    push('fTax', -3 * (Economy.tax[type] - 9));
+    push('fPotholes', -8 * g.holes[i]);
+    if (b.alert) push('fAlert', -10);
+    return list;
+  }
+  const happiness = (key, b) => Math.max(0, Math.min(100, factors(key, b).reduce((s, [, v]) => s + v, 0)));
+
+  // A városi átlag a lakott házakból; ezt használja a gazdaság.
+  function cityAverage() {
+    if (average !== null) return average;
+    let sum = 0, n = 0;
+    for (const [key, b] of Sim.buildings) {
+      if (b.structure || !b.done || b.type !== 'res' || !b.occupied) continue;
+      sum += b.happy ?? happiness(key, b);
+      n++;
+    }
+    return (average = n ? sum / n : 60 - 3 * (Economy.tax.res - 9));
+  }
+  const welcomes = (key, b) => happiness(key, b) >= 20;
+
+  // Mi hiányzik a következő szinthez? (fordítási kulcsok)
+  function missing(key, b) {
+    const level = levelOf(key);
+    if (level >= 3) return [];
+    const i = centre(b.lot), g = fields(), out = [];
+    if (b.type === 'res' && !b.occupied) out.push('needResidents');
+    if (b.problems?.length) out.push('needSupplies');
+    if (happiness(key, b) < HAPPY_FOR[level]) out.push('needHappiness');
+    if (value(i, b.type) < VALUE_FOR[level]) out.push('needValue');
+    if (level === 2 && b.type === 'ind' && !g.university[i]) out.push('needUniversity');
+    if (level === 2 && b.type === 'res' && !g.school[i]) out.push('needSchool');
+    if (!Economy.allows(b.type)) out.push('needDemand');
+    return out;
+  }
+
+  function assess(step) {
+    let upgrades = 3;
+    const list = [...Sim.buildings].filter(([, b]) => !b.structure && b.done);
+    const start = list.length ? Math.random() * list.length | 0 : 0;
+    for (let n = 0; n < list.length; n++) {
+      const [key, b] = list[(start + n) % list.length];
+      b.happy = happiness(key, b);
+      if (b.upgrade) continue;
+      b.since ??= Sim.now - Math.random() * 30;
+      // tartósan elégedetlen: visszaesik egy szintet, a lakók elköltöznek
+      const bad = b.happy < (levelOf(key) > 1 ? 30 : 15);
+      b.unhappy = bad ? (b.unhappy || 0) + step : 0;
+      if (b.unhappy > MONTH) {
+        if (levelOf(key) > 1) {
+          if (levelOf(key) === 2) state.levels.delete(key); else state.levels.set(key, 2);
+          b.unhappy = 0;
+          state.version++;
+        } else if (b.type === 'res' && b.occupied && Sim.moveOut(key)) b.unhappy = 0;
+        continue;
+      }
+      if (upgrades > 0 && Sim.now - b.since > 45 && Math.random() < .25 && levelOf(key) < 3 && !missing(key, b).length) {
+        upgrades--;
+        b.upgrade = { start: Sim.now, until: Sim.now + BUILD_TIME };
+        Economy.started();
+      }
+    }
+    average = null;
+  }
+
+  function update(dt) {
+    for (const [key, b] of Sim.buildings) {
+      if (!b.upgrade || Sim.now < b.upgrade.until) continue;
+      b.upgrade = null;
+      b.since = Sim.now;
+      state.levels.set(key, Math.min(3, levelOf(key) + 1));
+      state.version++;
+    }
+    // forgalmi terhelés útszakaszonként, lecsengő átlaggal
+    if ((trafficTick += dt) >= .5) {
+      trafficTick = 0;
+      for (const [k, v] of traffic) if (v < .05) traffic.delete(k); else traffic.set(k, v * .93);
+      for (const m of Sim.movers) {
+        const edge = m.pts[m.seg]?.edge;
+        if (edge !== undefined && m.kind !== 'walk' && m.kind !== 'bike') traffic.set(edge, (traffic.get(edge) || 0) + .5);
+      }
+    }
+    if ((tick += dt) < 3) return;
+    assess(tick);
+    tick = 0;
+  }
+  function reset() {
+    grids = null;
+    gridAt = -10;
+    traffic = new Map();
+    average = null;
+    tick = 0;
+  }
+
+  Sim.extensions.push({ update, reset });
+
+  return {
+    levelOf, fields, value, factors, happiness, cityAverage, welcomes, missing, centre,
+    get traffic() { return traffic; },
+    // teszteléshez
+    assess: () => assess(3),
+  };
+})();

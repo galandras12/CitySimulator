@@ -34,7 +34,7 @@ const City = (() => {
     wasteDepot: [3, 3], landfill: [5, 4], recycling: [3, 3],
     clinic: [2, 2], hospitalSmall: [4, 4], hospitalBig: [6, 5], policeSmall: [3, 2], policeBig: [4, 3],
     fireSmall: [3, 2], fireBig: [5, 3], crematorium: [3, 3], cemetery: [6, 5],
-    roadDepot: [4, 3], treatmentRiver: [3, 3],
+    roadDepot: [4, 3], treatmentRiver: [3, 3], garden: [3, 3], school: [4, 3], university: [6, 4],
   };
   const PLACEMENT = { hydro: 'river', pumpRiver: 'bank', treatmentRiver: 'bank' };
   const STRUCTURE_KEYS = Object.keys(STRUCTURES);
@@ -103,8 +103,9 @@ const City = (() => {
     state.version++;
   }
   function begin() { pending = { snap: snapshot(), version: state.version }; }
-  const residentsOf = i => 3 + Math.floor(hash(i, 7) * 8);
-  const jobsOf = b => Math.ceil(b.cells * (b.type === 'com' ? 1 : 1.2));
+  // a magasabb szintű épületben többen laknak és dolgoznak
+  const residentsOf = i => Math.round((3 + Math.floor(hash(i, 7) * 8)) * [1, 1.8, 3][(state.levels.get(i) || 1) - 1]);
+  const jobsOf = b => Math.ceil(b.cells * (b.type === 'com' ? 1 : 1.2) * [1, 1.6, 2.5][(state.levels.get(idx(b.lot.x, b.lot.y)) || 1) - 1]);
 
   // Lezárja a műveletet és levonja az árát. { ok: false, cost } esetén nincs rá pénz, visszaállít.
   function commit() {
@@ -431,6 +432,7 @@ const City = (() => {
     state.snow = 0;
     state.lines = [];
     state.economy = Economy.fresh();
+    state.levels = new Map();
     state.entry = null;
     if (kind === 'river') generateTerrain(Math.random() * 1000);
     if (name) state.entry = generateEntry();  // a névtelen háttértérképre nem kell
@@ -473,6 +475,7 @@ const City = (() => {
       month: state.month, snow: Math.round(state.snow * 100) / 100, potholes: [...state.potholes],
       lines: state.lines.map(l => [l.buses, ...l.stops]),
       economy: state.economy,
+      levels: [...state.levels].filter(([k]) => state.lots.has(k)),
     };
   }
 
@@ -558,6 +561,7 @@ const City = (() => {
     state.lights = lights;
     state.potholes = potholes;
     state.economy = Economy.restore(data.economy);
+    state.levels = new Map(list(data.levels).filter(v => Array.isArray(v) && (v[1] === 2 || v[1] === 3)).map(([k, v]) => [cellIndex(k), v]));
     state.month = Number.isInteger(data.month) && data.month >= 0 && data.month < 12000 ? data.month : 3;
     state.snow = data.snow > 0 && data.snow <= 1 ? data.snow : 0;
     state.lines = lines;
@@ -570,7 +574,7 @@ const City = (() => {
 
   return {
     get W() { return W; }, get H() { return H; }, SIZES, CELL, METERS_PER_CELL, DIRS, ROADS, ROAD_KEYS, ZONES, TERRAIN, state,
-    inside, idx, edgeKey, line, addPath, addZone, residentsOf, jobsOf, lotsOn, areaCells, pathCells, zoneInfo, planStructure, edgeBetween, erase, hash, derived,
+    inside, idx, edgeKey, line, addPath, addZone, residentsOf, jobsOf, nearWater, lotsOn, areaCells, pathCells, zoneInfo, planStructure, edgeBetween, erase, hash, derived,
     STRUCTURES, PLACEMENT, structureAt, placeStructure, toggleLight, junctions, addStop, addLine, changeLine,
     begin, commit, cancel, undo, redo,
     canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0,

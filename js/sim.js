@@ -105,6 +105,7 @@ const Sim = (() => {
       const l = b.structure ? state.structures.get(i) : state.lots.get(i);
       const same = l && sameLot(l, b.lot) && (b.structure ? l.kind === b.type : l.type === b.type);
       if (!same) {
+        if (!b.structure) state.levels.delete(i);
         b.residents?.forEach(unpark);    // a lebontott ház lakóinak autója felszabadítja a helyet
         buildings.delete(i);
       }
@@ -508,6 +509,16 @@ const Sim = (() => {
     };
   }
 
+  // Elégedetlen lakók elköltöznek; csak akkor, ha épp mindenki otthon van.
+  function moveOut(key) {
+    const b = buildings.get(key);
+    if (!b?.residents || !b.occupied || b.residents.some(p => p.busy || p.at !== 'home')) return false;
+    for (const p of b.residents) { unpark(p); Object.assign(p, { at: 'home', place: key, job: null, carAt: null, slot: null, wait: null }); }
+    b.occupied = false;
+    b.retry = now + 240;
+    return true;
+  }
+
   /* --- napirend --- */
   const isNight = () => minutes >= 1320 || minutes < 360;
   // Néha valaki késő este vagy hajnalban indul el a non-stop boltba; az időpont naponta más.
@@ -550,7 +561,7 @@ const Sim = (() => {
     for (const [key, b] of buildings) {
       if (!b.done || !b.residents) continue;
       if (!b.occupied) {
-        if (!b.movingIn && moves > 0 && now >= b.retry && (Economy.creative || Economy.report.happiness >= 25)) { moves--; moveIn(key, b); }
+        if (!b.movingIn && moves > 0 && now >= b.retry && (Economy.creative || Develop.welcomes(key, b))) { moves--; moveIn(key, b); }
         continue;
       }
       for (const p of b.residents) {
@@ -783,7 +794,7 @@ const Sim = (() => {
   }
 
   return {
-    buildings, progress, update, reset, sync, stats, darkness, setTime, parkingUsage,
+    buildings, moveOut, progress, update, reset, sync, stats, darkness, setTime, parkingUsage,
     // a közlekedési szolgáltatások (transit.js) számára
     extensions, greenGroup, groupOf, launch, accessNode, findRoute, routeLength, center, settle, rnd, pick,
     remove: mover => { mover.done = true; movers = movers.filter(m => m !== mover); },
