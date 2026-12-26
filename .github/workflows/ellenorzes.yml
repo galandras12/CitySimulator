@@ -1,0 +1,56 @@
+name: Ellenőrzés
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tesztek:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-package-lock playwright@1.63.0 && npx playwright install --with-deps chromium
+      - run: node tests/run.js
+
+  # Ha a játék újabb, mint az App/CitySimulator.apk, újrafordítja és feltölti a main ágra.
+  # Ehhez a kulcs kell a tároló titkai között (App/README.md); nélküle csak figyelmeztet.
+  apk:
+    needs: tesztek
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PROPERTIES: ${{ secrets.KEYSTORE_PROPERTIES }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: check
+        run: |
+          if App/check-apk.sh; then exit 0; fi
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PROPERTIES" ]; then
+            echo "::warning::Az APK elavult, de nincs beállítva az aláírókulcs, ezért nem fordult újra (lásd App/README.md)."
+            exit 0
+          fi
+          echo "build=true" >> "$GITHUB_OUTPUT"
+      - if: steps.check.outputs.build
+        uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - if: steps.check.outputs.build
+        run: |
+          printf %s "$KEYSTORE_BASE64" | base64 -d > App/android/citysimulator-release.jks
+          printf '%s\n' "$KEYSTORE_PROPERTIES" > App/android/keystore.properties
+          (cd App/android && ./gradlew apk --console=plain)
+          rm App/android/citysimulator-release.jks App/android/keystore.properties
+          App/check-apk.sh
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add App/CitySimulator.apk
+          git commit -m "Android-alkalmazás újrafordítva"
+          git push

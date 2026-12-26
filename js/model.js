@@ -317,6 +317,7 @@ const City = (() => {
       state.zones.delete(idx(bx, by));
       state.version++;
     }
+    if (type === 'highway') pruneLights();   // tisztán autópályás csomópontban nem maradhat lámpa vagy körforgalom
     pruneTraffic();
   }
 

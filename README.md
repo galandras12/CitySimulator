@@ -12,7 +12,6 @@ Nincs build lépés és külső függőség.
 - **Telkek:** változatos házformák, üzletsorok, üzletudvarok, plázák parkolóval, gyártelepek
 - **Nyelv:** magyar vagy brit angol; az utcanevek nyelve az új játékkor rögzül
 - **Térképméret:** kis, közepes, nagy, gigászi
-- **Készülő kategóriák:** közszolgáltatás, egyéni cégek, parkok és látványosságok, tömegközlekedés
 - **Animált építkezés:** a kijelölt zónában a házak fokozatosan, daruval épülnek fel
 - **Bevezető autópálya:** a lakosok a térkép széléről költöznek be; turisták és teherforgalom is erre érkezik
 - **Parkolás:** véges számú hely, látható parkoló autók
@@ -41,7 +40,7 @@ Nincs build lépés és külső függőség.
 - **Vészhelyzeti szolgálatok:** mentő és mentőhelikopter, rendőrség, tűzoltóság, halottszállítás
 - **Parkolók, parkolóházak, mélygarázs; közlekedési lámpák**
 - **Gyalogosok, kerékpárosok, taxi és busz** (depó, állomás, megállók, szerkeszthető járatok)
-- **Autós forgalom:** a lakók a házaktól az üzletekig és gyárakig autóznak; egy autó végig követhető
+- **Autós forgalom:** a lakók a házaktól az üzletekig és gyárakig autóznak, kikerülik a dugót és a rossz állapotú utakat; egy autó végig követhető
 - **Nappal és éjszaka** (egy nap 4 perc), éjjel csak az otthon lévő, ébren lévő lakók ablaka világít
 - Szünet, 2× / 4× sebesség, ugrás estére vagy reggelre
 - **Bontás**, visszavonás / mégis, nagyítás, mozgatás (egér, érintés, billentyűzet)
@@ -54,6 +53,10 @@ Nincs build lépés és külső függőség.
 ## Futtatás helyben
 
 Nyisd meg az `index.html` fájlt, vagy: `python3 -m http.server` → <http://localhost:8000>
+
+## Tesztek
+
+`npm install --no-save playwright && npx playwright install chromium`, majd `node tests/run.js`. A GitHub Actions minden `main`-re küldött módosításnál lefuttatja őket.
 
 ## Közzététel GitHub Pages-en
 

@@ -36,7 +36,21 @@ const Disasters = (() => {
   const fresh = on => ({ on, next: FIRST, count: 0, best: {}, master: false, done: [], log: [] });
   const mode = () => state.extreme || (state.extreme = fresh(false));
   const best = type => mode().best[type] || 0;
-  const save = () => state.extreme || undefined;
+  // A zajló katasztrófa is a mentésbe kerül, így újratöltéssel nem lehet kikerülni.
+  const pack = a => ({ ...a, t: Math.round(a.t), cost: Math.round(a.cost), hurt: [...a.hurt], soaked: [...a.soaked].map(([k, v]) => [k, Math.round(v)]),
+    outages: outages.map(o => ({ x: o.x, y: o.y, r: o.r, left: Math.round(o.until - Sim.now) })) });
+  const save = () => state.extreme ? { ...state.extreme, active: active ? pack(active) : undefined } : undefined;
+  function unpack(v) {
+    if (!v || typeof v !== 'object' || !TYPES.includes(v.type) || !['warn', 'hit', 'recover'].includes(v.phase)) return undefined;
+    const list = a => Array.isArray(a) ? a : [], cell = k => Number.isInteger(k) && k >= 0;
+    return {
+      type: v.type, level: num(v.level, 1, 3, 1) | 0, centre: v.centre === true, phase: v.phase, t: num(v.t, 0, 200, 0), length: num(v.length, 1, 200, 60),
+      beat: num(v.beat, 0, 60, 2), lost: num(v.lost, 0, 1e5, 0) | 0, bolts: num(v.bolts, 0, 9, 0) | 0, cost: num(v.cost, 0, 1e9, 0),
+      hurt: new Set(list(v.hurt).filter(cell)), soaked: new Map(list(v.soaked).filter(e => Array.isArray(e) && cell(e[0]) && Number.isFinite(e[1]))),
+      all: num(v.all, 0, 1e9, 0), lit: num(v.lit, 0, 1e9, 0),
+      outages: list(v.outages).filter(o => o && [o.x, o.y, o.r, o.left].every(Number.isFinite)).slice(0, 60),
+    };
+  }
   function read(v) {
     if (!v || typeof v !== 'object') return null;
     const out = fresh(v.on === true), list = a => Array.isArray(a) ? a : [];
@@ -44,15 +58,15 @@ const Disasters = (() => {
     out.count = num(v.count, 0, 1e6, 0) | 0;
     out.master = v.master === true;
     for (const type of TYPES) if (v.best?.[type]) out.best[type] = num(v.best[type], 0, 3, 0) | 0;
+    out.active = unpack(v.active);
     out.done = MISSIONS.map(m => m[0]).filter(id => list(v.done).includes(id));
     out.log = list(v.log).filter(e => e && TYPES.includes(e.type)).slice(0, 8)
       .map(e => ({ type: e.type, level: num(e.level, 1, 3, 1) | 0, stars: num(e.stars, 0, 3, 0) | 0, lost: num(e.lost, 0, 1e5, 0) | 0, cost: num(e.cost, 0, 1e9, 0), reward: num(e.reward, 0, 1e6, 0), month: num(e.month, 0, 12000, 0) | 0 }));
     return out;
   }
   function setOn(on) {
-    mode().on = on;
-    if (!on) stop();
-    else mode().next = Math.max(60, mode().next);
+    mode().on = on;                    // a már zajló katasztrófa kikapcsolás után is végigmegy
+    if (on) mode().next = Math.max(60, mode().next);
   }
 
   /* --- árvíz --- */
@@ -144,18 +158,19 @@ const Disasters = (() => {
       for (const key of wet) {
         const b = Sim.buildings.get(key);
         if (!b || !b.done) continue;
-        damage(key, b, 150);
+        damage(key, b, 280);
         if (b.structure) continue;
         const time = (active.soaked.get(key) || 0) + dt;
         active.soaked.set(key, time);
-        if (beat && time > 30 && Math.random() < .048 * active.level * shield()) Emergency.raze(key, b);
+        if (beat && time > 30 && Math.random() < .07 * active.level * shield()) Emergency.raze(key, b);
       }
     },
     storm(dt) {
       Seasons.weather = 'storm';
       if ((active.beat -= dt) > 0) return;
-      active.beat = rnd(6, 11) / active.level;
-      const list = homes(), roads = [...state.roads.keys()].filter(k => !state.fixed.has(k)), dice = Math.random();
+      const list = homes(), gusts = Math.max(1, Math.min(3, Math.sqrt(list.length / 60)));   // nagyobb városban több helyen csap le
+      active.beat = rnd(6, 11) / active.level / gusts;
+      const roads = [...state.roads.keys()].filter(k => !state.fixed.has(k)), dice = Math.random();
       if (!list.length) return;
       const [key, b] = Sim.pick(list);
       if (dice < .2 && active.bolts < active.level) { active.bolts++; Emergency.ignite(key, b); }                               // villámcsapás
@@ -163,14 +178,19 @@ const Disasters = (() => {
       else if (dice < .65) outages.push({ x: b.lot.x, y: b.lot.y, r: 5 + active.level, until: Sim.now + 45 * shield() });
       else {
         // a szélroham egy környék tetőit bontja meg; a magaslaton erősebb
-        for (const [k, q] of list) if (Math.hypot(q.lot.x - b.lot.x, q.lot.y - b.lot.y) < 3 + active.level) damage(k, q, 90 + 20 * state.height[k]);
-        if (Math.random() < .12 * active.level * shield() && !b.alert) Emergency.raze(key, b);
+        for (const [k, q] of list) if (Math.hypot(q.lot.x - b.lot.x, q.lot.y - b.lot.y) < 3 + active.level) damage(k, q, 180 + 40 * state.height[k]);
+        if (Math.random() < .2 * active.level * shield() && !b.alert) Emergency.raze(key, b);
       }
     },
     blackout(dt) {
       const list = homes().filter(([, b]) => b.type !== 'res' || b.occupied);
       active.all += list.length;
-      active.lit += list.filter(([, b]) => b.power !== false).length;
+      const dark = list.filter(([, b]) => b.power === false);
+      active.lit += list.length - dark.length;
+      // áram nélkül leáll a munka, megromlik az áru, elfagynak a vezetékek
+      const cost = dark.reduce((sum, [, b]) => sum + (b.type === 'res' ? 1 : 3), 0) * dt * active.level * shield();
+      active.cost += cost;
+      Economy.refund(-cost);
       if ((active.beat -= dt) > 0) return;
       active.beat = rnd(16, 26) / active.level;
       if (list.length) Emergency.alarm(...Sim.pick(list));                        // sötétben több a bűneset
@@ -180,7 +200,7 @@ const Disasters = (() => {
 
   function start(type, level) {
     const e = mode();
-    level = level || Math.min(3, 1 + Math.floor(e.count / 3) + (Math.random() < .25 ? 1 : 0));
+    level = level || Math.min(3, 1 + Math.floor(e.count / 2) + (Math.random() < .25 ? 1 : 0));
     const available = City.hasWater() && exposed(level) ? TYPES : TYPES.slice(1);
     if (!available.includes(type)) type = Sim.pick(available.filter(x => x !== e.log[0]?.type));
     const centre = has('stormCentre');
@@ -194,7 +214,7 @@ const Disasters = (() => {
   const lit = () => active.all ? active.lit / active.all : 1;
   function grade() {
     const share = active.hurt.size / Math.max(1, homes().length);
-    if (active.type === 'blackout') return lit() >= .7 ? 3 : lit() >= .35 ? 2 : 1;
+    if (active.type === 'blackout') return lit() >= .7 ? 3 : lit() >= .35 ? 2 : lit() >= .1 ? 1 : 0;
     if (active.lost >= 3 + 3 * active.level) return 0;
     return active.lost === 0 && share < (active.type === 'flood' ? .03 : .35) ? 3 : active.lost <= 2 ? 2 : 1;
   }
@@ -224,10 +244,10 @@ const Disasters = (() => {
 
   const ready = () => Economy.report.population >= MIN_POPULATION;
   function update(dt) {
-    if (!state.extreme?.on || !state.name || (tick += dt) < 1) return;
+    if (!(state.extreme?.on || active) || !state.name || (tick += dt) < 1) return;
     const step = tick;
     tick = 0;
-    check();
+    if (mode().on) check();
     outages = outages.filter(o => o.until > Sim.now);
     if (!active) {
       if (ready() && (mode().next -= step) <= 0) start();
@@ -248,7 +268,18 @@ const Disasters = (() => {
     if (active.t >= active.length && (!burning || active.t > 120)) finish();
   }
 
-  Sim.extensions.push({ update, reset: () => { stop(); tick = 0; } });
+  // Új játék vagy betöltés: a mentett katasztrófa onnan folytatódik, ahol abbamaradt.
+  function reset() {
+    stop();
+    tick = 0;
+    const saved = state.extreme?.active;
+    if (!saved) return;
+    delete state.extreme.active;
+    const { outages: areas, ...rest } = saved;
+    active = rest;
+    outages = areas.map(o => ({ x: o.x, y: o.y, r: o.r, until: Sim.now + o.left }));
+  }
+  Sim.extensions.push({ update, reset });
 
   return {
     TYPES, MIN_POPULATION, save, read, setOn, start, flooded, wetRoad, risk, lose, missions, ready,

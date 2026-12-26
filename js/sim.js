@@ -19,7 +19,7 @@ const Sim = (() => {
   const buildings = new Map();    // mező -> épület (telek vagy közlekedési épület)
   let movers = [];                // minden mozgó: jármű, gyalogos, kerékpáros
   let visitors = [];
-  let graph = new Map(), routes = new Map(), access = new Map(), gateways = [];
+  let graph = new Map(), routes = new Map(), liveRoutes = new Map(), access = new Map(), gateways = [];
   let lightAxis = new Map(), traffic = new Map();
   let seenVersion = -1, instantNext = true, nextVisitor = 10;
   const DRIVING = ['car', 'truck', 'taxi', 'bus', 'garbage', 'service', 'tram'];
@@ -245,6 +245,7 @@ const Sim = (() => {
     upperCell = [...state.overpasses.keys()];
     upperNode = new Map(upperCell.map((cell, n) => [cell, City.W * City.H + n]));
     routes = new Map();
+    liveRoutes = new Map();
     access = new Map();
     const W = City.W, H = City.H, edgeNodes = new Set();
     // foot: egyirányú úton szemben csak gyalog és kerékpárral lehet haladni
@@ -298,18 +299,22 @@ const Sim = (() => {
      footOnly: egyirányú út a menetiránnyal szemben.
      zone: melyik összefüggő hálózathoz tartozik a csomópont (0 = kocsival, 1 = gyalog, autópálya nélkül). */
   const TYPES = Object.keys(SPEED), HIGHWAY = TYPES.indexOf('highway');
-  let head = new Int32Array(1), edgeTo = new Int32Array(0), edgeType = new Uint8Array(0), edgeLen = new Float64Array(0), footOnly = new Uint8Array(0), edgeBike = new Uint8Array(0), zone = [], topSpeed = 1;
+  let head = new Int32Array(1), edgeTo = new Int32Array(0), edgeType = new Uint8Array(0), edgeLen = new Float64Array(0), footOnly = new Uint8Array(0), edgeBike = new Uint8Array(0), edgeSide = new Int32Array(0), rough = new Float32Array(0), jam = new Float32Array(0), zone = [], topSpeed = 1;
   function indexGraph() {
     const n = City.W * City.H + upperCell.length;
     let edges = 0;
     head = new Int32Array(n + 1);
     for (const [node, list] of graph) { head[node + 1] = list.length; edges += list.length; }
     for (let i = 0; i < n; i++) head[i + 1] += head[i];
-    edgeTo = new Int32Array(edges); edgeType = new Uint8Array(edges); edgeLen = new Float64Array(edges); footOnly = new Uint8Array(edges); edgeBike = new Uint8Array(edges);
+    edgeTo = new Int32Array(edges); edgeType = new Uint8Array(edges); edgeLen = new Float64Array(edges); footOnly = new Uint8Array(edges); edgeBike = new Uint8Array(edges); edgeSide = new Int32Array(edges);
+    rough = new Float32Array(edges).fill(1); jam = new Float32Array(edges).fill(1);
     topSpeed = SPEED.street;
     for (const [node, list] of graph) {
       let k = head[node];
+      const a = cellOf(node);
       for (const e of list) {
+        const b = cellOf(e.to), key = City.edgeBetween(a % City.W, a / City.W | 0, b % City.W, b / City.W | 0);
+        edgeSide[k] = key * 2 + (key >> 2 === a ? 0 : 1);   // útszakasz és menetirány
         footOnly[k] = e.foot ? 1 : 0; edgeBike[k] = e.bike ? 1 : 0; edgeTo[k] = e.to; edgeType[k] = TYPES.indexOf(e.type); edgeLen[k++] = e.len;
         if (SPEED[e.type] > topSpeed) topSpeed = SPEED[e.type];
       }
@@ -384,6 +389,39 @@ const Sim = (() => {
   // Van-e egyáltalán út a két csomópont között? (útkeresés nélkül eldönthető)
   const reachable = (from, to, foot = false) => from === to || (zone[+foot][from] > 0 && zone[+foot][from] === zone[+foot][to]);
 
+  /* --- az utak pillanatnyi állapota --- */
+  // rough: hó, jég, kátyú, emelkedő, elöntés; jam: torlódás. Mindkettő szorzó (1 = akadálytalan), menetirányonként.
+  const SCAN = 6, FLOODED = 8;
+  let queues = new Map(), jams = new Map(), scanTime = 0;
+  // Az előtte haladó miatt lassuló jármű a szakaszának torlódását növeli.
+  function noteQueue(m, dt) {
+    const edge = m.pts[m.seg + 1]?.edge;
+    if (edge === undefined || edge === null) return;
+    const [dx, dy] = DIRS[edge & 3], side = edge * 2 + (Math.cos(m.angle) * dx + Math.sin(m.angle) * dy > 0 ? 0 : 1);
+    queues.set(side, (queues.get(side) || 0) + dt * (1 - m.flow));
+  }
+  function scanRoads(dt) {
+    if ((scanTime += dt) < SCAN) return;
+    const next = new Map();
+    for (const side of new Set([...jams.keys(), ...queues.keys()])) {
+      const v = ((jams.get(side) || 0) + (queues.get(side) || 0) / scanTime) / 2;
+      if (v > .05) next.set(side, v);
+    }
+    jams = next;
+    queues = new Map();
+    scanTime = 0;
+    let changed = false;
+    const factor = new Map();
+    for (let k = 0; k < edgeSide.length; k++) {
+      const side = edgeSide[k], key = side >> 1;
+      let r = factor.get(key);
+      if (r === undefined) { r = Math.round((Disasters.wetRoad(key) ? FLOODED : 1 / Seasons.roadFactor(key)) * 10) / 10; factor.set(key, r); }
+      const queue = jams.get(side) || 0, j = queue < .15 ? 1 : 1 + Math.min(5, Math.round(queue * 5) / 2);
+      if (rough[k] !== Math.fround(r) || jam[k] !== j) { rough[k] = r; jam[k] = j; changed = true; }
+    }
+    if (changed) liveRoutes = new Map();
+  }
+
   // A* keresés menetidőre: a forgalom a gyorsabb utakra terelődik.
   // foot: gyalogos/kerékpáros útvonal, autópálya nélkül.
   // A munkatömbök újrahasznosulnak; a "stamp" jelzi, melyik érték tartozik a mostani kereséshez.
@@ -416,11 +454,12 @@ const Sim = (() => {
   }
   // bike: a kerékpáros szívesen kerül egy kicsit a kerékpárútért.
   const BIKE_PULL = .7;
-  function findRoute(from, to, foot = false, bike = false) {
+  // live: 0 = csak az út hossza és típusa (buszjáratok), 1 = az utak állapotával és a dugókkal, 2 = dugó nélkül (szirénázó jármű)
+  function findRoute(from, to, foot = false, bike = false, live = 0) {
     if (from === to) return [];
     if (!reachable(from, to, foot)) return null;
-    const W = City.W, n = W * City.H + upperCell.length, cacheKey = (from * n + to) * 3 + (bike ? 2 : foot ? 1 : 0);
-    const known = routes.get(cacheKey);
+    const W = City.W, n = W * City.H + upperCell.length, cacheKey = (from * n + to) * 3 + (bike || live === 2 ? 2 : foot || live ? 1 : 0), cache = live ? liveRoutes : routes;
+    const known = cache.get(cacheKey);
     if (known) return known;
     if (cost.length !== n) {
       cost = new Float64Array(n); mark = new Uint32Array(n); closed = new Uint32Array(n);
@@ -441,7 +480,7 @@ const Sim = (() => {
       for (let k = head[node], end = head[node + 1]; k < end; k++) {
         const type = edgeType[k], next = edgeTo[k];
         if ((foot ? type === HIGHWAY : footOnly[k]) || closed[next] === stamp) continue;
-        const d = cost[node] + edgeLen[k] * pace[type] * (bike && edgeBike[k] ? BIKE_PULL : 1);
+        const d = cost[node] + edgeLen[k] * pace[type] * (bike && edgeBike[k] ? BIKE_PULL : 1) * (live ? rough[k] * (live === 1 ? jam[k] : 1) : 1);
         if (mark[next] === stamp && d >= cost[next]) continue;
         mark[next] = stamp;
         cost[next] = d;
@@ -454,8 +493,8 @@ const Sim = (() => {
     const route = [];
     for (let k = to; k !== from; k = cameNode[k]) route.push({ node: cellOf(k), type: TYPES[edgeType[cameEdge[k]]], len: edgeLen[cameEdge[k]], bike: !!edgeBike[cameEdge[k]] });
     route.reverse();
-    if (routes.size > 6000) routes.clear();   // a memória ne nőjön korlátlanul
-    routes.set(cacheKey, route);
+    if (cache.size > 6000) cache.clear();   // a memória ne nőjön korlátlanul
+    cache.set(cacheKey, route);
     return route;
   }
   const routeLength = route => route.reduce((sum, s) => sum + s.len, 0);
@@ -513,7 +552,7 @@ const Sim = (() => {
   function launch({ kind, from, to, startPos, endPos, route: given, ...rest }) {
     if (from === null || to === null) return null;
     const foot = kind === 'walk' || kind === 'bike';
-    const route = given || findRoute(from, to, foot, kind === 'bike');
+    const route = given || findRoute(from, to, foot, kind === 'bike', foot || kind === 'bus' || kind === 'tram' ? 0 : rest.siren ? 2 : 1);
     if (!route) return null;
     const lane = Math.random() * 4 | 0;
     const mover = {
@@ -1057,7 +1096,8 @@ const Sim = (() => {
     updateVisitors(shops);
     for (const e of extensions) e.update?.(dt);
     indexTraffic();
-    for (const m of movers) { m.flow = headway(m, dt); move(m, dt); }
+    for (const m of movers) { m.flow = headway(m, dt); if (m.flow < .8) noteQueue(m, dt); move(m, dt); }
+    scanRoads(dt);
     movers = movers.filter(m => !m.done);
     updateWindows(dt);
   }
@@ -1098,6 +1138,9 @@ const Sim = (() => {
     instantNext = true;
     seenVersion = -1;
     nextVisitor = now + 5;
+    queues = new Map();
+    jams = new Map();
+    scanTime = 0;
     for (const e of extensions) e.reset?.();
     setTime(state.time);
     sync();

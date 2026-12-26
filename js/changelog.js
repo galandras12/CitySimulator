@@ -2,6 +2,25 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '2.0.1',
+    hu: [
+      'Az autók, teherautók és taxik kikerülik a dugót, az elöntött, havas, jeges vagy kátyús utat és a meredek emelkedőt.',
+      'A zajló katasztrófa a mentésbe is bekerül: újratöltéssel vagy az Extrém mód kikapcsolásával már nem tűnik el.',
+      'Az Extrém mód keményebb: több kár, több összeomló ház, hamarabb jönnek erős csapások. Áramszünetkor minden sötét épület pénzbe kerül.',
+      'Védekezés nélkül átvészelt áramszünetért nem jár csillag.',
+      'Érintőképernyőn nagyobbak a fülek és a kártya gombjai.',
+      'Ha egy körforgalmas vagy lámpás kereszteződés minden ága autópálya lesz, a körforgalom és a lámpa azonnal eltűnik, nem csak a következő betöltéskor. Visszavonható.',
+    ],
+    en: [
+      'Cars, lorries and taxis avoid traffic jams, flooded, snowy, icy or potholed roads and steep climbs.',
+      'A disaster in progress is now part of the save: reloading or switching Extreme mode off no longer makes it vanish.',
+      'Extreme mode is tougher: more damage, more collapsed buildings, and strong hits come sooner. In a blackout every dark building costs money.',
+      'Getting through a blackout with no defences no longer earns a star.',
+      'Bigger tabs and card buttons on touch screens.',
+      'If every arm of a junction with a roundabout or traffic lights becomes a motorway, they disappear at once instead of on the next load. This can be undone.',
+    ],
+  },
+  {
     version: '2.0',
     hu: [
       'Extrém mód (választható): árvíz, vihar és áramszünet, előzetes riasztással. Új játéknál vagy a menüben (🌪️) kapcsolható be.',

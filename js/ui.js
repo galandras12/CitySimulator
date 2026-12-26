@@ -1242,7 +1242,7 @@
     const a = Disasters.active, on = Disasters.on;
     $('extremeOn').checked = on;
     $('extremeNow').disabled = !on || !!a || !Disasters.ready();
-    setText('extremeNext', !on ? t('extremeOff') : a ? `${DISASTER_ICON[a.type]} ${t(a.type)} · ${t('phase_' + a.phase, { n: Disasters.left() })}`
+    setText('extremeNext', a ? `${DISASTER_ICON[a.type]} ${t(a.type)} · ${t('phase_' + a.phase, { n: Disasters.left() })}${on ? '' : ` · ${t('extremeEnding')}`}` : !on ? t('extremeOff')
       : !Disasters.ready() ? t('extremeWait', { n: Disasters.MIN_POPULATION }) : t('extremeCalm', { n: Disasters.count }));
     const missions = Disasters.missions(), log = Disasters.log, key = JSON.stringify([missions, log, I18N.lang]);
     if (key === extremeText && $('missionList').children.length) return;

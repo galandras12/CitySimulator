@@ -481,6 +481,45 @@ body.night .rows li.done { color: #6ee7a0; }
 #extremeNow { padding: 8px 16px; border-radius: 999px; background: var(--line); font-weight: 600; }
 #extremeNow:disabled { opacity: .5; }
 @media (pointer: coarse) { .fold { width: 34px; height: 34px; } #dockToggle { top: 2px; } body.minidock #dockToggle { top: 9px; } #infoToggle { top: 4px; right: 4px; } body.miniinfo #infoToggle { margin-top: -17px; } #extremeNow { min-height: 40px; } }
+/* ===== 2.0.1: kényelmes érintési célok ===== */
+@media (pointer: coarse) {
+  :root { --toolbar-h: 144px; }
+  body.services { --toolbar-h: 180px; }
+  .tab { min-height: 40px; padding: 0 12px; font-size: 12px; }
+  .chip { min-height: 36px; padding: 0 12px; }
+  #tabs { margin-right: 42px; }
+  .fold { width: 40px; height: 40px; }
+  #dockToggle { top: 5px; right: 5px; }
+  body.minidock #dockToggle { top: 6px; right: 2px; }
+  #infoToggle { top: 3px; right: 3px; }
+  body.miniinfo #infoToggle { margin-top: -20px; }
+  #brand, #cityName { padding-right: 36px; }
+  #clock button { min-width: 40px; height: 40px; border-radius: 20px; }
+  #money button { height: 40px; min-width: 40px; justify-content: center; }
+  #date { min-height: 36px; padding: 0 12px; }
+  #statPeople { min-height: 32px; min-width: 40px; }
+  #stats { align-items: center; }
+  #money #statDemand { padding: 6px 9px 10px; }
+}
+@media (pointer: coarse) and (max-width: 600px) {
+  #money { gap: 3px; }
+  #money button { padding: 3px 6px; }
+  #money #statDemand { padding: 6px 9px 10px; }
+  #money #statRank { width: 40px; padding: 0 0 0 13px; word-spacing: 30px; }   /* csak a kupa látszik */
+}
+@media (pointer: coarse) and (max-height: 500px) {   /* fekvő telefonon kevés a hely */
+  body:not(.miniinfo) #clock { display: inline-flex; margin-right: 8px; vertical-align: middle; }
+  body:not(.miniinfo) #calendar { display: inline-flex; vertical-align: middle; }
+  :root { --toolbar-h: 130px; }
+  body.services { --toolbar-h: 160px; }
+  .tab { min-height: 34px; }
+  .chip { min-height: 32px; }
+  #money button, #clock button { height: 36px; }
+  #date { min-height: 32px; }
+}
+@media (pointer: coarse) and (max-height: 500px) and (min-width: 700px) {
+  #utilPanel { left: calc(var(--gap) + var(--safe-l) + 392px); width: 220px; }
+}
 /* sok mező esetén az új játék ablaka görgethető */
 #newDialog { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
 @media (min-width: 420px) { #newDialog fieldset { display: flex; flex-wrap: wrap; gap: 0 16px; } }
