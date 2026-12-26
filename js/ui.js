@@ -36,6 +36,7 @@
     light: '🚦', parkSmall: '🅿️', parkMedium: '🚘', parkLarge: '🚗', garage: '🏢', underground: '⬇️',
     solar: '☀️', wind: '🌬️', gas: '🔥', coal: '⛏️', hydro: '🌊', nuclear: '☢️',
     pumpGround: '⛲', pumpRiver: '🚰', tower: '🗼', treatment: '🧪', wasteDepot: '🚛', landfill: '🗑️', recycling: '♻️',
+    roundabout: '🔄', tram: '🚋', tramStop: '🚏', tramDepot: '🏭', tunnel: '🚇', metro: 'Ⓜ️', kindergarten: '🧸', highSchool: '📐', library: '📚',
     roadDepot: '🚜', treatmentRiver: '🏞️', garden: '🌳', school: '🏫', university: '🎓',
     clinic: '🩺', hospitalSmall: '🏥', hospitalBig: '🚁', policeSmall: '🚓', policeBig: '👮', fireSmall: '🚒', fireBig: '🧯', crematorium: '⚱️', cemetery: '🪦',
   };
@@ -46,6 +47,7 @@
     { id: 'erase', key: 'e', cat: 'fixed', hint: 'eraseHint' },
     ...['street', 'side', 'big', 'main', 'multilane', 'highway', 'walk'].map((id, n) => ({ id, key: String(n + 1), cat: 'roads', road: true, hint: 'roadHint' })),
     { id: 'light', key: 'l', cat: 'roads', light: true, hint: 'lightHint' },
+    { id: 'roundabout', cat: 'roads', light: true, round: true, hint: 'roundaboutHint' },
     { id: 'res', key: '8', cat: 'zones', zone: true, hint: 'zoneHint' },
     { id: 'com', key: '9', cat: 'zones', zone: true, hint: 'zoneHint' },
     { id: 'ind', key: 'r', cat: 'zones', zone: true, hint: 'zoneHint' },
@@ -54,6 +56,11 @@
     { id: 'station', key: 'a', cat: 'transit', group: 'busGroup', place: true, hint: 'placeHint' },
     { id: 'stop', key: 'm', cat: 'transit', group: 'busGroup', stop: true, hint: 'stopHint' },
     { id: 'line', key: 'j', cat: 'transit', group: 'busGroup', line: true, hint: 'lineHint' },
+    { id: 'tram', cat: 'transit', group: 'tramGroup', hint: 'tramTrackHint' },
+    { id: 'tramStop', cat: 'transit', group: 'tramGroup', stop: true, hint: 'tramStopHint' },
+    ...placed('transit', 'tramGroup', ['tramDepot']),
+    ...placed('transit', 'metroGroup', ['metro']),
+    { id: 'tunnel', cat: 'transit', group: 'metroGroup', hint: 'tunnelHint' },
     { id: 'rail', key: 'v', cat: 'transit', group: 'railGroup', hint: 'railLineHint' },
     ...placed('transit', 'railGroup', ['trainStation', 'cargoTerminal']),
     ...placed('own', 'companiesGroup', ['bakery', 'cafe', 'market', 'fuel', 'hotel', 'office']),
@@ -67,7 +74,7 @@
     ...placed('services', 'disasterGroup', ['fireSmall', 'fireBig']),
     ...placed('services', 'deathGroup', ['crematorium', 'cemetery']),
     ...placed('services', 'roadGroup', ['roadDepot']),
-    ...placed('services', 'eduGroup', ['school', 'university']),
+    ...placed('services', 'eduGroup', ['kindergarten', 'school', 'highSchool', 'university', 'library']),
     ...placed('services', 'gardenGroup', ['garden']),
   ];
   const SERVICE_GROUPS = ['powerGroup', 'waterGroup', 'wasteGroup', 'healthGroup', 'orderGroup', 'disasterGroup', 'deathGroup', 'roadGroup', 'eduGroup', 'gardenGroup'];
@@ -176,10 +183,11 @@
 
   /* --- jármű vagy gyalogos követése --- */
   const BODY_ICON = { plow: '🚜', repair: '🛠️', ambulance: '🚑', police: '🚓', firetruck: '🚒', hearse: '⚰️' };
-  const KIND_ICON = { garbage: '🚛', car: '🚗', truck: '🚚', taxi: '🚕', bus: '🚌', walk: '🚶', bike: '🚲' };
+  const KIND_ICON = { garbage: '🚛', car: '🚗', truck: '🚚', taxi: '🚕', bus: '🚌', tram: '🚋', walk: '🚶', bike: '🚲' };
   function describe(m) {
     const [from, to] = m.label;
     if (m.kind === 'bus') return `🚌 ${t('busLine', { n: m.lineNumber })} · ${t('riders', { n: m.bus.riders.length })}`;
+    if (m.kind === 'tram') return `🚋 ${t('tram_vehicle')} · ${t('riders', { n: m.tram.riders.length })}`;
     return `${BODY_ICON[m.body] || KIND_ICON[m.kind]} ${t(from)} ${t(to)}`;
   }
   function follow(m) {
@@ -201,6 +209,11 @@
       // a busz megállónként új szakaszt kezd: vele maradunk
       if (bus && Transit.buses.includes(bus)) {
         if (bus.mover && !bus.mover.done) { followed = bus.mover; setText('followText', describe(followed)); }
+        return;
+      }
+      const tram = followed.tram;
+      if (tram && Lines.trams.includes(tram)) {
+        if (tram.mover && !tram.mover.done) { followed = tram.mover; setText('followText', describe(followed)); }
         return;
       }
       stopFollow();
@@ -394,6 +407,8 @@
     setText('utilWater', `${n(u.water.demand)} / ${n(u.water.supply)} m³/h`);
     setText('utilWaterParts', t('waterParts', { p: n(u.water.pumps), t: n(u.water.towers), c: n(u.water.treatment) }));
     setText('utilTrash', t('trashTrucks', { n: trucks.busy, m: trucks.total }));
+    setText('utilEdu', `${Education.index()}%`);
+    setText('utilSeats', Education.stats().map(s => `${t(s.kind)}: ${n(s.taken)}/${n(s.seats)} (${t('pupils', { n: n(s.wanted) })})`).join(' · ') + (Education.holiday() ? ` · 🏖️ ${t('holiday')}` : ''));
     setText('utilTrashNote', !trucks.total ? t('needWasteDepot') : !trucks.dumps ? t('needDump') : '');
     setText('utilProblems', t('problems', { p: u.problems.power, w: u.problems.water, t: u.problems.trash }));
     const s = Emergency.stats();
@@ -401,6 +416,18 @@
       setText(id, t('unitLine', { f: s[key].free, n: s[key].total, o: s[key].open }));
     $('utilPower').className = u.power.demand > u.power.supply ? 'bad' : '';
     $('utilWater').className = u.water.demand > u.water.supply ? 'bad' : '';
+  }
+
+  // Mi hiányzik még ahhoz, hogy elinduljon a villamos, illetve a metró?
+  function tramStatus() {
+    const s = Lines.status();
+    if (s.trams) return t('tramsRun', { n: s.trams });
+    return !state.trams.size ? '' : !s.tramDepots ? t('tramNeedDepot') : s.tramStops < 2 ? t('tramNeedStops') : t('tramNeedLink');
+  }
+  function metroStatus() {
+    const s = Lines.status();
+    if (s.metros) return t('metrosRun', { n: s.metros, m: s.linked });
+    return !s.metroStations && !state.tunnels.size ? '' : s.metroStations < 2 ? t('metroNeedStations') : t('metroNeedTunnel');
   }
 
   function select(item) {
@@ -418,8 +445,10 @@
     for (const b of toolbar.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === item.id);
     toolbar.querySelector(`[data-tool="${item.id}"]`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
     canvas.style.cursor = item.id === 'pan' ? 'grab' : 'crosshair';
+    Renderer.deep = item.group === 'metroGroup';
     renderLines();
-    hint(`${t(item.id)}: ${t(item.hint)}`, item.line || item.place || item.light ? 4500 : 2500);
+    const info = { tramGroup: tramStatus, metroGroup: metroStatus }[item.group]?.();
+    hint(`${t(item.id)}: ${t(item.hint)}${info ? ' ' + info : ''}`, item.group === 'tramGroup' || item.group === 'metroGroup' ? 6000 : item.line || item.place || item.light ? 4500 : 2500);
   }
   strip.addEventListener('wheel', e => {
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { strip.scrollLeft += e.deltaY; e.preventDefault(); }
@@ -542,9 +571,12 @@
       const junctions = tool.light ? City.junctions() : null;
       const roads = new Set();
       for (const [k, type] of state.roads) if (type !== 'highway') { const i = k >> 2, [dx, dy] = City.DIRS[k & 3]; roads.add(i); roads.add(i + dx + dy * City.W); }
-      const spot = nearby(a).find(p => (junctions || roads).has(City.idx(p.x, p.y)));
+      const rails = tool.id === 'tramStop' ? City.nodesOf(state.trams) : null;
+      const ring = tool.round ? City.roundaboutSpot(a) : null;
+      const spot = ring ? ring.node !== undefined && { x: ring.node % City.W, y: ring.node / City.W | 0 } : nearby(a).find(p => (junctions || rails || roads).has(City.idx(p.x, p.y)));
       const p = spot || a;
-      g = { x: p.x, y: p.y, w: 1, h: 1, status: spot ? 'ok' : 'bad', label: spot ? t(tool.id) : t(tool.light ? 'needJunction' : 'needRoadStop') };
+      g = { x: p.x, y: p.y, w: 1, h: 1, status: spot ? 'ok' : 'bad', label: spot ? t(ring && state.roundabouts.has(ring.node) ? 'removeRound' : tool.id) : t(ring ? ring.reason : tool.light ? 'needJunction' : rails ? 'needTramStop' : 'needRoadStop') };
+      if (ring && state.roundabouts.has(ring.node)) return (ghostCache = { ...g, kind: 'box' });
     }
     if (tool.place || tool.stop || tool.light) g.cost = Economy.itemPrice(tool.id);
     if (!Economy.creative && g.cost && g.status !== 'bad') {
@@ -603,16 +635,17 @@
     if (tool.place) { placeAt(tool, c, false); return; }
     City.begin();
     let ok;
-    if (tool.light) ok = City.toggleLight(c);
+    if (tool.round) ok = City.toggleRoundabout(c);
+    else if (tool.light) ok = City.toggleLight(c);
     else if (tool.stop) {
       const near = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy })).filter(p => City.inside(p.x, p.y));
-      ok = near.some(p => City.addStop(p));
+      ok = near.some(p => tool.id === 'tramStop' ? City.addTramStop(p) : City.addStop(p));
     }
     const result = City.commit();
     if (refused(result)) return;
     Report.log('place ' + tool.id, `${cellText(c)} ${ok ? 'ok' : 'refused'}`);
     if (ok) { changed(); updateHud(); }
-    else hint(t(tool.light ? 'needJunction' : 'needRoadStop'), 3500);
+    else hint(t(tool.round ? City.roundaboutSpot(c).reason : tool.light ? 'needJunction' : tool.id === 'tramStop' ? 'needTramStop' : 'needRoadStop'), 3500);
   }
 
   function placeAt(item, c, demolish) {
@@ -622,7 +655,7 @@
     // sikeres lerakás után vissza Mozgatás módba, hogy ne rakjon le véletlenül még egyet
     if (result === true) { if (tool === item) select(TOOLS.find(x => x.id === 'pan')); return; }
     if (result) askOccupied(result.occupied, false, () => placeAt(item, c, true));
-    else hint(t({ river: 'needRiver', bank: 'needBank' }[City.PLACEMENT[item.id]] || 'needRoom'), 3500);
+    else hint(t({ river: 'needRiver', bank: 'needBank', rail: 'needRail', tram: 'needTram' }[City.PLACEMENT[item.id]] || 'needRoom'), 3500);
   }
 
   /* --- nézet --- */
@@ -659,6 +692,8 @@
   }
 
   /* --- mutató-események --- */
+  // felszín alatti nézetben csak az alagút bontható
+  const eraseAt = (x, y) => Renderer.deep ? City.eraseTunnel(x, y) : City.erase(x, y);
   function cancelDrag() {
     if (drag && drag.kind === 'erase') { City.cancel(); changed(); }
     drag = null;
@@ -686,7 +721,7 @@
       const c = toCell(e);
       if (tool.id === 'erase') {
         City.begin();
-        City.erase(c.x, c.y);
+        eraseAt(c.x, c.y);
         drag = { kind: 'erase', id: e.pointerId, a: c, b: c, start: c };
         changed();
       } else if (tool.line) {
@@ -736,7 +771,7 @@
     } else {
       const c = toCell(e);
       if (drag.kind === 'erase') {
-        for (const [x, y] of City.line(drag.b, c)) City.erase(x, y);
+        for (const [x, y] of City.line(drag.b, c)) eraseAt(x, y);
         changed();
       }
       if (drag.kind === 'ghost') pending = { a: c, b: c };
@@ -768,10 +803,13 @@
     else if (d.kind === 'line') {
       const item = tool, points = City.line(d.a, d.b);
       const draw = () => {
-        build(() => City.addPath(points, item.id));
+        const before = state.version, paid = build(() => City.addPath(points, item.id));
+        Sim.sync();
+        if (item.id === 'tram' && paid && state.version === before && points.length > 1) hint(t('tramNeedRoad'), 4000);
+        else if (paid && (item.id === 'tram' || item.id === 'tunnel')) hint(item.id === 'tram' ? tramStatus() : metroStatus(), 5000);
         Report.log('draw ' + item.id, `${cellText(d.a)} → ${cellText(d.b)}`);
       };
-      const hit = City.lotsOn(City.pathCells(points));
+      const hit = item.id === 'tram' || item.id === 'tunnel' ? [] : City.lotsOn(City.pathCells(points));
       if (hit.length) askOccupied(hit.length, false, draw);
       else draw();
     } else if (d.kind === 'erase') {
@@ -862,7 +900,7 @@
     const signed = v => `${v >= 0 ? '+' : '−'}${money(Math.abs(v))}`;
     setText('budMoney', creative ? '∞' : money(Economy.money));
     setText('budNet', creative ? '—' : signed(r.net));
-    for (const k of ['companies', 'sights', 'rail']) setText('inc-' + k, '+' + money(r.income[k]));
+    for (const k of ['companies', 'sights', 'rail', 'fares']) setText('inc-' + k, '+' + money(r.income[k]));
     for (const k of ['res', 'com', 'ind']) { setText('inc-' + k, '+' + money(r.income[k])); setText('taxv-' + k, Economy.tax[k] + '%'); setText('dem-' + k, (r.demand[k] > 0 ? '+' : '') + r.demand[k]); }
     for (const k of ['roads', 'buildings', 'city', 'buses', 'interest']) setText('exp-' + k, '−' + money(r.expense[k]));
     setText('budWork', t('workLine', { w: r.workforce, j: r.jobs, h: r.happiness }));
@@ -910,7 +948,7 @@
 
   /* --- térképrétegek --- */
   const LAYERS = [['', '🗺️'], ['happiness', '😊'], ['level', '🏙️'], ['value', '💎'], ['pollution', '🏭'], ['traffic', '🚦'],
-    ['power', '⚡'], ['water', '💧'], ['trash', '🗑️'], ['police', '🚓'], ['fire', '🚒'], ['health', '🏥'], ['education', '🎓'], ['green', '🌳']];
+    ['power', '⚡'], ['water', '💧'], ['trash', '🗑️'], ['police', '🚓'], ['fire', '🚒'], ['health', '🏥'], ['education', '🎓'], ['green', '🌳'], ['metro', '🚇']];
   const layersButton = el('button');
   layersButton.id = 'layersBtn';
   layersButton.textContent = '🗺️';
@@ -967,6 +1005,8 @@
       const company = City.COMPANIES[b.type], sight = City.SIGHTS[b.type];
       setText('insMain', `${t('upkeep')}: ${money(Economy.upkeep(b.type))} / ${t('perMonth')}`);
       setText('insNext', company ? t('companyInfo', { jobs: company.jobs, income: money(company.income) })
+        : Education.LEVELS[b.type] ? t('schoolInfo', { n: Education.seats(inspected).used, m: Education.seats(inspected).total })
+        : b.type === 'library' ? t('libraryInfo') : b.type === 'metro' ? metroStatus() : b.type === 'tramDepot' ? tramStatus()
         : sight ? t('sightInfo', { draw: Math.round(sight.draw * 100), ticket: money(sight.ticket) }) : '');
       $('insRename').hidden = !company && !sight;
       return;
@@ -975,7 +1015,7 @@
     const level = Develop.levelOf(inspected);
     setText('insTitle', `${t(b.type + level)} · ${t('level')} ${level}/3`);
     if (!b.done) { setText('insMain', t('underConstruction')); setText('insNext', Economy.allows(b.type) ? '' : t('needDemand')); return; }
-    const who = b.type === 'res' ? (b.occupied ? `👥 ${City.residentsOf(inspected)}` : t('empty')) : `💼 ${City.jobsOf(b)}`;
+    const who = b.type === 'res' ? (b.occupied ? `👥 ${City.residentsOf(inspected)} · 🎓 ${Math.round(Education.of(inspected))}%` : t('empty')) : `💼 ${City.jobsOf(b)}`;
     setText('insMain', `${who} · 😊 ${Develop.happiness(inspected, b)}% · 💎 ${Develop.value(Develop.centre(b.lot), b.type)}`);
     for (const [name, v] of Develop.factors(inspected, b)) {
       const li = el('li'), label = el('span'), num = el('b');
@@ -1226,6 +1266,10 @@
         'road edges': count(state.roads.values()),
         'pavement edges': state.paths.size,
         'rail edges / trains': `${state.rails.size} / ${Rail.trains.length}`,
+        'tram edges / stops / trams': `${state.trams.size} / ${state.tramStops.size} / ${Lines.trams.length}`,
+        'metro tunnel edges / stations / trains': `${state.tunnels.size} / ${Lines.status().metroStations} / ${Lines.metros.length}`,
+        roundabouts: state.roundabouts.size,
+        'education index / taken seats': `${Education.index()} / ${Education.stats().map(s => `${s.kind} ${s.taken}/${s.seats}`).join(', ')}`,
         'bridge edges': [...state.roads.keys(), ...state.rails].filter(City.wet).length,
         'zoned squares': count(state.zones.values()),
         lots: count([...state.lots.values()].map(l => l.type)),

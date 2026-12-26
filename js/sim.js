@@ -21,8 +21,9 @@ const Sim = (() => {
   let graph = new Map(), routes = new Map(), access = new Map(), gateways = [];
   let lightAxis = new Map(), traffic = new Map();
   let seenVersion = -1, instantNext = true, nextVisitor = 10;
-  const DRIVING = ['car', 'truck', 'taxi', 'bus', 'garbage', 'service'];
-  const LENGTHS = { sedan: 9.4, hatch: 7.8, wagon: 10, suv: 9.4, pickup: 10.4, taxi: 9.4, van: 11, truck: 15, semi: 22, bus: 20, garbage: 14, ambulance: 11, police: 9.4, firetruck: 17, hearse: 11, plow: 14, repair: 11 };
+  const DRIVING = ['car', 'truck', 'taxi', 'bus', 'garbage', 'service', 'tram'];
+  const LENGTHS = { sedan: 9.4, hatch: 7.8, wagon: 10, suv: 9.4, pickup: 10.4, taxi: 9.4, van: 11, truck: 15, semi: 22, bus: 20, garbage: 14, ambulance: 11, police: 9.4, firetruck: 17, hearse: 11, plow: 14, repair: 11, tram: 30 };
+  const RING = 10.5, RING_GATE = 14, FOOT_RING = 17.5;   // körforgalom: a körsáv, a behajtás és a gyalogosok sugara (világ-képpont)
   const PARKING = new Set(['parkSmall', 'parkMedium', 'parkLarge', 'garage', 'underground']);
   const PARKING_REACH = 14;       // ennyi mezőn belül keres nyilvános parkolót
   const extensions = [];          // transit.js: { sync, update, reset }
@@ -61,6 +62,15 @@ const Sim = (() => {
         // a lakosok kb. negyedének nincs autója: gyalog, biciklivel, busszal vagy taxival jár
         car: hash(i, s + 7) < .73 ? { body: BODIES[hash(i, s + 8) * BODIES.length | 0], color: COLORS[hash(i, s + 9) * COLORS.length | 0] } : null,
         bikes: hash(i, s + 10) < .5,
+        at: 'home', place: i, job: null, busy: false, wait: null, carAt: null, slot: null,
+      });
+    }
+    // a házak egy részében tanuló is lakik: iskolaidőben a kijelölt iskolájába jár
+    if (hash(i, 41) < .45) {
+      const h = hash(i, 42);
+      list.push({
+        home: i, wake: 400, night: false, salt: 50, out: seeded(i, 43, 435, 480), back: seeded(i, 44, 800, 930), bed: seeded(i, 45, 1230, 1300),
+        stays: true, errand: null, car: null, bikes: hash(i, 46) < .4, student: h < .5 ? 'school' : h < .8 ? 'highSchool' : 'university',
         at: 'home', place: i, job: null, busy: false, wait: null, carAt: null, slot: null,
       });
     }
@@ -289,32 +299,51 @@ const Sim = (() => {
   const routeLength = route => route.reduce((sum, s) => sum + s.len, 0);
 
   /* --- mozgók --- */
+  // Körív a körforgalomban: a járművek az óramutató járásával ellentétesen, a gyalogosok a rövidebb oldalon.
+  function arc(node, from, to, foot, v, edge) {
+    const [cx, cy] = center(node), r = foot ? FOOT_RING : RING;
+    const a = Math.atan2(from.y - cy, from.x - cx), b = Math.atan2(to.y - cy, to.x - cx);
+    let turn = ((a - b) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+    if (foot && turn > Math.PI) turn -= 2 * Math.PI;
+    const n = Math.max(1, Math.round(Math.abs(turn) / .4)), out = [];
+    for (let k = foot ? 1 : .5; k < n; k++) {
+      const q = a - turn * k / n;
+      out.push({ x: cx + Math.cos(q) * r, y: cy + Math.sin(q) * r, v: foot ? v : Math.min(v, 1.9), edge, ring: node });
+    }
+    return out;
+  }
   // A sávközépen (gyalogosnál az út szélén) haladó töröttvonal; a levágott szakaszvégek lekerekítik a kanyart.
   function path(startPos, fromNode, route, endPos, kind, lane) {
     const foot = kind === 'walk' || kind === 'bike';
     const pts = [{ x: startPos[0], y: startPos[1], v: foot ? FOOT_SPEED[kind] : 1.4 }];
-    let node = fromNode;
-    for (const step of route) {
+    let node = fromNode, ring = false;
+    route.forEach((step, n) => {
       const [ax, ay] = center(node), [bx, by] = center(step.node);
       const len = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / len, uy = (by - ay) / len;
       const offs = LANES[step.type];
-      const off = foot ? ROADS[step.type].width / 2 + (kind === 'bike' ? -.5 : 1.8) : offs[lane % offs.length];
+      const off = foot ? ROADS[step.type].width / 2 + (kind === 'bike' ? -.5 : 1.8) : kind === 'tram' ? offs[0] : offs[lane % offs.length];
       const v = foot ? FOOT_SPEED[kind] : SPEED[step.type], trim = Math.min(7, len / 3);
       const edge = City.edgeBetween(node % City.W, node / City.W | 0, step.node % City.W, step.node / City.W | 0);
-      for (const [px, py, s] of [[ax, ay, trim], [bx, by, -trim]])
+      // körforgalom a szakasz végén: hamarabb ér véget, és körív köti össze a következővel (a villamos átvág a szigeten)
+      const gate = Math.min(foot ? FOOT_RING : RING_GATE, len * .6);
+      const next = kind !== 'tram' && n < route.length - 1 && state.roundabouts.has(step.node);
+      const first = pts.length;
+      for (const [px, py, s] of [[ax, ay, ring ? gate : trim], [bx, by, -(next ? gate : trim)]])
         pts.push({ x: px + ux * s - uy * off, y: py + uy * s + ux * off, v, edge });
       if (!foot) Object.assign(pts[pts.length - 1], { node: step.node, heading: Math.atan2(uy, ux) });  // megállási vonal
+      if (ring) pts.splice(first, 0, ...arc(node, pts[first - 1], pts[first], foot, v, edge));
+      ring = next;
       node = step.node;
-    }
+    });
     pts.push({ x: endPos[0], y: endPos[1], v: foot ? FOOT_SPEED[kind] : 1.4 });
     return pts;
   }
 
   // Új mozgó indítása; null, ha nincs útvonal.
-  function launch({ kind, from, to, startPos, endPos, ...rest }) {
+  function launch({ kind, from, to, startPos, endPos, route: given, ...rest }) {
     if (from === null || to === null) return null;
     const foot = kind === 'walk' || kind === 'bike';
-    const route = findRoute(from, to, foot);
+    const route = given || findRoute(from, to, foot);
     if (!route) return null;
     const lane = Math.random() * 2 | 0;
     const mover = {
@@ -351,6 +380,7 @@ const Sim = (() => {
         const line = Math.max(0, len - (LENGTHS[mover.body] || 9) / 2);
         if (mover.t <= line + .5) limit = line;
       }
+      if (limit === len && b.node !== undefined && !b.ring && state.roundabouts.has(b.node) && !mayEnter(mover, b, len - mover.t, left)) limit = Math.min(len, Math.max(mover.t, len - 1));
       if (speed <= 0) left = 0;
       else if (limit === len && (len - mover.t) / speed <= left) { left -= (len - mover.t) / speed; mover.seg++; mover.t = 0; }
       else { mover.t = Math.max(mover.t, Math.min(limit, mover.t + speed * left)); left = 0; }
@@ -363,12 +393,45 @@ const Sim = (() => {
     }
   }
 
+  /* --- elsőbbség a körforgalomban --- */
+  let rings = new Map();           // csomópont -> a körben haladók
+  function mayEnter(m, gate, rest, dt) {
+    if (m.siren || m.kind === 'tram' || rest > 16 || m.pts[m.seg + 2]?.ring !== gate.node) return true;
+    if (now < (m.pushUntil || 0)) return true;
+    const [cx, cy] = center(gate.node), own = Math.atan2(gate.y - cy, gate.x - cx);
+    for (const o of rings.get(gate.node) || []) {
+      if (o === m || o.done) continue;
+      const free = ((Math.atan2(o.y - cy, o.x - cx) - own) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+      // balról (a körben szemből) érkezik, vagy épp a behajtó előtt van
+      if (o.kind === 'tram' || free < 1.25 || free > 2 * Math.PI - .35) {
+        m.yielding = (m.yielding || 0) + dt;
+        if (m.yielding > 10) { m.yielding = 0; m.pushUntil = now + 2; }   // beragadás ellen
+        return false;
+      }
+    }
+    m.yielding = 0;
+    return true;
+  }
+
   /* --- követési távolság --- */
   const onRoad = m => m.seg > 0 && m.seg < m.pts.length - 2;
   function indexTraffic() {
     traffic = new Map();
-    for (const m of movers) {
-      if (!DRIVING.includes(m.kind) || !onRoad(m)) continue;
+    rings = new Map();
+    // megállóban álló villamosok: az úton maradnak, mögöttük feltorlódik a forgalom
+    const parked = extensions.flatMap(e => e.standing?.() || []);
+    for (const m of parked.concat(movers)) {
+      const still = m.kind === undefined;
+      if (!still && (!DRIVING.includes(m.kind) || !onRoad(m))) continue;
+      if (!still && state.roundabouts.size) {
+        let node = m.pts[m.seg + 1]?.ring ?? m.pts[m.seg]?.ring;
+        if (m.kind === 'tram') for (const p of [m.pts[m.seg], m.pts[m.seg + 1]]) {
+          if (p?.node === undefined || !state.roundabouts.has(p.node)) continue;
+          const [cx, cy] = center(p.node);
+          if (Math.hypot(m.x - cx, m.y - cy) < 34) node = p.node;
+        }
+        if (node !== undefined) { if (!rings.has(node)) rings.set(node, []); rings.get(node).push(m); }
+      }
       const key = (m.x / 32 | 0) * 4096 + (m.y / 32 | 0);
       if (!traffic.has(key)) traffic.set(key, []);
       traffic.get(key).push(m);
@@ -414,7 +477,7 @@ const Sim = (() => {
       kind, person, dest, toType: type, fromType: person.at,
       from: accessNode(person.place), to: accessNode(dest),
       startPos: src.mouth, endPos: dst.mouth, color: person.car?.color || COLORS[person.home % COLORS.length],
-      label: ['from' + person.at, type === 'home' ? 'tohome' : dst.type === 'ind' ? 'tofactory' : type === 'shop' ? 'toshopping' : 'tostore'],
+      label: ['from' + person.at, type === 'home' ? 'tohome' : type === 'school' ? 'toschool' : dst.type === 'ind' ? 'tofactory' : type === 'shop' ? 'toshopping' : 'tostore'],
       ...extra,
     });
   }
@@ -486,16 +549,22 @@ const Sim = (() => {
     const distance = Math.hypot(dx, dy);
     const parked = person.car && person.carAt !== null && PARKING.has(buildings.get(person.carAt)?.type);
     if (parked && person.carAt !== person.place) return drive(person, dest, type);
+    const lines = () => ['metro', 'train', 'tram'].some(s => extensions.some(e => e[s]?.(person, dest, type)));
     if (person.car && person.carAt === person.place) {
+      // jó kötöttpályás kapcsolat mellett az autósok egy része is otthon hagyja a kocsit
+      if (person.at === 'home' && distance >= 18 && Math.random() < .3 && lines()) return true;
       if (distance < 8 && Math.random() < .35) return onFoot(person, dest, type, person.bikes && Seasons.bikeFriendly() ? 'bike' : 'walk');
       return drive(person, dest, type);
     }
     // autó nélkül: közel gyalog, messzebb taxi vagy busz, végül bicikli
     if (distance <= WALK_LIMIT && Math.random() < .7) return onFoot(person, dest, type, 'walk');
-    for (const service of ['train', ...Math.random() < .5 ? ['taxi', 'bus'] : ['bus', 'taxi']])
+    if (lines()) return true;
+    for (const service of [...Math.random() < .5 ? ['taxi', 'bus'] : ['bus', 'taxi']])
       if (extensions.some(e => e[service]?.(person, dest, type))) return true;
     if (person.bikes && distance <= BIKE_LIMIT && Seasons.bikeFriendly()) return onFoot(person, dest, type, 'bike');
-    return distance <= WALK_LIMIT * 2 && onFoot(person, dest, type, 'walk');
+    // akinek az autója otthon áll (villamossal, metróval jött), végső esetben gyalog megy haza
+    const stranded = person.car && person.carAt === person.home && dest === person.home;
+    return (stranded || distance <= WALK_LIMIT * 2) && onFoot(person, dest, type, 'walk');
   }
 
   /* --- beköltözés: a háztartás autóval érkezik a térkép széléről --- */
@@ -546,6 +615,7 @@ const Sim = (() => {
     return clock >= start && clock < start + 80;
   }
   function desired(p) {
+    if (p.student) return Education.attends(p) ? 'school' : 'home';
     if (p.night) return minutes >= p.out || minutes < p.back ? 'work' : 'home';
     if (nightOut(p)) return 'shop';
     if (p.errand !== null && minutes >= p.errand && minutes < p.errand + 75) return 'shop';
@@ -558,6 +628,7 @@ const Sim = (() => {
 
   function chooseDestination(person, want, workplaces, shops) {
     if (want === 'home') return person.home;
+    if (want === 'school') return Education.schoolOf(person);
     if (want === 'work' && person.job !== null && usable(person.job)) return person.job;
     const open = i => buildings.get(i).type === 'ind' || buildings.get(i).allNight;
     const list = want === 'shop' ? (isNight() ? shops.filter(open) : shops) : person.night ? workplaces.filter(open) : workplaces;
@@ -832,7 +903,7 @@ const Sim = (() => {
   }
 
   return {
-    ship,
+    ship, LANES,
     buildings, moveOut, progress, update, reset, sync, stats, darkness, setTime, parkingUsage,
     // a közlekedési szolgáltatások (transit.js) számára
     extensions, greenGroup, groupOf, launch, accessNode, findRoute, routeLength, center, settle, rnd, pick,

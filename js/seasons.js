@@ -69,8 +69,8 @@ const Seasons = (() => {
     if (state.potholes.has(key)) f -= .35;
     return Math.max(.3, f);
   }
-  const accidentRisk = () => 1 + 2 * state.snow + (ice() ? 2.5 : 0) + (weather === 'rain' || weather === 'storm' ? .8 : 0) +
-    (weather === 'fog' ? 1 : 0) + Math.min(1, state.potholes.size / 20);
+  const accidentRisk = () => (1 - .5 * City.calmShare()) * (1 + 2 * state.snow + (ice() ? 2.5 : 0) + (weather === 'rain' || weather === 'storm' ? .8 : 0) +
+    (weather === 'fog' ? 1 : 0) + Math.min(1, state.potholes.size / 20));
   function risk(type) {
     if (type === 'fire') return weather === 'heat' ? 2 : season() === 'winter' || season() === 'summer' ? 1.3 : 1;
     if (type === 'patient') return weather === 'heat' || season() === 'winter' ? 1.5 : 1;

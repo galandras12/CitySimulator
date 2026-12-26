@@ -274,7 +274,7 @@ const Emergency = (() => {
       if (!incidents.some(i => i.type === 'accident' && !i.over)) crash();
     }
     for (const type of Object.keys(timers)) {
-      if ((timers[type] -= dt * Seasons.risk(type)) > 0) continue;
+      if ((timers[type] -= dt * Seasons.risk(type) * (type === 'crime' ? Education.crime() : 1)) > 0) continue;
       const [key, b] = Sim.pick(list);
       if (b.alert) continue;
       if (type === 'fire') { timers.fire = every(9000, 60, 400); ignite(key, b); }

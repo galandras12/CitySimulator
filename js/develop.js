@@ -9,10 +9,11 @@ const Develop = (() => {
     fire: { fireSmall: 18, fireBig: 32 },
     health: { clinic: 14, hospitalSmall: 24, hospitalBig: 40 },
     school: { school: 18 },
+    highSchool: { highSchool: 26 },
     university: { university: 40 },
     green: { garden: 9, playground: 6, fountain: 7, zoo: 10 },
-    rail: { trainStation: 16 },
-    culture: { museum: 18, church: 14, stadium: 30, zoo: 24 },
+    rail: { trainStation: 16, metro: 14 },
+    culture: { museum: 18, church: 14, stadium: 30, zoo: 24, library: 12 },
   };
   // szennyező és zajos források: fajta -> [erősség, sugár]
   const DIRTY = { coal: [30, 30], gas: [14, 10], landfill: [22, 12], recycling: [8, 6], crematorium: [8, 5], depot: [6, 5], cargoTerminal: [14, 9], fuel: [6, 4], stadium: [10, 8] };
@@ -78,7 +79,7 @@ const Develop = (() => {
   // Telekérték 0..100 egy mezőn.
   function value(i, type) {
     const g = fields();
-    let v = 12 * (g.police[i] + g.fire[i] + g.health[i]) + 14 * g.school[i] + 10 * g.university[i] + 25 * g.green[i] + 8 * g.rail[i] + 10 * g.culture[i] + (nearWater(i) ? 10 : 0);
+    let v = 12 * (g.police[i] + g.fire[i] + g.health[i]) + 14 * g.school[i] + 6 * g.highSchool[i] + 10 * g.university[i] + 25 * g.green[i] + 8 * g.rail[i] + 10 * g.culture[i] + (nearWater(i) ? 10 : 0);
     if (type !== 'ind') v -= g.pollution[i];
     return Math.round(Math.max(0, Math.min(100, v)));
   }
@@ -92,7 +93,7 @@ const Develop = (() => {
     push('orderGroup', 8 * g.police[i]);
     push('disasterGroup', 8 * g.fire[i]);
     push('healthGroup', 8 * g.health[i]);
-    if (type === 'res') { push('school', 8 * g.school[i]); push('university', 4 * g.university[i]); push('garden', 10 * g.green[i]); }
+    if (type === 'res') { push('school', 8 * g.school[i]); push('highSchool', 4 * g.highSchool[i]); push('fCrowded', Education.crowded(key) ? -5 : 0); push('university', 4 * g.university[i]); push('garden', 10 * g.green[i]); }
     else { push('university', (type === 'ind' ? 8 : 4) * g.university[i]); push('garden', 3 * g.green[i]); }
     push('fRail', (type === 'res' ? 5 : 3) * g.rail[i]);
     push('fCulture', (type === 'res' ? 6 : 3) * g.culture[i]);

@@ -451,6 +451,42 @@ const Lots = (() => {
         deco('tree', -14, front - 14, { r: 5 });
         deco('tree', 14, front - 14, { r: 5 });
         return true;
+      case 'kindergarten':
+        flat('res');
+        part(l + 5, back + 4, L - 10, D * .42);
+        deco('tank', -10, front - 13, { r: 5, color: '#ffd166' });
+        deco('tank', 4, front - 12, { r: 3.5, color: '#ef476f' });
+        deco('tree', L / 2 - 7, front - 9, { r: 4 });
+        return true;
+      case 'highSchool':
+        flat('yard');
+        part(l + 6, back + 6, L * .48, D - 28);
+        part(l + 6, back + 6, L * .3, 16, 'annex');
+        p.ground.push({ u: 6, v: back + 6, w: L / 2 - 12, h: D - 26, k: 'res' }, { u: 6 + (L / 2 - 12) / 2 - .6, v: back + 6, w: 1.2, h: D - 26, k: 'walk' });   // sportpálya
+        deco('tree', 10, front - 9, { r: 5 });
+        deco('tree', L / 2 - 10, front - 9, { r: 5 });
+        return true;
+      case 'library':
+        flat('walk');
+        part(l + 6, back + 5, L - 12, D * .5);
+        for (const u of [-12, -4, 4, 12]) deco('tank', u, back + 5 + D * .5 + 3, { r: 1.6, color: '#f5f5f4' });
+        trees([[l + 7, front - 7], [L / 2 - 7, front - 7]]);
+        return true;
+      case 'metro':
+        flat('walk');
+        part(-11, back + 8, 22, 15, 'annex');
+        p.ground.push({ u: -6, v: 2, w: 12, h: 12, k: 'yard' });       // lépcső a mélybe
+        for (let v = 3; v < 14; v += 3) p.ground.push({ u: -6, v, w: 12, h: 1, k: 'drive' });
+        trees([[l + 6, front - 7], [L / 2 - 6, front - 7]]);
+        return true;
+      case 'tramDepot':
+        flat('yard');
+        part(l + 5, back + 4, L - 10, D * .5);
+        for (let n = 0; n < 4; n++) {
+          deco('gate', l + 12 + n * 20, back + 4 + D * .5, {});
+          for (const d of [5, 9]) p.ground.push({ u: l + 12 + n * 20 + d, v: back + 7 + D * .5, w: .9, h: D * .5 - 7, k: 'drive' });
+        }
+        return true;
       case 'university':
         flat('yard');
         part(l + 7, back + 7, L - 14, D * .28);

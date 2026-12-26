@@ -38,6 +38,7 @@ const City = (() => {
     trainStation: [5, 2], cargoTerminal: [5, 3],
     bakery: [2, 2], cafe: [2, 2], market: [4, 3], fuel: [3, 2], hotel: [3, 3], office: [3, 3],
     playground: [2, 2], fountain: [2, 2], museum: [4, 3], church: [3, 4], stadium: [6, 5], zoo: [6, 5],
+    tramDepot: [4, 3], metro: [2, 2], kindergarten: [2, 2], highSchool: [4, 3], library: [2, 2],
   };
   // Saját céges épületek: munkahely, havi bevétel (teli állománynál), üzlet-e
   const COMPANIES = {
@@ -49,7 +50,7 @@ const City = (() => {
     playground: { draw: .03, ticket: 0 }, fountain: { draw: .05, ticket: 0 }, museum: { draw: .18, ticket: 900 },
     church: { draw: .08, ticket: 0 }, stadium: { draw: .35, ticket: 3500 }, zoo: { draw: .3, ticket: 2800 },
   };
-  const PLACEMENT = { hydro: 'river', pumpRiver: 'bank', treatmentRiver: 'bank', trainStation: 'rail', cargoTerminal: 'rail' };
+  const PLACEMENT = { hydro: 'river', pumpRiver: 'bank', treatmentRiver: 'bank', trainStation: 'rail', cargoTerminal: 'rail', tramDepot: 'tram' };
   const STRUCTURE_KEYS = Object.keys(STRUCTURES);
 
   const state = {
@@ -70,6 +71,11 @@ const City = (() => {
     roads: new Map(),   // élkulcs -> úttípus
     paths: new Set(),   // élkulcs (járda)
     rails: new Set(),   // élkulcs (vasúti sín)
+    trams: new Set(),   // élkulcs: villamospálya, mindig meglévő úton fut
+    tramStops: new Set(), // útmező: villamosmegálló
+    tunnels: new Set(), // élkulcs: metróalagút, a felszínt nem érinti
+    roundabouts: new Set(), // útmező: körforgalom (csak kereszteződésben)
+    education: new Map(), // lakóház mezője -> iskolázottság 0..100
     version: 0,         // minden módosításnál nő (gyorsítótárak érvénytelenítése)
   };
 
@@ -103,7 +109,7 @@ const City = (() => {
   let pending = null;
 
   const copyLines = lines => lines.map(l => ({ stops: [...l.stops], buses: l.buses }));
-  const snapshot = () => ({ structures: new Map(state.structures), stops: new Set(state.stops), lights: new Set(state.lights), lines: copyLines(state.lines), terrain: state.terrain.slice(), lots: new Map(state.lots), zones: new Map(state.zones), roads: new Map(state.roads), paths: new Set(state.paths), rails: new Set(state.rails) });
+  const snapshot = () => ({ structures: new Map(state.structures), stops: new Set(state.stops), lights: new Set(state.lights), lines: copyLines(state.lines), terrain: state.terrain.slice(), lots: new Map(state.lots), zones: new Map(state.zones), roads: new Map(state.roads), paths: new Set(state.paths), rails: new Set(state.rails), trams: new Set(state.trams), tramStops: new Set(state.tramStops), tunnels: new Set(state.tunnels), roundabouts: new Set(state.roundabouts) });
   function restore(s) {
     state.terrain = s.terrain.slice();
     state.zones = new Map(s.zones);
@@ -111,6 +117,7 @@ const City = (() => {
     state.roads = new Map(s.roads);
     state.paths = new Set(s.paths);
     state.rails = new Set(s.rails);
+    for (const k of ['trams', 'tramStops', 'tunnels', 'roundabouts']) state[k] = new Set(s[k]);
     state.structures = new Map(s.structures);
     state.stops = new Set(s.stops);
     state.lights = new Set(s.lights);
@@ -184,17 +191,27 @@ const City = (() => {
       const [ax, ay] = points[i - 1], [bx, by] = points[i];
       const key = edgeBetween(ax, ay, bx, by);
       if (key === null) continue;
+      if (type === 'tunnel') {               // a felszín alatt bármi alatt elfér
+        if (!state.tunnels.has(key)) { state.tunnels.add(key); state.version++; }
+        continue;
+      }
       if (state.fixed.has(key) || structureAt(ax, ay) !== null || structureAt(bx, by) !== null) continue;
-      if (type === 'walk') {
+      if (type === 'tram') {
+        if (state.trams.has(key) || !state.roads.has(key) || state.roads.get(key) === 'highway') continue;
+        state.trams.add(key);
+      } else if (type === 'walk') {
         if (state.paths.has(key)) continue;
         state.paths.add(key);
       } else if (type === 'rail') {
         // sín és út nem futhat ugyanazon a szakaszon, csak keresztezheti egymást
         if (state.rails.has(key) || state.roads.has(key)) continue;
         state.rails.add(key);
+        state.roundabouts.delete(idx(ax, ay));   // sorompós átjáróban nem lehet körforgalom
+        state.roundabouts.delete(idx(bx, by));
       } else {
         if (state.roads.get(key) === type || state.rails.has(key)) continue;
         state.roads.set(key, type);
+        if (type === 'highway' && state.trams.delete(key)) pruneTrams();
       }
       state.zones.delete(idx(ax, ay));
       state.zones.delete(idx(bx, by));
@@ -253,6 +270,7 @@ const City = (() => {
     const structure = structureAt(x, y);
     if (structure !== null) { state.structures.delete(structure); changed = true; }
     if (state.stops.delete(idx(x, y))) changed = true;
+    if (state.tramStops.delete(idx(x, y))) changed = true;
     for (let d = 0; d < 4; d++) {
       const [dx, dy] = DIRS[d];
       for (const [ox, oy] of [[x, y], [x - dx, y - dy]]) {
@@ -260,10 +278,24 @@ const City = (() => {
         const key = edgeKey(ox, oy, d);
         if (state.fixed.has(key)) continue;
         const road = state.roads.delete(key), path = state.paths.delete(key), rail = state.rails.delete(key);
+        state.trams.delete(key);
         changed = road || path || rail || changed;
       }
     }
-    if (changed) { pruneLines(); pruneLights(); state.version++; }
+    if (changed) { pruneLines(); pruneLights(); pruneTrams(); state.version++; }
+  }
+  // Csak az alagutat bontja (a felszín alatti nézetben).
+  function eraseTunnel(x, y) {
+    let changed = false;
+    for (let d = 0; d < 4; d++) {
+      const [dx, dy] = DIRS[d];
+      for (const [ox, oy] of [[x, y], [x - dx, y - dy]]) if (inside(ox, oy) && state.tunnels.delete(edgeKey(ox, oy, d))) changed = true;
+    }
+    if (changed) state.version++;
+  }
+  function pruneTrams() {
+    const nodes = nodesOf(state.trams);
+    state.tramStops = new Set([...state.tramStops].filter(n => nodes.has(n)));
   }
 
   /* --- közlekedési lámpák --- */
@@ -280,9 +312,10 @@ const City = (() => {
     return new Set([...degree].filter(([n, d]) => d >= 3 && local.has(n)).map(([n]) => n));
   }
   function pruneLights() {
-    if (!state.lights.size) return;
+    if (!state.lights.size && !state.roundabouts.size) return;
     const ok = junctions();
     state.lights = new Set([...state.lights].filter(n => ok.has(n)));
+    state.roundabouts = new Set([...state.roundabouts].filter(n => ok.has(n)));
   }
   // Lámpa le-fel a kattintott mező körüli kereszteződésben; false, ha nincs kereszteződés.
   function toggleLight(cell) {
@@ -291,11 +324,44 @@ const City = (() => {
       if (!inside(cell.x + dx, cell.y + dy)) continue;
       const i = idx(cell.x + dx, cell.y + dy);
       if (!ok.has(i)) continue;
-      if (!state.lights.delete(i)) state.lights.add(i);
+      if (!state.lights.delete(i)) { state.lights.add(i); state.roundabouts.delete(i); }
       state.version++;
       return true;
     }
     return false;
+  }
+  const AROUND = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]];
+  // A kattintáshoz legközelebbi hely, ahol körforgalom lehet (vagy már van): { node } vagy { reason }.
+  function roundaboutSpot(cell) {
+    const ok = junctions(), rail = nodesOf(state.rails);
+    let reason = 'needJunctionRound';
+    for (const [dx, dy] of AROUND) {
+      if (!inside(cell.x + dx, cell.y + dy)) continue;
+      const i = idx(cell.x + dx, cell.y + dy);
+      if (state.roundabouts.has(i)) return { node: i };
+      if (!ok.has(i)) continue;
+      if (rail.has(i)) { reason = 'roundRail'; continue; }
+      // két szomszédos kereszteződésben nem férne el egymás mellett két körpálya
+      if (AROUND.some(([ax, ay]) => (ax || ay) && inside(cell.x + dx + ax, cell.y + dy + ay) && state.roundabouts.has(i + ax + ay * W))) { reason = 'roundClose'; continue; }
+      return { node: i };
+    }
+    return { reason };
+  }
+  function toggleRoundabout(cell) {
+    const { node } = roundaboutSpot(cell);
+    if (node === undefined) return false;
+    if (!state.roundabouts.delete(node)) { state.roundabouts.add(node); state.lights.delete(node); }
+    state.version++;
+    return true;
+  }
+  // A körforgalmú kereszteződések aránya (0..1): ennyivel biztonságosabbak az utak.
+  let calmCache = 0, calmVersion = -1;
+  function calmShare() {
+    if (calmVersion !== state.version) {
+      calmVersion = state.version;
+      calmCache = state.roundabouts.size ? state.roundabouts.size / Math.max(1, junctions().size) : 0;
+    }
+    return calmCache;
   }
 
   /* --- közlekedés --- */
@@ -324,7 +390,7 @@ const City = (() => {
     const [along, deep] = STRUCTURES[kind], rule = PLACEMENT[kind] || 'road';
     const roadCells = nodesOf(state.roads.keys(), k => state.roads.get(k) !== 'highway');
     for (const i of roadCells) if (state.terrain[i] === TERRAIN.WATER) roadCells.delete(i);
-    const railCells = nodesOf(state.rails);
+    const railCells = nodesOf(state.rails), tramCells = rule === 'tram' ? nodesOf(state.trams) : null;
     const taken = nodesOf(state.roads.keys());
     for (const i of nodesOf(state.paths)) taken.add(i); for (const i of nodesOf(state.rails)) taken.add(i);
     derived();
@@ -348,6 +414,7 @@ const City = (() => {
           } else {
             if (wet) continue;
             if (!Lots.frontCells(s).every(([x, y]) => inside(x + fx, y + fy) && roadCells.has(idx(x + fx, y + fy)))) continue;
+            if (rule === 'tram' && !Lots.frontCells(s).every(([x, y]) => tramCells.has(idx(x + fx, y + fy)))) continue;
             if (rule === 'rail' && !cells.some(i => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => inside(i % W + dx, (i / W | 0) + dy) && railCells.has(idx(i % W + dx, (i / W | 0) + dy))))) continue;
             if (rule === 'bank' && hasWater() && !cells.some(i => nearWater(i % W, (i / W) | 0, 3))) continue;
           }
@@ -356,7 +423,7 @@ const City = (() => {
           if (count < bestCount) { best = s; bestCount = count; }
         }
     }
-    const reason = rule === 'river' ? 'needRiver' : rule === 'bank' ? 'needBank' : rule === 'rail' ? 'needRail' : 'needRoom';
+    const reason = rule === 'river' ? 'needRiver' : rule === 'bank' ? 'needBank' : rule === 'rail' ? 'needRail' : rule === 'tram' ? 'needTram' : 'needRoom';
     if (best) return { spot: best, occupied: bestCount, reason: null };
     // nem fér el: a kattintott mező köré rajzolt, piros körvonalhoz
     const x = Math.max(0, Math.min(W - along, cell.x - (along >> 1))), y = Math.max(0, Math.min(H - deep, cell.y - (deep >> 1)));
@@ -380,6 +447,14 @@ const City = (() => {
     const onRoad = nodesOf(state.roads.keys(), k => state.roads.get(k) !== 'highway').has(i);
     if (!onRoad || state.stops.has(i)) return false;
     state.stops.add(i);
+    state.version++;
+    return true;
+  }
+
+  function addTramStop(cell) {
+    const i = idx(cell.x, cell.y);
+    if (state.tramStops.has(i) || state.terrain[i] === TERRAIN.WATER || !nodesOf(state.trams).has(i)) return false;
+    state.tramStops.add(i);
     state.version++;
     return true;
   }
@@ -454,6 +529,8 @@ const City = (() => {
     state.roads = new Map();
     state.paths = new Set();
     state.rails = new Set();
+    for (const k of ['trams', 'tramStops', 'tunnels', 'roundabouts']) state[k] = new Set();
+    state.education = new Map();
     state.fixed = new Set();
     state.structures = new Map();
     state.stops = new Set();
@@ -501,6 +578,8 @@ const City = (() => {
       roads: [...state.roads].map(([k, t]) => [k, ROAD_KEYS.indexOf(t)]),
       paths: [...state.paths],
       rails: [...state.rails],
+      trams: [...state.trams], tramStops: [...state.tramStops], tunnels: [...state.tunnels], roundabouts: [...state.roundabouts],
+      education: [...state.education].filter(([k]) => state.lots.has(k)).map(([k, v]) => [k, Math.round(v)]),
       fixed: [...state.fixed],
       structures: [...state.structures.values()].map(s => [STRUCTURE_KEYS.indexOf(s.kind), s.x, s.y, s.w, s.h, s.dir, s.graves || 0, s.name || '']),
       stops: [...state.stops],
@@ -582,6 +661,12 @@ const City = (() => {
       buses: Math.max(1, Math.min(4, buses | 0)), stops: refs.map(cellIndex),
     }));
 
+    // 1.3 előtti mentésekben ezek hiányoznak
+    const trams = new Set(list(data.trams).map(validEdge).filter(k => roads.has(k) && roads.get(k) !== 'highway'));
+    const tunnels = new Set(list(data.tunnels).map(validEdge));
+    const tramStops = new Set(list(data.tramStops).map(cellIndex)), roundabouts = new Set(list(data.roundabouts).map(cellIndex));
+    const education = new Map(list(data.education).filter(v => Array.isArray(v) && v[1] >= 0 && v[1] <= 100).map(([k, v]) => [cellIndex(k), v]));
+
     [W, H] = size;
     state.name = String(data.name || '').slice(0, 40);
     state.streetLang = data.streetLang === 'en' ? 'en' : 'hu'; // a 0.3 előtti mentések magyarok
@@ -592,6 +677,7 @@ const City = (() => {
     state.roads = roads;
     state.paths = paths;
     state.rails = new Set(list(data.rails).map(validEdge));
+    Object.assign(state, { trams, tunnels, tramStops, roundabouts, education });
     state.fixed = fixed;
     state.structures = structures;
     state.stops = stops;
@@ -607,6 +693,7 @@ const City = (() => {
     state.entry = null;
     pruneLines();
     pruneLights();
+    pruneTrams();
     undoStack.length = redoStack.length = 0;
     state.version++;
   }
@@ -614,8 +701,8 @@ const City = (() => {
   return {
     get W() { return W; }, get H() { return H; }, SIZES, CELL, METERS_PER_CELL, DIRS, ROADS, ROAD_KEYS, ZONES, TERRAIN, state,
     inside, idx, edgeKey, line, addPath, addZone, residentsOf, jobsOf, nearWater, lotsOn, areaCells, pathCells, zoneInfo, planStructure, edgeBetween, erase, hash, derived,
-    STRUCTURES, PLACEMENT, COMPANIES, SIGHTS, wet, structureAt, placeStructure, toggleLight, junctions, addStop, addLine, changeLine,
-    begin, commit, cancel, undo, redo,
+    STRUCTURES, PLACEMENT, COMPANIES, SIGHTS, wet, structureAt, placeStructure, toggleLight, roundaboutSpot, toggleRoundabout, calmShare, eraseTunnel, addTramStop, junctions, addStop, addLine, changeLine,
+    begin, commit, cancel, undo, redo, nodesOf,
     canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0,
     reset, serialize, load,
   };

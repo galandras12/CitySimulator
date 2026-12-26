@@ -183,7 +183,7 @@ dialog::backdrop { background: rgba(15,23,42,.45); -webkit-backdrop-filter: blur
 dialog h2 { font-weight: 700; letter-spacing: -.01em; }
 .flags button { background: var(--line); }
 .flags button:hover { transform: translateY(-3px); }
-#hint { background: rgba(17,24,39,.9); border: 0; border-radius: 999px; }
+#hint { background: rgba(17,24,39,.9); border: 0; border-radius: 18px; z-index: 3; }
 #follow { z-index: 3; }
 
 body.night { --text: #e8ecf5; --muted: #9aa6bd; --blue: #818cf8; --glass: rgba(24,31,46,.86); --line: rgba(255,255,255,.09); }

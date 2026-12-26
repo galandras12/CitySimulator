@@ -2,6 +2,29 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '1.3',
+    hu: [
+      'Oktatás: óvoda, középiskola és könyvtár az általános iskola és az egyetem mellé, véges férőhellyel és beiskolázással.',
+      'A tanulók reggel iskolába mennek, délután haza; júliusban és augusztusban szünet van.',
+      'Iskolázottság: házanként és városszinten is mérhető, növeli az üzletek és az ipar bevételét, és csökkenti a bűnözést.',
+      'Villamos: pálya a meglévő utakon, megállók és kocsiszín; a forgalommal együtt halad, és maguktól indulnak a járatok.',
+      'Metró: állomások és bármi alatt átvezethető alagutak, külön felszín alatti nézettel.',
+      'Körforgalom: kereszteződésbe tehető, a behajtók elsőbbséget adnak, és kevesebb a baleset.',
+      'Jó villamos-, metró- vagy vasúti kapcsolat mellett az autósok egy része is otthon hagyja a kocsit.',
+      'Javítás: a buszmegálló előnézete a tényleges árat mutatja.',
+    ],
+    en: [
+      'Education: nursery, secondary school and library join the primary school and university, with limited places and enrolment.',
+      'Pupils travel to school in the morning and home in the afternoon; July and August are holidays.',
+      'Education level: tracked per home and for the city, it raises business and industrial income and lowers crime.',
+      'Trams: track on existing roads, stops and a depot; they run with the traffic and start by themselves.',
+      'Underground: stations and tunnels that pass under anything, with a below-ground view.',
+      'Roundabouts: placed at junctions, entering traffic gives way, and there are fewer accidents.',
+      'With a good tram, underground or rail link some car owners leave the car at home.',
+      'Fix: the bus stop preview now shows the actual price.',
+    ],
+  },
+  {
     version: '1.2',
     hu: [
       'Új látványvilág: térhatású épületek homlokzattal, változatos tetőkkel és árnyékkal.',

@@ -15,6 +15,9 @@ Nincs build lépés és külső függőség.
 - **Bevezető autópálya:** a lakosok a térkép széléről költöznek be; turisták és teherforgalom is erre érkezik
 - **Parkolás:** véges számú hely, látható parkoló autók
 - **Közművek:** erőművek, vízellátás, szemétszállítás, panaszbuborékok
+- **Oktatás:** óvoda, általános és középiskola, egyetem, könyvtár; férőhelyek, iskolázottság, iskolába járó tanulók
+- **Villamos** (utakon futó pálya, megállók, kocsiszín) és **metró** (állomások, alagutak, felszín alatti nézet)
+- **Körforgalom** elsőbbségadással
 - **Hidak, vasút és saját épületek** (cégek, látványosságok)
 - **Célok, mérföldkövek, oktató mód és hang**
 - **Térhatású grafika** éjszakai fényekkel; választható minőség (automatikus, magas, takarékos)

@@ -137,7 +137,7 @@ const Renderer = (() => {
   }
 
   // [hossz, szélesség]
-  const SIZES = { sedan: [9.4, 4.6], hatch: [7.8, 4.6], wagon: [10, 4.6], suv: [9.4, 5.2], pickup: [10.4, 5], taxi: [9.4, 4.6], van: [11, 5.2], truck: [15, 5.6], semi: [22, 5.6], bus: [20, 6], garbage: [14, 5.8], ambulance: [11, 5.4], police: [9.4, 4.8], firetruck: [17, 6], hearse: [11, 4.8], plow: [14, 6], repair: [11, 5.4] };
+  const SIZES = { sedan: [9.4, 4.6], hatch: [7.8, 4.6], wagon: [10, 4.6], suv: [9.4, 5.2], pickup: [10.4, 5], taxi: [9.4, 4.6], van: [11, 5.2], truck: [15, 5.6], semi: [22, 5.6], bus: [20, 6], garbage: [14, 5.8], ambulance: [11, 5.4], police: [9.4, 4.8], firetruck: [17, 6], hearse: [11, 4.8], plow: [14, 6], repair: [11, 5.4], tram: [30, 5.6] };
   const GLASS = '#22303a';
   function round(ctx, x, y, w, h, r, fill, edge) {
     ctx.beginPath();
@@ -339,6 +339,7 @@ const Renderer = (() => {
     solar: ['#f9ab00', '⚡'], wind: ['#f9ab00', '⚡'], gas: ['#e8710a', '⚡'], coal: ['#5f6368', '⚡'], hydro: ['#f9ab00', '⚡'], nuclear: ['#188038', '☢'],
     pumpGround: ['#039be5', '💧'], pumpRiver: ['#039be5', '💧'], tower: ['#039be5', '💧'], treatment: ['#0277bd', '💧'],
     roadDepot: ['#ef6c00', '🚜'], garden: ['#2e7d32', '🌳'], school: ['#8d6e63', '🎓'], university: ['#5e35b1', '🎓'], treatmentRiver: ['#0277bd', '💧'],
+    tramDepot: ['#be123c', '🚋'], metro: ['#1d4ed8', 'M'], kindergarten: ['#f59e0b', '🧸'], highSchool: ['#0f766e', '🎓'], library: ['#6d4c41', '📚'],
     trainStation: ['#37474f', '🚉'], cargoTerminal: ['#5d4037', '📦'],
     bakery: ['#c77700', '🥐'], cafe: ['#795548', '☕'], market: ['#1a73e8', '🛒'], fuel: ['#d32f2f', '⛽'], hotel: ['#6a1b9a', '🏨'], office: ['#455a64', '🏢'],
     playground: ['#f9a825', '🛝'], fountain: ['#0288d1', '⛲'], museum: ['#6d4c41', '🏛'], church: ['#5e35b1', '⛪'], stadium: ['#2e7d32', '🏟'], zoo: ['#558b2f', '🦒'],
@@ -348,7 +349,7 @@ const Renderer = (() => {
   };
   const circle = (ctx, x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
 
-  const LOOKS = { trainStation: 'station', cargoTerminal: 'ind', bakery: 'com', cafe: 'com', market: 'com', fuel: 'com', hotel: 'depot', office: 'depot',
+  const LOOKS = { tramDepot: 'ind', metro: 'station', kindergarten: 'com', highSchool: 'station', library: 'com', trainStation: 'station', cargoTerminal: 'ind', bakery: 'com', cafe: 'com', market: 'com', fuel: 'com', hotel: 'depot', office: 'depot',
     playground: 'res', fountain: 'station', museum: 'station', church: 'res', stadium: 'depot', zoo: 'res', solar: 'depot', wind: 'station', gas: 'ind', coal: 'ind', nuclear: 'depot', hydro: 'ind', pumpGround: 'station', pumpRiver: 'station',
     tower: 'station', treatment: 'station', wasteDepot: 'ind', landfill: 'ind', recycling: 'station', garage: 'depot', underground: 'depot',
     parkSmall: 'depot', parkMedium: 'depot', parkLarge: 'depot', clinic: 'station', hospitalSmall: 'station', hospitalBig: 'station',
@@ -418,6 +419,7 @@ const Renderer = (() => {
   function structureLabel(ctx, b) {
     const x = (b.lot.x + b.lot.w / 2) * CELL, y = (b.lot.y + b.lot.h) * CELL - 7;
     if (b.lot.name) tag(ctx, x, y, b.lot.name);
+    else if (Education.LEVELS[b.type]) { const q = Education.seats(b.lot.y * City.W + b.lot.x); tag(ctx, x, y, `🎓 ${q.used}/${q.total}`); }
     else if (b.type in Utility.POWER) tag(ctx, x, y, `${Utility.output(b.type)} kW`);
     else if (b.type === 'garage' || b.type === 'underground' || b.type.startsWith('park'))
       tag(ctx, x, y, `P ${b.slots.filter(s => s.car).length}/${b.slots.length}`);
@@ -490,7 +492,7 @@ const Renderer = (() => {
   /* --- térhatású épületek ---
      A tető a magasság arányában feljebb tolódik, alatta látszik a déli homlokzat az ablakokkal. */
   const HEIGHTS = { res: [6, 11, 17], com: [7, 12, 18], ind: [8, 10, 13] };
-  const TALL = { garage: 14, underground: 4, office: 18, hotel: 14, church: 12, stadium: 9, museum: 9, hospitalSmall: 11, hospitalBig: 15, policeBig: 11, policeSmall: 8,
+  const TALL = { tramDepot: 8, metro: 6, kindergarten: 6, highSchool: 11, library: 9, garage: 14, underground: 4, office: 18, hotel: 14, church: 12, stadium: 9, museum: 9, hospitalSmall: 11, hospitalBig: 15, policeBig: 11, policeSmall: 8,
     fireBig: 11, university: 11, school: 9, nuclear: 12, coal: 12, gas: 10, trainStation: 9, bakery: 6, cafe: 6, fuel: 5, zoo: 5 };
   const WALLS = {
     res: [['#f6ead6', '#f3dcc3', '#ece8e1', '#f8e2cd', '#dfe9ea', '#f2e3a9'], ['#cf9775', '#dfbd95', '#b9c6cc', '#d9a99a'], ['#7ea9c9', '#8cb7b2', '#a2aecb']],
@@ -616,7 +618,7 @@ const Renderer = (() => {
   /* --- térképrétegek --- */
   const scale = v => `hsla(${Math.max(0, Math.min(1, v)) * 120},75%,45%,.62)`;
   function overlay(ctx, layer, x0, y0, x1, y1, z) {
-    if (!layer) return;
+    if (!layer || layer === 'metro') return;
     const g = Develop.fields();
     rect(ctx, x0 * CELL, y0 * CELL, (x1 - x0 + 1) * CELL, (y1 - y0 + 1) * CELL, 'rgba(255,255,255,.28)');
     const cells = colorOf => {
@@ -640,7 +642,7 @@ const Renderer = (() => {
     else if (layer === 'power' || layer === 'water' || layer === 'trash') lots((k, b) => b.problems?.includes(layer) ? 'rgba(220,38,38,.75)' : 'rgba(34,197,94,.55)');
     else if (layer === 'value') cells(i => scale(Develop.value(i, 'res') / 80));
     else if (layer === 'pollution') cells(i => g.pollution[i] > .5 ? `rgba(120,72,20,${Math.min(.75, g.pollution[i] / 30)})` : null);
-    else if (layer === 'education') cells(i => g.university[i] ? 'rgba(124,58,237,.38)' : g.school[i] ? 'rgba(37,99,235,.38)' : null);
+    else if (layer === 'education') lots((k, b) => b.type === 'res' && b.occupied ? scale(Education.of(k) / 90) : null);
     else if (layer === 'traffic') {
       ctx.lineCap = 'round';
       for (const [key] of state.roads) {
@@ -808,7 +810,7 @@ const Renderer = (() => {
           circle(ctx, .3, 0, .9, '#e0ac82');
         }
         ctx.restore();
-      } else {
+      } else if (m.kind !== 'tram') {
         if (dark > .35) {
           const half = (SIZES[m.body] || SIZES.sedan)[0] / 2, ux = Math.cos(m.angle), uy = Math.sin(m.angle);
           ctx.globalAlpha = dark * .6;
@@ -821,7 +823,7 @@ const Renderer = (() => {
       }
       if (m === followed) {
         ctx.strokeStyle = '#1a73e8'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(m.x, m.y, 12 + Math.sin(performance.now() / 200), 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(m.x, m.y, m.kind === 'tram' ? 20 : 12 + Math.sin(performance.now() / 200), 0, Math.PI * 2); ctx.stroke();
       }
     }
     // helyszínen álló szolgálati járművek
@@ -960,14 +962,14 @@ const Renderer = (() => {
       const side = (x + y) % 2 ? 1 : -1, off = ROADS[type].width / 2 + 2.5;
       lamps.push([(x + .5) * CELL + dx * CELL / 2 - dy / len * off * side, (y + .5) * CELL + dy * CELL / 2 + dx / len * off * side]);
     }
-    return (nodesCache = { junctions: [...arms].filter(([, a]) => a.length > 2 && !a.some(q => q[2] === 'highway')), lamps });
+    return (nodesCache = { arms, junctions: [...arms].filter(([, a]) => a.length > 2 && !a.some(q => q[2] === 'highway')), lamps });
   }
   function zebras(ctx, x0, y0, x1, y1) {
     ctx.beginPath();
     for (const [node, arms] of streetNodes().junctions) {
       const x = node % City.W, y = node / City.W | 0;
       if (x < x0 || x > x1 || y < y0 || y > y1) continue;
-      const wide = Math.max(...arms.map(a => ROADS[a[2]].width));
+      const wide = state.roundabouts.has(node) ? 28 : Math.max(...arms.map(a => ROADS[a[2]].width));
       for (const [ux, uy, type] of arms) {
         if (ux && uy) continue;
         const w = ROADS[type].width, at = wide / 2 + 3.4, cx = (x + .5) * CELL + ux * at, cy = (y + .5) * CELL + uy * at;
@@ -1106,6 +1108,8 @@ const Renderer = (() => {
     }
     if (z > .9) zebras(ctx, x0, y0, x1, y1);
     if (z > .4) roadCondition(ctx, x0, y0, x1, y1);
+    roundabouts(ctx, z);
+    tramTracks(ctx, z);
     railways(ctx, z);
     if (z > .7) scenery(ctx, x0, y0, x1, y1, z);
     ruins(ctx);
@@ -1264,9 +1268,12 @@ const Renderer = (() => {
     fires(ctx);
     if (z > .4) movers(ctx, dark, followed, z, x0, y0, x1, y1);
     if (z > .55) lights(ctx, z, x0, y0, x1, y1);
+    trams(ctx, z, dark, x0, y0, x1, y1);
     trains(ctx, z, dark);
+    if (z > .3) tramStops(ctx);
     transit(ctx, z, lineDraft, !!lineDraft);
-    if (z > .35) bubbles(ctx, z, x0, y0, x1, y1);
+    if (layer === 'metro' || deep) underground(ctx, z, x0, y0, x1, y1);
+    else if (z > .35) bubbles(ctx, z, x0, y0, x1, y1);
     for (const inc of Emergency.incidents)
       if (inc.type === 'accident' && !inc.over) {
         pin(ctx, inc.x, inc.y - 12 + Math.sin(performance.now() / 250) * 1.5, '#f59e0b', '!');
@@ -1318,6 +1325,136 @@ const Renderer = (() => {
       g.addColorStop(0, 'rgba(4,8,24,0)'); g.addColorStop(1, `rgba(4,8,24,${.42 * dark})`);
       ctx.fillStyle = g; ctx.fillRect(0, 0, width, height);
     }
+  }
+
+  /* --- körforgalom --- */
+  function roundabouts(ctx, z) {
+    for (const node of state.roundabouts) {
+      const [x, y] = Sim.center(node);
+      let type = 'street';
+      for (const [, , t] of streetNodes().arms.get(node) || []) if (t !== 'highway' && ROAD_KEYS.indexOf(t) > ROAD_KEYS.indexOf(type)) type = t;
+      circle(ctx, x, y, 17, C[type + 'Edge']);
+      circle(ctx, x, y, 15.6, C[type]);
+      if (state.snow > .05) circle(ctx, x, y, 15.6, `rgba(245,249,255,${.5 * state.snow})`);
+      circle(ctx, x, y, 6.2, C[type + 'Edge']);
+      circle(ctx, x, y, 5.2, C.park);
+      if (z < .7) continue;
+      ctx.strokeStyle = C.arrow; ctx.lineWidth = .9; ctx.lineCap = 'round';
+      ctx.beginPath();
+      for (let n = 0; n < 3; n++) {                   // az óramutató járásával ellentétes nyilak
+        const a = n * Math.PI * 2 / 3 + .5, tip = a - .5;
+        ctx.moveTo(x + Math.cos(a) * 10.8, y + Math.sin(a) * 10.8);
+        ctx.arc(x, y, 10.8, a, tip, true);
+        const px = x + Math.cos(tip) * 10.8, py = y + Math.sin(tip) * 10.8, back = tip + Math.PI / 2;
+        for (const s of [-.6, .6]) { ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(back + s) * 2.4, py + Math.sin(back + s) * 2.4); }
+      }
+      ctx.stroke();
+      if (tramPaths().nodes.has(node)) continue;       // a villamos átvág a szigeten
+      const flower = { winter: null, autumn: '#e08a3c' }[Seasons.season()];
+      if (flower !== null) for (let n = 0; n < 7; n++) circle(ctx, x + Math.cos(n * .9) * 3.9, y + Math.sin(n * .9) * 3.9, .8, flower || ['#ef4444', '#facc15', '#ec4899'][n % 3]);
+      tree(ctx, x, y, 2.9, node);
+    }
+  }
+
+  /* --- villamos és metró --- */
+  let tramCache = null, tramVersion = -1;
+  function tramPaths() {
+    if (tramVersion === state.version) return tramCache;
+    tramVersion = state.version;
+    const path = new Path2D(), arms = new Map(), W = City.W;
+    for (const key of state.trams) {
+      const a = key >> 2, [dx, dy] = DIRS[key & 3], b = a + dx + dy * W, len = Math.hypot(dx, dy), type = state.roads.get(key);
+      if (!type) continue;
+      const off = Sim.LANES[type][0];
+      for (const [n, ux, uy] of [[a, dx / len, dy / len], [b, -dx / len, -dy / len]]) {
+        if (!arms.has(n)) arms.set(n, []);
+        const [cx, cy] = Sim.center(n), x = cx + ux * 7, y = cy + uy * 7;
+        // out: a csomópontból kifelé, in: befelé vezető vágány
+        arms.get(n).push({ out: [x - uy * off, y + ux * off], in: [x + uy * off, y - ux * off] });
+      }
+      const [ax, ay] = Sim.center(a), [bx, by] = Sim.center(b), ux = dx / len, uy = dy / len;
+      for (const s of [off, -off]) { path.moveTo(ax + ux * 7 - uy * s, ay + uy * 7 + ux * s); path.lineTo(bx - ux * 7 - uy * s, by - uy * 7 + ux * s); }
+    }
+    for (const list of arms.values())
+      for (const p of list) for (const q of list) if (p !== q || list.length === 1) { path.moveTo(...p.in); path.lineTo(...q.out); }
+    return (tramCache = { path, nodes: new Set(arms.keys()) });
+  }
+  function tramTracks(ctx, z) {
+    if (!state.trams.size) return;
+    const { path } = tramPaths();
+    ctx.lineCap = 'butt'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = darkNow > .5 ? 'rgba(170,184,204,.55)' : 'rgba(84,94,110,.75)';
+    ctx.lineWidth = z > .8 ? 2.6 : 2; ctx.stroke(path);
+    if (z <= .8) return;
+    ctx.strokeStyle = darkNow > .5 ? '#3a4454' : '#dfe3e8'; ctx.lineWidth = 1.5; ctx.stroke(path);
+  }
+  function trams(ctx, z, dark, x0, y0, x1, y1) {
+    for (const v of Lines.trams) {
+      if (v.inDepot) continue;
+      const p = v.mover || v, cx = p.x / CELL, cy = p.y / CELL;
+      if (cx < x0 - 2 || cx > x1 + 2 || cy < y0 - 2 || cy > y1 + 2) continue;
+      if (z < .4) { circle(ctx, p.x, p.y, 7, v.color); continue; }
+      const list = Lines.tramSections(v);
+      ctx.strokeStyle = '#334155'; ctx.lineWidth = 4;     // harmonika a kocsik között
+      ctx.beginPath(); list.forEach((s, n) => n ? ctx.lineTo(s.x, s.y) : ctx.moveTo(s.x, s.y)); ctx.stroke();
+      if (dark > .35) {
+        ctx.globalAlpha = dark * .6;
+        beam(ctx, list[0].x, list[0].y, list[0].angle, 4);
+        ctx.globalAlpha = 1;
+      }
+      for (const s of list) {
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(s.angle);
+        round(ctx, -4, -2, 9.4, 5.6, 1, 'rgba(0,0,0,.2)');
+        round(ctx, -4.7, -2.7, 9.4, 5.4, s.front || s.back ? 1.9 : .8, v.color, 'rgba(0,0,0,.45)');
+        round(ctx, -3.6, -1.6, 7.2, 3.2, .7, '#f8fafc');
+        for (let u = -3; u < 3; u += 2.2) round(ctx, u, -1.1, 1.5, 2.2, .3, dark > .5 ? '#ffe9a8' : '#9cc9e8');
+        if (s.front) round(ctx, 3.1, -1.9, 1.1, 3.8, .5, GLASS);
+        if (s.back) round(ctx, -4.2, -1.9, 1.1, 3.8, .5, GLASS);
+        ctx.restore();
+      }
+    }
+  }
+  function tramStops(ctx) {
+    for (const i of state.tramStops) {
+      const [x, y] = Sim.center(i);
+      pin(ctx, x, y - 9, '#be123c', 'V');
+      const n = Math.min(8, Lines.waitingAt(i));
+      for (let k = 0; k < n; k++) circle(ctx, x - 8 + k * 2.6, y + 9, 1.2, '#37474f');
+    }
+  }
+  // Felszín alatti nézet: elsötétített város, alagutak, állomások és a mozgó szerelvények.
+  function underground(ctx, z, x0, y0, x1, y1) {
+    rect(ctx, x0 * CELL, y0 * CELL, (x1 - x0 + 1) * CELL, (y1 - y0 + 1) * CELL, 'rgba(12,18,34,.62)');
+    const line = Math.max(9, 5 / z);
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (const [w, color] of [[line + 5, 'rgba(255,255,255,.85)'], [line, '#1d4ed8']]) {
+      ctx.beginPath();
+      for (const key of state.tunnels) {
+        const i = key >> 2, [dx, dy] = DIRS[key & 3], x = (i % City.W + .5) * CELL, y = ((i / City.W | 0) + .5) * CELL;
+        ctx.moveTo(x, y); ctx.lineTo(x + dx * CELL, y + dy * CELL);
+      }
+      ctx.lineWidth = w; ctx.strokeStyle = color; ctx.stroke();
+    }
+    for (const [key, s] of state.structures) {
+      if (s.kind !== 'metro') continue;
+      const x = (s.x + s.w / 2) * CELL, y = (s.y + s.h / 2) * CELL, r = Math.max(15, 9 / z);
+      circle(ctx, x, y, r, '#fff'); circle(ctx, x, y, r * .8, '#1d4ed8');
+      ctx.fillStyle = '#fff'; ctx.font = `bold ${r}px Roboto, Arial, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('M', x, y + r * .06);
+      const n = Lines.waitingAt(key);
+      if (n && z > .5) tag(ctx, x, y + r + 9, `👥 ${n}`);
+    }
+    for (const v of Lines.metros)
+      for (const c of Lines.metroCars(v)) {
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.rotate(c.angle);
+        round(ctx, -9.5, -4.5, 19, 9, 2, '#f8fafc', '#0f172a');
+        for (let u = -7; u <= 4; u += 4) round(ctx, u, -2.6, 3, 5.2, .6, '#fbbf24');
+        ctx.restore();
+      }
   }
 
   /* --- hidak és vasút --- */
@@ -1440,6 +1577,8 @@ const Renderer = (() => {
         let free = true;
         for (let k = Math.ceil(t - half - .4); k <= Math.floor(t + half + .4) && free; k++)
           free = !crossed(x + dx * k, y + dy * k, r.d);
+        // a körforgalom szélesebb, a felirat azt is kerülje el
+        if (state.roundabouts.size) for (let k = Math.ceil(t - half - 1); k <= Math.floor(t + half + 1) && free; k++) free = !state.roundabouts.has(idx(x + dx * k, y + dy * k));
         if (free) return t / r.n;
       }
     return null;
@@ -1578,6 +1717,6 @@ const Renderer = (() => {
     ctx.restore();
   }
 
-  let layer = null;
-  return { draw, vehicle: drawVehicle, set effects(v) { effects = v; }, invalidate() { base.version = -1; }, get layer() { return layer; }, set layer(v) { layer = v; } };
+  let layer = null, deep = false;      // deep: metróépítés közben is a felszín alatti nézet látszik
+  return { draw, set deep(v) { deep = v; }, get deep() { return deep || layer === 'metro'; }, vehicle: drawVehicle, set effects(v) { effects = v; }, invalidate() { base.version = -1; }, get layer() { return layer; }, set layer(v) { layer = v; } };
 })();
