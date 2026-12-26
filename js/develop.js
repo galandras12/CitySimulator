@@ -101,6 +101,7 @@ const Develop = (() => {
     push('fCulture', (type === 'res' ? 6 : 3) * g.culture[i]);
     if (type !== 'ind') push('fPollution', -Math.min(25, g.pollution[i]));
     push('fTax', -3 * (Council.tax(type, key) - 9));
+    if (state.bikeways.size && type !== 'ind') { const n = Sim.accessNode(key); if (n !== null && City.armsAt(n).some(a => state.bikeways.has(a.key))) push('fBike', 3); }
     push('fPotholes', -8 * g.holes[i]);
     if (b.alert) push('fAlert', -10);
     return list;

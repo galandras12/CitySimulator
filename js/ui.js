@@ -38,7 +38,7 @@
     solar: '☀️', wind: '🌬️', gas: '🔥', coal: '⛏️', hydro: '🌊', nuclear: '☢️',
     pumpGround: '⛲', pumpRiver: '🚰', tower: '🗼', treatment: '🧪', wasteDepot: '🚛', landfill: '🗑️', recycling: '♻️',
     airportSmall: '🛩️', airport: '✈️', port: '⛴️', cargoPort: '🚢',
-    roundabout: '🔄', oneway: '➡️', overpass: '🌉', tram: '🚋', tramStop: '🚏', tramDepot: '🏭', tunnel: '🚇', metro: 'Ⓜ️', kindergarten: '🧸', highSchool: '📐', library: '📚',
+    curve: '↪️', rebuild: '🚧', busLanes: '🚌', bikeways: '🚲', roundabout: '🔄', oneway: '➡️', overpass: '🌉', tram: '🚋', tramStop: '🚏', tramDepot: '🏭', tunnel: '🚇', metro: 'Ⓜ️', kindergarten: '🧸', highSchool: '📐', library: '📚',
     roadDepot: '🚜', treatmentRiver: '🏞️', garden: '🌳', school: '🏫', university: '🎓',
     townHall: '⚖️', district: '🗺️', creche: '👶', dayClub: '☕', elderHome: '👵', socialCentre: '🤝',
     clinic: '🩺', hospitalSmall: '🏥', hospitalBig: '🚁', policeSmall: '🚓', policeBig: '👮', fireSmall: '🚒', fireBig: '🧯', crematorium: '⚱️', cemetery: '🪦',
@@ -49,6 +49,10 @@
     { id: 'pan', key: '0', cat: 'fixed', hint: 'panHint' },
     { id: 'erase', key: 'e', cat: 'fixed', hint: 'eraseHint' },
     ...['street', 'side', 'big', 'main', 'multilane', 'highway', 'walk'].map((id, n) => ({ id, key: String(n + 1), cat: 'roads', road: true, hint: 'roadHint' })),
+    { id: 'curve', key: 'i', cat: 'roads', mode: true, hint: 'curveHint' },
+    { id: 'rebuild', key: 'u', cat: 'roads', mode: true, hint: 'rebuildHint' },
+    { id: 'busLanes', key: 'b', cat: 'roads', oneway: true, lane: true, hint: 'busLaneHint' },
+    { id: 'bikeways', key: 'c', cat: 'roads', oneway: true, lane: true, hint: 'bikewayHint' },
     { id: 'light', key: 'l', cat: 'roads', light: true, hint: 'lightHint' },
     { id: 'roundabout', cat: 'roads', light: true, round: true, hint: 'roundaboutHint' },
     { id: 'overpass', cat: 'roads', light: true, over: true, hint: 'overpassHint' },
@@ -149,8 +153,8 @@
     if (paused && !dirty && !followed) return;
     dirty = false;
     let preview = null;
-    if (drag && drag.kind === 'line' && tool.oneway) preview = { kind: 'line', points: onewayPath(drag.a, drag.b), width: 7 };
-    else if (drag && drag.kind === 'line') preview = { kind: 'line', a: drag.a, b: drag.b, width: ROADS[tool.id]?.width ?? (tool.id === 'walk' ? 6 : 9) };
+    if (drag && drag.kind === 'line' && tool.oneway) preview = { kind: 'line', points: linePoints(drag), arrows: !tool.lane, color: { busLanes: '#d9593d', bikeways: '#16a34a' }[tool.id], width: 7 };
+    else if (drag && drag.kind === 'line') preview = { kind: 'line', points: linePoints(drag), color: rebuilding() ? '#f59e0b' : null, width: ROADS[tool.id]?.width ?? (tool.id === 'walk' ? 6 : 9) };
     else preview = ghostPreview();
     if (Renderer.draw(ctx, view, width, height, dpr, preview, followed, lineDraft)) dirty = true;
     updateScale();
@@ -528,7 +532,22 @@
     return `${problem ? '⚠️ ' + t(problem) + ' · ' : ''}${t(air ? 'airInfo' : 'seaInfo', { n: Ports.present(key), m: Ports.served(key) })}`;
   }
 
+  // Útrajzolás módja: null (egyenes), 'curve' (íves) vagy 'rebuild' (meglévő út átépítése).
+  let drawMode = null;
+  const canRebuild = id => id !== 'walk' && id !== 'highway';
+  function setMode(item) {
+    drawMode = drawMode === item.id ? null : item.id;
+    Report.log('draw mode', drawMode || 'straight');
+    if (!tool.road || (drawMode === 'rebuild' && !canRebuild(tool.id))) select(TOOLS.find(x => x.id === (drawMode === 'rebuild' ? 'big' : 'side')));
+    markTools();
+    hint(t(drawMode ? item.hint : 'straightHint'), 5000);
+  }
+  function markTools() {
+    for (const b of toolbar.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', String(b.dataset.tool === tool.id || b.dataset.tool === drawMode));
+  }
   function select(item) {
+    if (item.mode) { setMode(item); return; }
+    if (!item.road || (drawMode === 'rebuild' && !canRebuild(item.id))) drawMode = null;
     Report.log('tool', item.id);
     cancelDrag();
     pending = hover = null;
@@ -540,7 +559,7 @@
     lineDraft = item.line ? [] : null;
     if (item.cat !== 'fixed') showCategory(item.cat);
     if (item.cat === 'services') showGroup(item.group);
-    for (const b of toolbar.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === item.id);
+    markTools();
     toolbar.querySelector(`[data-tool="${item.id}"]`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
     canvas.style.cursor = item.id === 'pan' ? 'grab' : 'crosshair';
     Renderer.deep = item.group === 'metroGroup';
@@ -548,7 +567,7 @@
     renderLines();
     renderDistricts();
     const info = { tramGroup: tramStatus, metroGroup: metroStatus }[item.group]?.();
-    hint(`${t(item.id)}: ${t(item.hint)}${info ? ' ' + info : ''}`, item.group === 'tramGroup' || item.group === 'metroGroup' ? 6000 : item.line || item.place || item.light ? 4500 : 2500);
+    hint(`${t(item.id)}: ${t(item.road && drawMode ? drawMode + 'Hint' : item.hint)}${info ? ' ' + info : ''}`, item.group === 'tramGroup' || item.group === 'metroGroup' ? 6000 : item.line || item.place || item.light ? 4500 : 2500);
   }
   strip.addEventListener('wheel', e => {
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { strip.scrollLeft += e.deltaY; e.preventDefault(); }
@@ -652,6 +671,54 @@
     };
     const from = near(a), to = near(b), route = from !== null && to !== null && from !== to && Sim.findRoute(from, to, true);
     return route ? [from, ...route.map(s => s.node)].map(n => [n % City.W, n / City.W | 0]) : [];
+  }
+  const rebuilding = () => tool.road && drawMode === 'rebuild';
+  // Egy koppintásnyi átépítés: a két kereszteződés közti szakasz.
+  function blockPath(c) {
+    const W = City.W, arms = n => City.armsAt(n).filter(a => a.type !== 'rail'), other = (n, a) => { const [i, j] = Curves.ends(a.key); return i === n ? j : i; };
+    const spot = nearby(c).map(p => City.idx(p.x, p.y)).find(n => arms(n).length && arms(n).length < 3);
+    if (spot === undefined) return [];
+    const chain = [spot];
+    for (const [k, first] of arms(spot).entries()) {
+      let n = other(spot, first), key = first.key;
+      for (;;) {
+        if (k) chain.unshift(n); else chain.push(n);
+        const next = arms(n);
+        if (next.length !== 2 || n === spot || state.overpasses.has(n)) break;
+        const arm = next.find(a => a.key !== key);
+        key = arm.key; n = other(n, arm);
+      }
+      if (n === spot) break;      // körbeért
+    }
+    return chain.map(n => [n % W, n / W | 0]);
+  }
+  // A húzáshoz tartozó mezősor az eszköz és a rajzolási mód szerint.
+  function linePoints(d) {
+    if (tool.oneway) return onewayPath(d.a, d.b);
+    if (rebuilding()) return d.a.x === d.b.x && d.a.y === d.b.y ? blockPath(d.a) : onewayPath(d.a, d.b);
+    if (tool.road && drawMode === 'curve') return Curves.bow(d.a, d.b, d.trail);
+    const line = City.line(d.a, d.b);
+    // villamos: ha az egyenes elhagyja az utcát (például ívben kanyarodik), a meglévő utakat követi
+    if (tool.id === 'tram' && City.edgesOf(line).some(k => (state.roads.get(k) || 'highway') === 'highway')) { const along = onewayPath(d.a, d.b); if (along.length > 1) return along; }
+    return line;
+  }
+  const lineCost = points => tool.lane ? Economy.lanePrice(points, tool.id) : rebuilding() ? Economy.roadPrice(points.length ? points : [], tool.id) : Economy.roadPrice(points, tool.id);
+  function applyRebuild(d, points) {
+    const type = tool.id;
+    if (points.length < 2) { hint(t('rebuildNone'), 4000); return; }
+    let n = 0;
+    if (!build(() => { n = City.rebuild(points, type); })) return;
+    Report.log('rebuild ' + type, `${cellText(d.a)} → ${cellText(d.b)}, ${n} edges`);
+    Sim.sync();
+    hint(n ? t('rebuilt', { n: n * City.METERS_PER_CELL, type: t(type) }) : t('rebuildSame', { type: t(type) }), 4000);
+  }
+  function applyLane(d, points) {
+    const kind = tool.id;
+    let result = null;
+    if (points.length > 1 && !build(() => { result = City.setLane(points, kind); })) return;
+    Report.log('draw ' + kind, `${cellText(d.a)} → ${cellText(d.b)} ${result}`);
+    if (result) Sim.sync();
+    hint(t(kind + (result === 'set' ? 'On' : result ? 'Off' : 'None')), 4500);
   }
   function applyOneway(a, b) {
     const points = onewayPath(a, b);
@@ -860,7 +927,7 @@
     }
     if (pointers.size > 2) return;
     // a járművet csak koppintásra követi; húzva Mozgatás módban görget, vonaleszközzel rajzol
-    const hit = (tool.id === 'pan' || tool.road || tool.oneway || tool.id === 'tram' || tool.id === 'rail') && e.button === 0 && !spaceDown ? moverAt(e.clientX, e.clientY) : null;
+    const hit = (tool.id === 'pan' || (tool.road && !rebuilding()) || tool.oneway || tool.id === 'tram' || tool.id === 'rail') && e.button === 0 && !spaceDown ? moverAt(e.clientX, e.clientY) : null;
     if (e.button === 1 || e.button === 2 || spaceDown || tool.id === 'pan') {
       Report.log('pan', '', true);
       drag = { kind: 'pan', id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, tap: e.button === 0 && !spaceDown, hit };
@@ -889,7 +956,7 @@
         drag = { kind: inside ? 'move' : 'rect', id: e.pointerId, from: c, a: pending.a, b: pending.b };
         updateConfirm();
       } else {
-        drag = { kind: 'line', id: e.pointerId, a: c, b: c, hit };
+        drag = { kind: 'line', id: e.pointerId, a: c, b: c, hit, trail: [] };
         redraw();
       }
     }
@@ -934,8 +1001,9 @@
       } else if (drag.kind === 'rect') pending = { a: drag.a, b: c };
       if (pending && drag.kind !== 'erase') updateConfirm();
       drag.b = drag.kind === 'move' ? drag.b : c;
-      if (drag.kind === 'line' && !Economy.creative && !tool.oneway) {
-        const cost = Economy.roadPrice(City.line(drag.a, drag.b), tool.id);
+      if (drag.kind === 'line') drag.trail.push([(e.clientX - width / 2) / view.zoom / CELL + view.x / CELL, (e.clientY - height / 2) / view.zoom / CELL + view.y / CELL]);
+      if (drag.kind === 'line' && !Economy.creative && (!tool.oneway || tool.lane)) {
+        const cost = lineCost(linePoints(drag));
         hint(t(Economy.afford(cost) ? 'priceTag' : 'noMoney', { cost: money(cost), money: money(Economy.money) }), 2500);
       }
     }
@@ -954,8 +1022,10 @@
     else if (d.kind === 'ward') paintWard(d.a, d.b);
     else if (d.kind === 'click') clickTool(d.b);
     else if (d.kind === 'line') {
-      const item = tool, points = City.line(d.a, d.b);
+      const item = tool, points = linePoints(d);
+      if (rebuilding()) { applyRebuild(d, points); return; }
       if (points.length < 2 && d.hit && !d.hit.done) { follow(d.hit); return; }
+      if (item.lane) { applyLane(d, points); return; }
       if (item.oneway) { applyOneway(d.a, d.b); return; }
       const draw = () => {
         const before = state.version, paid = build(() => City.addPath(points, item.id));
@@ -1771,6 +1841,9 @@
         roundabouts: state.roundabouts.size,
         'one-way edges / buildings cut off': `${state.oneway.size} / ${Sim.cutOff()}`,
         overpasses: state.overpasses.size,
+        'draw mode': drawMode || 'straight',
+        'curved road chains': Curves.chains(k => state.roads.get(k)).length,
+        'bus lane / bikeway edges': `${state.busLanes.size} / ${state.bikeways.size}`,
         'education index / taken seats': `${Education.index()} / ${Education.stats().map(s => `${s.kind} ${s.taken}/${s.seats}`).join(', ')}`,
         'ages 0-17 / 18-64 / 65+ / average': (c => `${c.kids} / ${c.workers} / ${c.seniors} / ${c.average.toFixed(1)}`)(People.count()),
         'last 12 months born / died / in / out': (v => `${v.born} / ${v.died} / ${v.came} / ${v.left}, reasons: ${v.why.map(([k, c]) => `${k} ${c}`).join(', ') || 'none'}`)(People.totals(12)),

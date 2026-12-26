@@ -2,6 +2,27 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '1.8',
+    hu: [
+      'Utak 2.0: az utak kanyarjai íveltek, a járművek, a villamosok és az utcanevek is követik az ívet. A meglévő városok sarkai is lekerekednek.',
+      'Íves rajzolás (↪️ Íves): húzd az utat ívben, és a kanyar a mozdulatodat követi.',
+      'Útátépítés (🚧 Átépítés): válassz úttípust, és húzd végig a meglévő utcán, vagy koppints egy szakaszra. A sín, a megálló és az egyirányúsítás megmarad.',
+      'Buszsáv: nagy úton, főúton és többsávos úton. A buszok, a taxik és a riasztott mentők, rendőrök, tűzoltók gyorsabban haladnak rajta.',
+      'Kerékpárút: többen és messzebbre bicikliznek, a mellette lakók elégedettebbek.',
+      'A villamospálya húzáskor követi a kanyargó utcát is.',
+      'Két új cél.',
+    ],
+    en: [
+      'Roads 2.0: bends are now curved, and vehicles, trams and street names follow them. Corners in existing cities are rounded too.',
+      'Curved drawing (↪️ Curved): drag the road in an arc and the bend follows your movement.',
+      'Rebuilding (🚧 Rebuild): pick a road type and drag along an existing street, or tap a section. Tracks, stops and one-way rules stay.',
+      'Bus lanes on wide, main and multi-lane roads. Buses, taxis and emergency vehicles on call move faster in them.',
+      'Cycle lanes: more people cycle, and further; residents along them are happier.',
+      'Tram track now follows winding streets when you drag it.',
+      'Two new goals.',
+    ],
+  },
+  {
     version: '1.7',
     hu: [
       'Városháza: innen irányítod a várost (Közszolgáltatás → Városvezetés, utána menü → ⚖️).',

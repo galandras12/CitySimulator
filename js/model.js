@@ -85,6 +85,8 @@ const City = (() => {
     tunnels: new Set(), // élkulcs: metróalagút, a felszínt nem érinti
     roundabouts: new Set(), // útmező: körforgalom (csak kereszteződésben)
     oneway: new Map(),  // élkulcs -> 0: az él kezdőmezejétől DIRS irányába járható, 1: visszafelé
+    busLanes: new Set(), // élkulcs: buszsáv (nagy úton, főúton, többsávos úton)
+    bikeways: new Set(), // élkulcs: kerékpárút az út két szélén
     overpasses: new Map(), // útmező -> a felül futó út tengelye (DIRS sorszám: 0 vízszintes, 2 függőleges)
     education: new Map(), // lakóház mezője -> iskolázottság 0..100
     version: 0,         // minden módosításnál nő (gyorsítótárak érvénytelenítése)
@@ -120,7 +122,7 @@ const City = (() => {
   let pending = null;
 
   const copyLines = lines => lines.map(l => ({ stops: [...l.stops], buses: l.buses }));
-  const snapshot = () => ({ structures: new Map(state.structures), stops: new Set(state.stops), lights: new Set(state.lights), lines: copyLines(state.lines), wards: state.wards.slice(), districts: [...Council.districts], terrain: state.terrain.slice(), lots: new Map(state.lots), zones: new Map(state.zones), roads: new Map(state.roads), paths: new Set(state.paths), rails: new Set(state.rails), trams: new Set(state.trams), tramStops: new Set(state.tramStops), tunnels: new Set(state.tunnels), roundabouts: new Set(state.roundabouts), oneway: new Map(state.oneway), overpasses: new Map(state.overpasses) });
+  const snapshot = () => ({ structures: new Map(state.structures), stops: new Set(state.stops), lights: new Set(state.lights), lines: copyLines(state.lines), wards: state.wards.slice(), districts: [...Council.districts], terrain: state.terrain.slice(), lots: new Map(state.lots), zones: new Map(state.zones), roads: new Map(state.roads), paths: new Set(state.paths), rails: new Set(state.rails), trams: new Set(state.trams), tramStops: new Set(state.tramStops), tunnels: new Set(state.tunnels), roundabouts: new Set(state.roundabouts), busLanes: new Set(state.busLanes), bikeways: new Set(state.bikeways), oneway: new Map(state.oneway), overpasses: new Map(state.overpasses) });
   function restore(s) {
     state.terrain = s.terrain.slice();
     state.zones = new Map(s.zones);
@@ -128,7 +130,7 @@ const City = (() => {
     state.roads = new Map(s.roads);
     state.paths = new Set(s.paths);
     state.rails = new Set(s.rails);
-    for (const k of ['trams', 'tramStops', 'tunnels', 'roundabouts']) state[k] = new Set(s[k]);
+    for (const k of ['trams', 'tramStops', 'tunnels', 'roundabouts', 'busLanes', 'bikeways']) state[k] = new Set(s[k]);
     for (const k of ['oneway', 'overpasses']) state[k] = new Map(s[k]);
     state.structures = new Map(s.structures);
     state.stops = new Set(s.stops);
@@ -237,6 +239,35 @@ const City = (() => {
     pruneTraffic();
   }
 
+  /* --- buszsáv, kerékpárút, útátépítés --- */
+  const BUS_ROADS = ['big', 'main', 'multilane'];
+  // a szélső sávok többletszélessége; a többsávos úton a külső sáv lesz buszsáv, ott nem kell szélesíteni
+  const BUS_EXTRA = 6, BIKE_EXTRA = 4;
+  const takes = { busLanes: type => BUS_ROADS.includes(type), bikeways: type => !!type && type !== 'highway' };
+  // Az út teljes szélessége a buszsávval és a kerékpárúttal együtt.
+  const widthOf = key => {
+    const type = state.roads.get(key);
+    return ROADS[type].width + (state.busLanes.has(key) && type !== 'multilane' ? BUS_EXTRA : 0) + (state.bikeways.has(key) ? BIKE_EXTRA : 0);
+  };
+  const edgesOf = points => points.slice(1).map((p, n) => edgeBetween(...points[n], ...p)).filter(k => k !== null);
+  // Sáv felfestése az útvonal arra alkalmas szakaszaira; ha már mindenhol megvan, eltűnik.
+  function setLane(points, kind) {
+    const keys = edgesOf(points).filter(k => takes[kind](state.roads.get(k)) && !state.fixed.has(k));
+    if (!keys.length) return null;
+    const off = keys.every(k => state[kind].has(k));
+    for (const k of keys) if (off) state[kind].delete(k); else state[kind].add(k);
+    state.version++;
+    return off ? 'removed' : 'set';
+  }
+  // Meglévő utca átépítése más úttípusra; az irány, a sín, a megálló és az alkalmas sávok megmaradnak.
+  const rebuildable = (key, type) => { const old = state.roads.get(key); return !!old && old !== 'highway' && old !== type && !state.fixed.has(key); };
+  function rebuild(points, type) {
+    const keys = edgesOf(points).filter(k => rebuildable(k, type));
+    for (const k of keys) state.roads.set(k, type);
+    if (keys.length) { state.version++; pruneTraffic(); }
+    return keys.length;
+  }
+
   /* --- egyirányú utak és felüljárók --- */
   // Szabad-e a "from" mezőből ráhajtani az élre?
   const allows = (key, from) => { const way = state.oneway.get(key); return way === undefined || (way === 0) === (from === key >> 2); };
@@ -266,6 +297,7 @@ const City = (() => {
   }
   // A megszűnt vagy átalakult szakaszok egyirányúsítása és a geometriájukat vesztett felüljárók eltűnnek.
   function pruneTraffic() {
+    for (const kind of ['busLanes', 'bikeways']) for (const key of state[kind]) if (!takes[kind](state.roads.get(key))) state[kind].delete(key);
     for (const key of state.oneway.keys()) if ((state.roads.get(key) || 'highway') === 'highway') state.oneway.delete(key);
     for (const [n, axis] of state.overpasses) {
       const c = crossingAt(n);
@@ -658,6 +690,7 @@ const City = (() => {
     state.rails = new Set();
     for (const k of ['trams', 'tramStops', 'tunnels', 'roundabouts']) state[k] = new Set();
     for (const k of ['oneway', 'overpasses']) state[k] = new Map();
+    for (const k of ['busLanes', 'bikeways']) state[k] = new Set();
     state.education = new Map();
     state.fixed = new Set();
     state.structures = new Map();
@@ -714,6 +747,7 @@ const City = (() => {
       rails: [...state.rails],
       trams: [...state.trams], tramStops: [...state.tramStops], tunnels: [...state.tunnels], roundabouts: [...state.roundabouts],
       oneway: [...state.oneway], overpasses: [...state.overpasses],
+      busLanes: [...state.busLanes], bikeways: [...state.bikeways],
       fixed: [...state.fixed], streets: Streets.save(),
       stops: [...state.stops],
       lights: [...state.lights],
@@ -830,6 +864,8 @@ const City = (() => {
     const pairs = (v, ok) => list(v).map(p => Array.isArray(p) && ok.includes(p[1]) ? p : fail('errData'));
     const oneway = new Map(pairs(data.oneway, [0, 1]).map(([k, way]) => [validEdge(k), way]));
     const overpasses = new Map(pairs(data.overpasses, [0, 2]).map(([k, axis]) => [cellIndex(k), axis]));
+    // 1.8 előtti mentésekben ezek hiányoznak
+    const busLanes = new Set(list(data.busLanes).map(validEdge)), bikeways = new Set(list(data.bikeways).map(validEdge));
     const education = new Map(list(data.education).filter(v => Array.isArray(v) && v[1] >= 0 && v[1] <= 100).map(([k, v]) => [cellIndex(k), v]));
 
     [W, H] = size;
@@ -843,7 +879,7 @@ const City = (() => {
     Streets.restore(data.streets);   // 1.5 előtti mentésben nincs: a régi nevekből indul, az ismétlődők újat kapnak
     state.paths = paths;
     state.rails = new Set(list(data.rails).map(validEdge));
-    Object.assign(state, { trams, tunnels, tramStops, roundabouts, education, oneway, overpasses });
+    Object.assign(state, { trams, tunnels, tramStops, roundabouts, education, oneway, overpasses, busLanes, bikeways });
     state.fixed = fixed;
     state.structures = structures;
     state.stops = stops;
@@ -874,7 +910,7 @@ const City = (() => {
   return {
     get W() { return W; }, get H() { return H; }, SIZES, CELL, METERS_PER_CELL, DIRS, ROADS, ROAD_KEYS, ZONES, TERRAIN, state,
     inside, idx, edgeKey, line, addPath, addZone, residentsOf, capacityOf, jobsOf, nearWater, lotsOn, areaCells, pathCells, zoneInfo, planStructure, structureMask: () => masks().struct, edgeBetween, erase, hash, derived,
-    STRUCTURES, PLACEMENT, COMPANIES, SIGHTS, wet, structureAt, placeStructure, toggleLight, roundaboutSpot, toggleRoundabout, allows, armsAt, setOneway, overpassSpot, toggleOverpass, calmShare, eraseTunnel, addTramStop, junctions, addStop, addLine, changeLine,
+    STRUCTURES, PLACEMENT, COMPANIES, SIGHTS, wet, structureAt, placeStructure, toggleLight, roundaboutSpot, toggleRoundabout, allows, armsAt, setOneway, widthOf, setLane, rebuild, rebuildable, takes, edgesOf, overpassSpot, toggleOverpass, calmShare, eraseTunnel, addTramStop, junctions, addStop, addLine, changeLine,
     begin, commit, cancel, undo, redo, nodesOf,
     canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0,
     reset, serialize, saveText, load,

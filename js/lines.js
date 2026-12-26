@@ -112,7 +112,7 @@ const Lines = (() => {
 
   /* --- villamos --- */
   let trams = [], tramNet = network([]), tramKey = '';
-  const tramRiders = passengers(TRAM, { to: 'toTram', from: 'fromTram' }, ref => state.tramStops.has(ref) ? { node: ref, pos: center(ref) } : null);
+  const tramRiders = passengers(TRAM, { to: 'toTram', from: 'fromTram' }, ref => state.tramStops.has(ref) ? { node: ref, pos: Curves.at(ref) } : null);
 
   function syncTrams() {
     const depots = [...state.structures].filter(([, s]) => s.kind === 'tramDepot').map(([k]) => k);
@@ -152,9 +152,8 @@ const Lines = (() => {
     // a megálló a haladási irány szerinti jobb oldali vágányon van
     let end = [v.x, v.y];
     if (steps.length) {
-      const [px, py] = center(nodes[nodes.length - 2]), [cx, cy] = center(target), len = Math.hypot(cx - px, cy - py);
-      const off = Sim.LANES[steps[steps.length - 1].type][0];
-      end = [cx - (cy - py) / len * off, cy + (cx - px) / len * off];
+      const from = nodes[nodes.length - 2], W = City.W, key = City.edgeBetween(from % W, from / W | 0, target % W, target / W | 0);
+      end = Curves.lane(key, from, Sim.LANES[steps[steps.length - 1].type][0]).pop();
     }
     const mover = Sim.launch({ kind: 'tram', body: 'tram', color: v.color, route: steps, from: v.node, to: target, startPos: [v.x, v.y], endPos: end, label: ['fromTram', 'toStop'], tram: v });
     v.mover = mover;
@@ -162,7 +161,7 @@ const Lines = (() => {
     v.inDepot = false;
     mover.onArrive = () => {
       const tail = mover.pts[mover.pts.length - 1];
-      v.trail = v.trail.concat(mover.pts.slice(0, -1)).slice(-6);
+      v.trail = v.trail.concat(mover.pts.slice(0, -1)).slice(-20);
       Object.assign(v, { mover: null, node: target, at: target, x: tail.x, y: tail.y, angle: mover.angle, dwell: Sim.now + 3, next: (v.next + 1) % v.stops.length });
       tramRiders.exchange(v, target);
     };
@@ -189,7 +188,7 @@ const Lines = (() => {
   function along(v, d) {
     const m = v.mover, cur = m || v, seg = m ? m.seg : 0;
     let x = cur.x, y = cur.y, left = Math.abs(d);
-    const pts = d > 0 ? (m ? m.pts.slice(seg + 1, seg + 8) : []) : v.trail.concat(m ? m.pts.slice(0, seg + 1) : []).reverse();
+    const pts = d > 0 ? (m ? m.pts.slice(seg + 1, seg + 24) : []) : v.trail.concat(m ? m.pts.slice(0, seg + 1) : []).reverse();
     for (const p of pts) {
       const len = Math.hypot(p.x - x, p.y - y);
       if (len >= left) return [x + (p.x - x) * left / len, y + (p.y - y) * left / len];

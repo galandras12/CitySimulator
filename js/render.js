@@ -15,6 +15,7 @@ const Renderer = (() => {
     main: ['#feefc3', '#5d5743'], mainEdge: ['#f2b63c', '#2a2a22'], mainMark: ['#f2b63c', '#a8925a'],
     multilane: ['#fde293', '#6c5f3f'], multilaneEdge: ['#e8a317', '#2a2822'], laneMark: ['#ffffff', '#b9b29c'], laneLine: ['#d18e0b', '#c49a45'],
     highway: ['#f8a85c', '#8a6143'], highwayEdge: ['#d9731f', '#2b221d'], median: ['#fff4e5', '#b8ab9b'], green: ['#5f9e6e', '#3f6b52'], arrow: ['#8a4310', '#f0d3b0'],
+    busLane: ['#e0917c', '#74443a'], bikeway: ['#58b98a', '#2c6f50'], laneEdge: ['#ffffff', '#a7b0be'],
     drive: ['#cfd3d8', '#3d4a5c'], walk: ['#e6dfd1', '#43506a'], parking: ['#e4e6ea', '#333e50'], stall: ['#ffffff', '#6b7890'],
     apron: ['#c9ced6', '#3a4353'], quay: ['#cfcabf', '#3f4552'],
     yard: ['#dcd9e3', '#35354a'], pool: ['#81d4fa', '#1f5673'], tree: ['#a5cf9c', '#2f5443'], door: ['#8d6e63', '#c59a7a'],
@@ -76,31 +77,47 @@ const Renderer = (() => {
   // Az azonos típusú, egy irányba eső éleket hosszú szakaszokká vonja össze.
   function runs() {
     if (runsVersion === state.version) return runsCache;
-    const build = (has, typeOf) => {
+    const build = (has, typeOf, net) => {
       const out = [];
       for (const key of has.keys()) {
+        if (net.arc(key)) continue;
         const W = City.W, i = key >> 2, d = key & 3, x = i % W, y = (i / W) | 0;
         const [dx, dy] = DIRS[d], type = typeOf(key);
-        const same = (nx, ny) => inside(nx, ny) && has.has(edgeKey(nx, ny, d)) && typeOf(edgeKey(nx, ny, d)) === type;
+        const same = (nx, ny) => inside(nx, ny) && has.has(edgeKey(nx, ny, d)) && typeOf(edgeKey(nx, ny, d)) === type && !net.arc(edgeKey(nx, ny, d));
         if (same(x - dx, y - dy)) continue;
         let n = 1;
         while (same(x + dx * n, y + dy * n)) n++;
         out.push({ type, key, d, n, x1: (x + .5) * CELL, y1: (y + .5) * CELL, x2: (x + dx * n + .5) * CELL, y2: (y + dy * n + .5) * CELL });
       }
-      return out;
+      return out.concat(net.chains(typeOf));        // az íves részek: { pts }
     };
     const roads = {};
     for (const t of ROAD_KEYS) roads[t] = [];
-    for (const r of build(state.roads, k => state.roads.get(k))) roads[r.type].push(r);
-    runsCache = { roads, paths: build(state.paths, () => 'walk') };
+    for (const r of build(state.roads, k => state.roads.get(k), Curves)) roads[r.type].push(r);
+    runsCache = { roads, paths: build(state.paths, () => 'walk', Curves.walks), lanes: lanes() };
     runsVersion = state.version;
     return runsCache;
+  }
+
+  // Buszsávos és kerékpárutas szakaszok szélesség szerint csoportosítva.
+  function lanes() {
+    const groups = new Map();
+    for (const key of new Set([...state.busLanes, ...state.bikeways])) {
+      const type = state.roads.get(key), bus = state.busLanes.has(key), bike = state.bikeways.has(key), id = `${type} ${bus} ${bike}`;
+      if (!groups.has(id)) groups.set(id, { type, bus, total: City.widthOf(key), carriage: City.widthOf(key) - (bike ? 4 : 0), inner: bus ? (type === 'multilane' ? 11 : ROADS[type].width - 3) : ROADS[type].width, bike, path: new Path2D() });
+      Curves.trace(groups.get(id).path, key);
+    }
+    return [...groups.values()];
   }
 
   function stroke(ctx, list, width, color, dash, cap = 'round') {
     if (!list.length) return;
     ctx.beginPath();
-    for (const r of list) { ctx.moveTo(r.x1, r.y1); ctx.lineTo(r.x2, r.y2); }
+    for (const r of list) {
+      if (r.pts) r.pts.forEach(([x, y], n) => n ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+      else { ctx.moveTo(r.x1, r.y1); ctx.lineTo(r.x2, r.y2); }
+    }
+    ctx.lineJoin = 'round';
     ctx.lineWidth = width;
     ctx.strokeStyle = color;
     ctx.lineCap = cap;
@@ -447,7 +464,7 @@ const Renderer = (() => {
           if (!inside(ox, oy) || !inside(ox + dx, oy + dy)) continue;
           const type = state.roads.get(edgeKey(ox, oy, d));
           if (!type || !City.allows(edgeKey(ox, oy, d), side > 0 ? idx(ox + dx, oy + dy) : idx(ox, oy))) continue;   // innen nem érkezhet jármű
-          const len = Math.hypot(dx, dy), ux = dx * side / len, uy = dy * side / len, off = ROADS[type].width / 2 + 2;
+          const len = Math.hypot(dx, dy), ux = dx * side / len, uy = dy * side / len, off = City.widthOf(edgeKey(ox, oy, d)) / 2 + 2;
           // a jelzőfej az érkezők jobb oldalán, a megállási vonalnál áll
           const px = cx + ux * 9 + uy * off, py = cy + uy * 9 - ux * off;
           const open = green === Sim.groupOf(node, Math.atan2(-uy, -ux));
@@ -748,10 +765,10 @@ const Renderer = (() => {
       for (const [key] of state.roads) {
         const i = key >> 2, x = i % City.W, y = i / City.W | 0;
         if (x < x0 - 1 || x > x1 || y < y0 - 1 || y > y1) continue;
-        const [dx, dy] = DIRS[key & 3], load = Develop.traffic.get(key) || 0;
+        const load = Develop.traffic.get(key) || 0;
         ctx.strokeStyle = scale(1 - load / 6).replace('.62', '.9');
         ctx.lineWidth = Math.max(5, 3 / z);
-        ctx.beginPath(); ctx.moveTo((x + .5) * CELL, (y + .5) * CELL); ctx.lineTo((x + dx + .5) * CELL, (y + dy + .5) * CELL); ctx.stroke();
+        ctx.beginPath(); Curves.trace(ctx, key); ctx.stroke();
       }
     } else if (g[layer]) cells(i => g[layer][i] ? 'rgba(34,197,94,.34)' : null);
   }
@@ -956,7 +973,7 @@ const Renderer = (() => {
   // Megállók, várakozó utasok és a járatok vonala.
   function transit(ctx, z, draft, showLines) {
     const at = ref => {
-      if (state.stops.has(ref)) return Sim.center(ref);
+      if (state.stops.has(ref)) return Curves.at(ref);
       const s = state.structures.get(ref);
       return s ? [(s.x + s.w / 2) * CELL, (s.y + s.h / 2) * CELL] : null;
     };
@@ -971,7 +988,7 @@ const Renderer = (() => {
     };
     if (showLines) state.lines.forEach((l, n) => loop(l.stops, Transit.LINE_COLORS[n % Transit.LINE_COLORS.length], [9, 6], true));
     for (const i of state.stops) {
-      const [x, y] = Sim.center(i);
+      const [x, y] = Curves.at(i);
       pin(ctx, x, y - 9, '#1a73e8', 'M');
       const n = Math.min(8, Transit.waitingAt(i));
       for (let k = 0; k < n; k++) circle(ctx, x - 8 + k * 2.6, y + 9, 1.2, '#37474f');
@@ -1069,24 +1086,24 @@ const Renderer = (() => {
       const i = key >> 2, d = key & 3, [dx, dy] = DIRS[d], len = Math.hypot(dx, dy);
       for (const [node, sx, sy] of [[i, dx, dy], [i + dx + dy * W, -dx, -dy]]) {
         if (!arms.has(node)) arms.set(node, []);
-        arms.get(node).push([sx / len, sy / len, type]);
+        arms.get(node).push([sx / len, sy / len, type, key]);
       }
       const x = i % W, y = i / W | 0;
       if (type === 'walk' || (x + y * (d === 2 ? 1 : 0)) % 3) continue;
-      const side = (x + y) % 2 ? 1 : -1, off = ROADS[type].width / 2 + 2.5;
-      lamps.push([(x + .5) * CELL + dx * CELL / 2 - dy / len * off * side, (y + .5) * CELL + dy * CELL / 2 + dx / len * off * side]);
+      const side = (x + y) % 2 ? 1 : -1, off = City.widthOf(key) / 2 + 2.5, p = Curves.point(key, .5);
+      lamps.push([p.x - p.uy * off * side, p.y + p.ux * off * side]);
     }
-    return (nodesCache = { arms, junctions: [...arms].filter(([n, a]) => a.length > 2 && !state.overpasses.has(n) && !a.some(q => q[2] === 'highway')), lamps });
+    return (nodesCache = { arms, junctions: [...arms].filter(([n, a]) => a.length > 2 && !state.overpasses.has(n) && !Curves.bent(n) && !a.some(q => q[2] === 'highway')), lamps });
   }
   function zebras(ctx, x0, y0, x1, y1) {
     ctx.beginPath();
     for (const [node, arms] of streetNodes().junctions) {
       const x = node % City.W, y = node / City.W | 0;
       if (x < x0 || x > x1 || y < y0 || y > y1) continue;
-      const wide = state.roundabouts.has(node) ? 28 : Math.max(...arms.map(a => ROADS[a[2]].width));
-      for (const [ux, uy, type] of arms) {
+      const wide = state.roundabouts.has(node) ? 28 : Math.max(...arms.map(a => City.widthOf(a[3])));
+      for (const [ux, uy, , key] of arms) {
         if (ux && uy) continue;
-        const w = ROADS[type].width, at = wide / 2 + 3.4, cx = (x + .5) * CELL + ux * at, cy = (y + .5) * CELL + uy * at;
+        const w = City.widthOf(key), at = wide / 2 + 3.4, cx = (x + .5) * CELL + ux * at, cy = (y + .5) * CELL + uy * at;
         for (let t = -w / 2 + 1.1; t <= w / 2 - .9; t += 2) { ctx.moveTo(cx - uy * t - ux * 1.5, cy + ux * t - uy * 1.5); ctx.lineTo(cx - uy * t + ux * 1.5, cy + ux * t + uy * 1.5); }
       }
     }
@@ -1230,14 +1247,35 @@ const Renderer = (() => {
         x += n;
       }
 
-    const { roads, paths } = runs();
+    const { roads, paths, lanes: strips } = runs(), list = visible([x0, y0, x1, y1]);
     stroke(ctx, paths, 7, C.pathEdge);
     stroke(ctx, paths, 5, C.path);
     stroke(ctx, paths, 1.4, C.pathDash, [2, 4], 'butt');
     bridges(ctx);
+    // ahol az ív távolabb kerül a teleknél, a kocsibejáró kinyúlik az útig
+    if (z > .45) {
+      ctx.beginPath();
+      for (const b of list) {
+        const n = Sim.accessNode(keyOf(b));
+        if (n !== null && Curves.bent(n)) { ctx.moveTo(...b.mouth); ctx.lineTo(...Curves.at(n)); }
+      }
+      ctx.lineCap = 'butt'; ctx.lineWidth = 6; ctx.strokeStyle = C.drive; ctx.stroke();
+    }
     // előbb minden szegély, utána minden burkolat: így folytonosak a kereszteződések
     for (const t of ROAD_KEYS) stroke(ctx, roads[t], ROADS[t].width + 3, C[t + 'Edge']);
-    for (const t of ROAD_KEYS) stroke(ctx, roads[t], ROADS[t].width, C[t]);
+    const strip = (g, width, color) => { ctx.lineWidth = width; ctx.strokeStyle = color; ctx.stroke(g.path); };
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (const g of strips) strip(g, g.total + 3, C[g.type + 'Edge']);
+    for (const g of strips) if (g.bike) strip(g, g.total, C.bikeway);
+    for (const t of ROAD_KEYS) {
+      stroke(ctx, roads[t], ROADS[t].width, C[t]);
+      ctx.lineCap = ctx.lineJoin = 'round';
+      for (const g of strips) if (g.type === t) {
+        if (g.bike) strip(g, g.carriage + 1, C.laneEdge);
+        strip(g, g.carriage, g.bus ? C.busLane : C[t]);
+        if (g.bus) { strip(g, g.inner + 1, C.laneEdge); strip(g, g.inner, C[t]); }
+      }
+    }
     if (z > .55) {
       stroke(ctx, roads.side, .5, C.bigMark, [4, 6], 'butt');
       stroke(ctx, roads.big, .9, C.bigMark, [7, 6], 'butt');
@@ -1261,7 +1299,6 @@ const Renderer = (() => {
     ruins(ctx);
 
     const far = z < .45, covered = new Set();
-    const list = visible([x0, y0, x1, y1]);
     if (far) {
       // messziről telkenként egy tömb, éjjel fénypontokkal
       ctx.fillStyle = 'rgba(40,48,72,.2)';
@@ -1528,14 +1565,13 @@ const Renderer = (() => {
     for (const [key, way] of state.oneway) {
       const i = key >> 2, x = i % City.W, y = i / City.W | 0;
       if (x < x0 - 1 || x > x1 + 1 || y < y0 - 1 || y > y1 + 1) continue;
-      const [dx, dy] = DIRS[key & 3], len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len, type = state.roads.get(key);
-      const ax = (x + .5) * CELL, ay = (y + .5) * CELL, l = len * CELL;
+      const type = state.roads.get(key), { x: mx, y: my, ux, uy } = Curves.point(key, .5);
       if (type !== 'street') {
         if (!covers.has(type)) covers.set(type, new Path2D());
-        covers.get(type).moveTo(ax, ay); covers.get(type).lineTo(ax + ux * l, ay + uy * l);
+        Curves.trace(covers.get(type), key);
       }
       if (((key & 3) === 2 ? y : x) % 2) continue;
-      const s = way ? -1 : 1, mx = ax + ux * l / 2, my = ay + uy * l / 2, vx = ux * s, vy = uy * s;
+      const s = way ? -1 : 1, vx = ux * s, vy = uy * s;
       head.moveTo(mx - vx * 4.5, my - vy * 4.5); head.lineTo(mx + vx * 3.5, my + vy * 3.5);
       head.moveTo(mx + vx * .8 - vy * 2.4, my + vy * .8 + vx * 2.4); head.lineTo(mx + vx * 3.6, my + vy * 3.6); head.lineTo(mx + vx * .8 + vy * 2.4, my + vy * .8 - vx * 2.4);
     }
@@ -1549,7 +1585,7 @@ const Renderer = (() => {
   /* --- felüljárók --- */
   // A felső út iránya, a két oldali szakasza és a pályalemez fél hossza.
   function deckOf(node) {
-    const axis = state.overpasses.get(node), arms = City.armsAt(node), upper = arms.filter(a => a.d === axis), widthOf = a => a.type === 'rail' ? 11 : ROADS[a.type].width;
+    const axis = state.overpasses.get(node), arms = City.armsAt(node), upper = arms.filter(a => a.d === axis), widthOf = a => a.type === 'rail' ? 11 : City.widthOf(a.key);
     const under = Math.max(...arms.filter(a => a.d !== axis).map(widthOf)), [x, y] = Sim.center(node);
     return { x, y, axis, upper, half: under / 2 + 6, width: Math.max(...upper.map(widthOf)) };
   }
@@ -1566,8 +1602,11 @@ const Renderer = (() => {
     ctx.restore();
     rect(ctx, -half, -w - 2.4, half * 2, width + 4.8, tone('#9aa0aa'));
     d.upper.sort((a, b) => a.key - b.key).forEach((arm, n) => {     // a két oldal eltérő típusú is lehet
-      const t = arm.type, from = n ? 0 : -half, full = ROADS[t].width, way = state.oneway.get(arm.key);
-      rect(ctx, from - n * .5, -full / 2, half + n * .5, full, C[t]);   // kis átfedés, hogy ne látsszon illesztés
+      const t = arm.type, from = n ? 0 : -half, full = City.widthOf(arm.key), way = state.oneway.get(arm.key), bus = state.busLanes.has(arm.key), bike = state.bikeways.has(arm.key);
+      const slab = (w, color) => rect(ctx, from - n * .5, -w / 2, half + n * .5, w, color);   // kis átfedés, hogy ne látsszon illesztés
+      if (bike) slab(full, C.bikeway);
+      slab(full - (bike ? 4 : 0), bus ? C.busLane : C[t]);
+      if (bus) slab(t === 'multilane' ? 11 : ROADS[t].width - 3, C[t]);
       if (state.snow > .05) rect(ctx, from, -full / 2, half, full, `rgba(245,249,255,${.5 * state.snow})`);
       const line = (v, lw, color, dash) => { ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.lineCap = 'butt'; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(from, v); ctx.lineTo(from + half, v); ctx.stroke(); ctx.setLineDash([]); };
       if (z > .55) {
@@ -1632,17 +1671,16 @@ const Renderer = (() => {
     tramVersion = state.version;
     const path = new Path2D(), arms = new Map(), W = City.W;
     for (const key of state.trams) {
-      const a = key >> 2, [dx, dy] = DIRS[key & 3], b = a + dx + dy * W, len = Math.hypot(dx, dy), type = state.roads.get(key);
+      const a = key >> 2, [dx, dy] = DIRS[key & 3], b = a + dx + dy * W, type = state.roads.get(key);
       if (!type) continue;
       const off = Sim.LANES[type][0];
-      for (const [n, ux, uy] of [[a, dx / len, dy / len], [b, -dx / len, -dy / len]]) {
+      const trims = new Map([a, b].map(n => [n, Curves.bent(n) ? 0 : 7]));   // az íven a sín megszakítás nélkül fut
+      for (const n of [a, b]) {
         if (!arms.has(n)) arms.set(n, []);
-        const [cx, cy] = Sim.center(n), x = cx + ux * 7, y = cy + uy * 7;
         // out: a csomópontból kifelé, in: befelé vezető vágány
-        arms.get(n).push({ out: [x - uy * off, y + ux * off], in: [x + uy * off, y - ux * off] });
+        arms.get(n).push({ out: Curves.lane(key, n, off, trims.get(n))[0], in: Curves.lane(key, n, -off, trims.get(n))[0] });
       }
-      const [ax, ay] = Sim.center(a), [bx, by] = Sim.center(b), ux = dx / len, uy = dy / len;
-      for (const s of [off, -off]) { path.moveTo(ax + ux * 7 - uy * s, ay + uy * 7 + ux * s); path.lineTo(bx - ux * 7 - uy * s, by - uy * 7 + ux * s); }
+      for (const s of [off, -off]) Curves.lane(key, a, s, trims.get(a), trims.get(b)).forEach(([x, y], n) => n ? path.lineTo(x, y) : path.moveTo(x, y));
     }
     for (const list of arms.values())
       for (const p of list) for (const q of list) if (p !== q || list.length === 1) { path.moveTo(...p.in); path.lineTo(...q.out); }
@@ -1687,7 +1725,7 @@ const Renderer = (() => {
   }
   function tramStops(ctx) {
     for (const i of state.tramStops) {
-      const [x, y] = Sim.center(i);
+      const [x, y] = Curves.at(i);
       pin(ctx, x, y - 9, '#be123c', 'V');
       const n = Math.min(8, Lines.waitingAt(i));
       for (let k = 0; k < n; k++) circle(ctx, x - 8 + k * 2.6, y + 9, 1.2, '#37474f');
@@ -1858,8 +1896,8 @@ const Renderer = (() => {
       if (City.wet(key)) { segment(railDeck, key); piers.push(key); }
     }
     let wide = false;
-    for (const [key, type] of state.roads)
-      if (City.wet(key)) { segment(roadDeck, key); piers.push(key); wide = Math.max(wide, ROADS[type].width); }
+    for (const key of state.roads.keys())
+      if (City.wet(key)) { Curves.trace(roadDeck, key); piers.push(key); wide = Math.max(wide, City.widthOf(key)); }
     // hídszakaszok a hajók fölé rajzoláshoz: kezdőpont, irány, hossz, fél szélesség
     const decks = [], deck = (key, w) => {
       const i = key >> 2, [dx, dy] = DIRS[key & 3], len = Math.hypot(dx, dy);
@@ -1867,7 +1905,7 @@ const Renderer = (() => {
     };
     for (const key of state.rails) if (City.wet(key)) deck(key, 17);
     for (const key of state.paths) if (City.wet(key)) deck(key, 7);
-    for (const key of state.roads.keys()) if (City.wet(key)) deck(key, (wide || 8) + 7);
+    for (const key of state.roads.keys()) if (City.wet(key)) deck(key, (wide || 8) + (Curves.arc(key) ? 19 : 7));
     return (railCache = { track, roadDeck, railDeck, decks, piers, width: wide || 8 });
   }
 
@@ -1934,6 +1972,20 @@ const Renderer = (() => {
 
   // Jobbra tartás: a menetirány szerinti jobb oldalon haladnak a járművek.
   function arrows(ctx, r) {
+    if (r.pts) {                                     // ívenként két nyíl, a sáv ívén
+      ctx.strokeStyle = C.arrow; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
+      ctx.beginPath();
+      r.keys.forEach((key, n) => {
+        if (n % 2) return;
+        const { x, y, ux, uy } = Curves.point(key, .5);
+        for (const s of [1, -1]) {
+          const px = x - uy * s * 7.3, py = y + ux * s * 7.3, ax = ux * s, ay = uy * s;
+          ctx.moveTo(px - ax * 2.5 - ay * 2.5, py - ay * 2.5 + ax * 2.5); ctx.lineTo(px + ax * 1.5, py + ay * 1.5); ctx.lineTo(px - ax * 2.5 + ay * 2.5, py - ay * 2.5 - ax * 2.5);
+        }
+      });
+      ctx.stroke();
+      return;
+    }
     const len = Math.hypot(r.x2 - r.x1, r.y2 - r.y1), ux = (r.x2 - r.x1) / len, uy = (r.y2 - r.y1) / len;
     ctx.strokeStyle = C.arrow; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
     ctx.beginPath();
@@ -1987,7 +2039,7 @@ const Renderer = (() => {
     labelRuns = roads;
     labelCache = [];
     const placed = new Map();
-    for (const r of ROAD_KEYS.flatMap(t => roads[t]).sort((a, b) => b.n - a.n || a.key - b.key)) {
+    for (const r of ROAD_KEYS.flatMap(t => roads[t].filter(r => !r.pts)).sort((a, b) => b.n - a.n || a.key - b.key)) {
       const highway = r.type === 'highway', name = Streets.nameOf(r.key), id = Streets.idOf(r.key);
       ctx.font = labelFont(r.type);
       const at = freeSpot(r, highway ? 20 : ctx.measureText(name).width);
@@ -2000,15 +2052,44 @@ const Renderer = (() => {
       if (a > Math.PI / 2 + .01) a -= Math.PI;
       labelCache.push({ x, y, a, name, type: r.type });
     }
+    for (const r of ROAD_KEYS.flatMap(t => roads[t].filter(r => r.pts))) bowed(ctx, r, placed);
     return labelCache;
+  }
+  // Íven a betűk egyenként követik az út vonalát.
+  function bowed(ctx, r, placed) {
+    const key = r.keys[r.keys.length >> 1], name = Streets.nameOf(key), id = Streets.idOf(key), highway = r.type === 'highway';
+    let pts = r.pts;
+    if (pts[0][0] > pts[pts.length - 1][0] + .01) pts = [...pts].reverse();
+    const cum = [0];
+    for (let n = 1; n < pts.length; n++) cum.push(cum[n - 1] + Math.hypot(pts[n][0] - pts[n - 1][0], pts[n][1] - pts[n - 1][1]));
+    ctx.font = labelFont(r.type);
+    const total = cum[cum.length - 1], width = highway ? 20 : ctx.measureText(name).width;
+    if (total < width + 16) return;
+    let n = 1;
+    const spot = s => {
+      while (n < pts.length - 1 && cum[n] < s) n++;
+      const [ax, ay] = pts[n - 1], [bx, by] = pts[n], t = (s - cum[n - 1]) / (cum[n] - cum[n - 1]);
+      return { x: ax + (bx - ax) * t, y: ay + (by - ay) * t, a: Math.atan2(by - ay, bx - ax) };
+    };
+    const chars = highway ? null : [...name].map((c, k) => { const w = ctx.measureText(name.slice(0, k)).width; return { c, ...spot((total - width) / 2 + w + ctx.measureText(c).width / 2) }; });
+    n = 1;
+    const middle = spot(total / 2), mine = placed.get(id) || [];
+    if (mine.some(([px, py]) => Math.hypot(px - middle.x, py - middle.y) < LABEL_GAP)) return;
+    placed.set(id, [...mine, [middle.x, middle.y]]);
+    labelCache.push({ x: middle.x, y: middle.y, a: 0, name, type: r.type, chars });
   }
   function labels(ctx, x0, y0, x1, y1) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    for (const { x, y, a, name, type } of labelSpots(ctx)) {
+    for (const { x, y, a, name, type, chars } of labelSpots(ctx)) {
       if (x < (x0 - 6) * CELL || y < (y0 - 6) * CELL || x > (x1 + 7) * CELL || y > (y1 + 7) * CELL) continue;
       ctx.font = labelFont(type);
+      if (chars) {
+        ctx.strokeStyle = C.halo; ctx.lineWidth = 2.5; ctx.fillStyle = C.label;
+        for (const draw of ['strokeText', 'fillText']) for (const q of chars) { ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.a); ctx[draw](q.c, 0, .5); ctx.restore(); }
+        continue;
+      }
       ctx.save();
       ctx.translate(x, y);
       if (type === 'highway') {
@@ -2033,13 +2114,12 @@ const Renderer = (() => {
     for (const key of snowy || icy ? state.roads.keys() : state.potholes) {
       const i = key >> 2, x = i % City.W, y = i / City.W | 0;
       if (x < x0 - 1 || x > x1 || y < y0 - 1 || y > y1) continue;
-      const [dx, dy] = DIRS[key & 3], ax = (x + .5) * CELL, ay = (y + .5) * CELL, bx = ax + dx * CELL, by = ay + dy * CELL;
       const path = snowy && Seasons.snowOn(key) > .1 ? snow : icy && !Seasons.salt(key) ? ice : null;
-      if (path) { path.moveTo(ax, ay); path.lineTo(bx, by); }
+      if (path) Curves.trace(path, key);
       if (state.potholes.has(key)) {
         for (let n = 0; n < 3; n++) {
-          const t = .25 + n * .25;
-          circle(ctx, ax + (bx - ax) * t + (hash(key, 130 + n) - .5) * 5, ay + (by - ay) * t + (hash(key, 133 + n) - .5) * 5, 1.4 + hash(key, 136 + n) * 1.4, 'rgba(60,52,45,.8)');
+          const p = Curves.point(key, .25 + n * .25);
+          circle(ctx, p.x + (hash(key, 130 + n) - .5) * 5, p.y + (hash(key, 133 + n) - .5) * 5, 1.4 + hash(key, 136 + n) * 1.4, 'rgba(60,52,45,.8)');
         }
       }
     }
@@ -2107,12 +2187,12 @@ const Renderer = (() => {
     if (p.kind === 'line') {
       const pts = p.points || City.line(p.a, p.b);
       ctx.beginPath();
-      for (const [x, y] of pts) ctx.lineTo((x + .5) * CELL, (y + .5) * CELL);
+      for (const [x, y] of Curves.smooth(pts)) ctx.lineTo(x, y);
       ctx.lineCap = ctx.lineJoin = 'round';
       ctx.lineWidth = p.width;
-      ctx.strokeStyle = '#1a73e8';
+      ctx.strokeStyle = p.color || '#1a73e8';
       ctx.stroke();
-      if (p.points && pts.length > 1) {                 // egyirányúsítás: fehér nyilak a húzás irányába
+      if (p.arrows && pts.length > 1) {                 // egyirányúsítás: fehér nyilak a húzás irányába
         ctx.globalAlpha = 1; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6;
         ctx.beginPath();
         for (let n = 1; n < pts.length; n++) {

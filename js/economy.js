@@ -51,6 +51,7 @@ const Economy = (() => {
 
   /* --- építési költség --- */
   const RAIL = [300, 20];          // sín: építés, havi fenntartás
+  const LANE = { busLanes: [120, 1.5], bikeways: [80, 1] };
   const TRAM = [250, 7], TUNNEL = [1200, 22], TRAM_STOP = 400;
   const span = key => City.wet(key) ? 5 : 1;   // a híd ötször drágább
   // Mennyibe került, ami a korábbi állapot (before) óta épült?
@@ -67,6 +68,7 @@ const Economy = (() => {
     for (const i of state.tramStops) if (!before.tramStops.has(i)) cost += TRAM_STOP;
     for (const i of state.roundabouts) if (!before.roundabouts.has(i)) cost += ROUNDABOUT;
     for (const i of state.overpasses.keys()) if (!before.overpasses.has(i)) cost += OVERPASS;
+    for (const kind of ['busLanes', 'bikeways']) for (const key of state[kind]) if (!before[kind].has(key)) cost += LANE[kind][0] * span(key);
     for (const [key, way] of state.oneway) if (before.oneway.get(key) !== way) cost += ONEWAY;
     for (const [i, type] of state.zones) if (before.zones.get(i) !== type) cost += ZONE;
     for (const [i, s] of state.structures) if (before.structures.get(i) !== s) cost += BUILD[s.kind][0];
@@ -75,6 +77,10 @@ const Economy = (() => {
     return cost;
   }
   // előnézethez
+  const lanePrice = (points, kind) => {
+    const keys = City.edgesOf(points).filter(k => City.takes[kind](state.roads.get(k)));
+    return keys.reduce((s, k) => s + (state[kind].has(k) ? 0 : LANE[kind][0] * span(k)), 0);
+  };
   function roadPrice(points, type) {
     let cost = 0;
     for (let n = 1; n < points.length; n++) {
@@ -170,6 +176,7 @@ const Economy = (() => {
     for (const [key, type] of state.roads) if (!state.fixed.has(key)) roads += ROAD[type][1] * span(key);
     for (const key of state.rails) roads += RAIL[1] * span(key);
     for (const key of state.trams) roads += TRAM[1] * span(key);
+    for (const kind of ['busLanes', 'bikeways']) for (const key of state[kind]) roads += LANE[kind][1] * span(key);
     roads += state.tunnels.size * TUNNEL[1] + state.tramStops.size * 12 + state.roundabouts.size * 30 + state.overpasses.size * 60;
     roads += state.paths.size * ROAD.walk[1] + state.lights.size * 20 + state.stops.size * 10;
     for (const s of state.structures.values()) buildings += BUILD[s.kind][1];
@@ -226,7 +233,7 @@ const Economy = (() => {
   Sim.extensions.push({ update, reset: () => { report = null; warned = false; } });
 
   return {
-    START, LOAN_STEP, LOAN_MAX, fresh, restore, price, roadPrice, zonePrice, itemPrice, upkeep, afford, charge, refund,
+    START, LOAN_STEP, LOAN_MAX, fresh, restore, price, roadPrice, lanePrice, zonePrice, itemPrice, upkeep, afford, charge, refund,
     allows, started, borrow, repay, setTax, enableCreative,
     get creative() { return creative(); },
     get money() { return eco().money; },
