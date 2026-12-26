@@ -1,0 +1,59 @@
+plugins { id 'com.android.application' }
+
+def game = rootProject.file('../..')                       // a tároló gyökere: index.html, css, js
+
+// A verzió a játék változásnaplójából jön, így nem kell külön léptetni.
+def gameVersion = (new File(game, 'js/changelog.js').getText('UTF-8') =~ /version: '([\d.]+)'/)[0][1]
+def digits = (gameVersion.tokenize('.')*.toInteger() + [0, 0, 0]).take(3)
+def shell = 1                                              // a héj (Java-kód) kiadása azonos játékverzión belül: 1–99
+
+def keys = new Properties()
+def keyFile = rootProject.file('keystore.properties')
+if (keyFile.exists()) keyFile.withInputStream { keys.load(it) }
+
+android {
+    namespace 'io.github.galandras12.citysimulator'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'io.github.galandras12.citysimulator'
+        minSdk 26
+        targetSdk 36
+        versionName gameVersion
+        versionCode((digits[0] * 10000 + digits[1] * 100 + digits[2]) * 100 + shell)
+    }
+    signingConfigs {
+        if (keyFile.exists()) release {
+            storeFile rootProject.file(keys.storeFile)
+            storePassword keys.storePassword
+            keyAlias keys.keyAlias
+            keyPassword keys.keyPassword
+        }
+    }
+    buildTypes {
+        release { signingConfig keyFile.exists() ? signingConfigs.release : signingConfigs.debug }
+    }
+    compileOptions { sourceCompatibility 17; targetCompatibility 17 }
+}
+
+// A játék fájljai fordításkor kerülnek az alkalmazásba.
+abstract class CopyGame extends DefaultTask {
+    @InputFiles @PathSensitive(PathSensitivity.RELATIVE) abstract ConfigurableFileCollection getSource()
+    @OutputDirectory abstract DirectoryProperty getOutput()
+    @Internal abstract DirectoryProperty getRoot()
+    @Inject abstract FileSystemOperations getFiles()
+    @TaskAction void run() {
+        files.sync { from(root) { include 'index.html', 'css/**', 'js/**' }; into output.dir('game') }
+    }
+}
+def copyGame = tasks.register('copyGame', CopyGame) {
+    root = game
+    source.from(fileTree(game) { include 'index.html', 'css/**', 'js/**' })
+}
+androidComponents.onVariants(androidComponents.selector().all()) { it.sources.assets.addGeneratedSourceDirectory(copyGame) { t -> t.output } }
+
+// ./gradlew apk → App/CitySimulator.apk
+tasks.register('apk') {
+    dependsOn 'assembleRelease'
+    def built = layout.buildDirectory.file('outputs/apk/release/app-release.apk'), target = rootProject.file('../CitySimulator.apk')
+    doLast { target.bytes = built.get().asFile.bytes }
+}

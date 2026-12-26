@@ -1,0 +1,7 @@
+.gradle/
+build/
+local.properties
+# aláíró kulcs: soha ne kerüljön a nyilvános tárolóba
+keystore.properties
+*.jks
+*.keystore

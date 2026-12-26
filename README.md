@@ -3,6 +3,8 @@
 Böngészős (HTML5 Canvas) várostervező játék Google Maps-szerű térképpel.
 Nincs build lépés és külső függőség.
 
+**Androidra:** telepíthető, internet nélkül futó változat: [`App/CitySimulator.apk`](App/) (leírás: [App/README.md](App/README.md)).
+
 ## Funkciók
 
 - **Utak:** kis utca, mellékút, nagy út, főút, többsávos út, kétirányú autópálya, járda

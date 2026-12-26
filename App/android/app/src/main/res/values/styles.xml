@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#e8eddb</color>
+    <style name="App" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#4f46e5</item>
+        <item name="android:windowBackground">@color/ground</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+    <string name="old">A játékhoz újabb Android System WebView kell. Frissítsd a Play Áruházban, majd indítsd újra.\n\nThe game needs a newer Android System WebView. Please update it in the Play Store and restart.</string>
+    <string name="crashed">A megjelenítő többször leállt. A városod az utolsó automatikus mentésig megvan: indítsd újra a játékot.\n\nThe display engine stopped several times. Your city is kept up to the last autosave: please restart the game.</string>
+    <string name="nothing">Nincs alkalmazás, amely ezt megnyitná. / No app can open this.</string>
+</resources>

@@ -1214,7 +1214,7 @@
     $('creativeDialog').returnValue = '';
     $('creativeDialog').showModal();
   }
-  $('creativeSave').addEventListener('click', () => { save(); $('creativeSaved').textContent = t('savedShort'); });
+  $('creativeSave').addEventListener('click', () => { save(); if (!window.AndroidApp) $('creativeSaved').textContent = t('savedShort'); });
   $('creativeDialog').addEventListener('close', () => {
     if ($('creativeDialog').returnValue !== 'ok') return;
     Economy.enableCreative();
@@ -1870,12 +1870,19 @@
     hint(message);
   }
 
+  let savedAs = '';
+  // Az Android-alkalmazásban a rendszer kérdezi meg, hova kerüljön a fájl; az eredményt esemény jelzi.
+  window.addEventListener('appsaved', e => {
+    Report.log('save file in app', e.detail ? 'ok' : 'failed');
+    hint(e.detail ? t('saved', { file: savedAs }) : t('appSaveFailed'), 5000);
+  });
   function save() {
-    const blob = new Blob([City.saveText()], { type: 'application/json' });
+    const text = City.saveText(), safe = state.name.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'varos';
+    savedAs = `${safe}-${new Date().toISOString().slice(0, 10)}.citysim.json`;
+    if (window.AndroidApp) { window.AndroidApp.save(savedAs, text); return; }
     const a = document.createElement('a');
-    const safe = state.name.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'varos';
-    a.href = URL.createObjectURL(blob);
-    a.download = `${safe}-${new Date().toISOString().slice(0, 10)}.citysim.json`;
+    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    a.download = savedAs;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -2000,7 +2007,7 @@
         browser: navigator.userAgent,
         viewport: `${width}×${height} @${dpr}x`,
         touch: navigator.maxTouchPoints > 0,
-        'served from': location.protocol === 'file:' ? 'local file' : location.host,
+        'served from': window.AndroidApp ? 'Android app' : location.protocol === 'file:' ? 'local file' : location.host,
         'frame time ms (avg / worst recent)': `${frameAvg.toFixed(0)} / ${frameMax.toFixed(0)}`,
       },
       game: {
@@ -2086,7 +2093,7 @@
     $('bugDialog').showModal();
   });
   $('bugText').addEventListener('input', updateReport);
-  $('bugSave').addEventListener('click', () => { save(); $('bugStatus').textContent = t('bugSaved'); });
+  $('bugSave').addEventListener('click', () => { save(); if (!window.AndroidApp) $('bugStatus').textContent = t('bugSaved'); });
   $('bugCopy').addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(Report.compose($('bugText').value, snapshot));
@@ -2116,7 +2123,7 @@
     if (k === '+' || k === '-') { zoomAt(width / 2, height / 2, k === '+' ? 1.3 : 1 / 1.3); return; }
     if (k === ' ') { if (e.target.tagName !== 'BUTTON') { spaceDown = true; e.preventDefault(); } return; }
     if (k === 'enter' && pending && e.target.tagName !== 'BUTTON') { confirmPending(); return; }
-    if (k === 'escape') { clearPending(); cancelDrag(); closeMenu(); stopFollow(); if (lineDraft || tool.ward) select(TOOLS[0]); return; }
+    if (k === 'escape') { clearPending(); cancelDrag(); closeMenu(); $('inspector').hidden = true; stopFollow(); if (lineDraft || tool.ward) select(TOOLS[0]); return; }
     if (k === 'p') { $('pause').click(); return; }
     if (k === 'h') { const all = !(compact.info && compact.dock); setCompact('info', all); setCompact('dock', all); return; }
     const item = TOOLS.find(x => x.key === k);
