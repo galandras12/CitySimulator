@@ -261,12 +261,101 @@ const Lots = (() => {
     if (r() < .5) p.deco.push({ kind: 'chimney', u: main.u + main.w - 6, v: main.v + 6, r: 3.5 });
   }
 
-  /* Közlekedési épületek alaprajza és beállói. */
+  // Parkolók és közművek alaprajza; false, ha a fajta máshol készül.
+  function extraPlan(p, kind, L, D, front, back) {
+    const l = -L / 2, part = (u, v, w, h, k = 'main') => p.parts.push({ u, v, w, h, k });
+    const deco = (k, u, v, extra) => p.deco.push({ kind: k, u, v, ...extra });
+    const flat = k => { p.ground[0] = { ...p.ground[0], k }; };
+    if (kind.startsWith('park')) {
+      for (let v = front - 14; v > back + 6; v -= 22)
+        for (let u = l + 3; u + 7 <= L / 2 - 2; u += 7) {
+          deco('stall', u, v - 5, { h: 10 });
+          p.slots.push({ u: u + 3.5, v, a: -Math.PI / 2 });
+        }
+      return true;
+    }
+    if (kind === 'garage' || kind === 'underground') {
+      if (kind === 'garage') {
+        part(l + 3, back + 3, L - 6, D - 12);
+        for (let v = back + 10; v < front - 14; v += 9) deco('roof', l + 7, v, { w: L - 14 });
+      } else {
+        part(-9, front - 16, 18, 12, 'annex');        // lehajtó
+        for (const du of [-14, 14]) deco('tree', du, back + 10, { r: 5 });
+      }
+      for (let n = 0; n < (kind === 'garage' ? 60 : 80); n++) p.slots.push({ u: 0, v: front - 12, a: -Math.PI / 2, hidden: true });
+      return true;
+    }
+    switch (kind) {
+      case 'solar':
+        flat('yard');
+        for (let v = back + 4; v + 7 < front - 2; v += 11)
+          for (let u = l + 4; u + 12 <= L / 2 - 3; u += 14) deco('panel', u, v, { w: 12, h: 7 });
+        return true;
+      case 'wind':
+        flat('yard');
+        deco('turbine', 0, 0, { r: 20 });
+        return true;
+      case 'gas':
+        part(l + 6, back + 8, L * .45, D * .5);
+        for (const n of [0, 1]) deco('tank', L / 2 - 17, back + 17 + n * 24, { r: 10 });
+        deco('chimney', l + 16, front - 16, { r: 4 });
+        return true;
+      case 'coal':
+        part(l + 6, back + 6, L * .5, D * .55);
+        for (const n of [0, 1]) deco('chimney', l + 14 + n * 14, front - 16, { r: 5, smoke: true });
+        deco('pile', L / 2 - 22, back + 20, { r: 14, color: '#37373a' });
+        deco('pile', L / 2 - 16, front - 20, { r: 10, color: '#2b2b2e' });
+        return true;
+      case 'nuclear':
+        flat('yard');
+        part(l + 8, back + 40, L * .4, D - 52);
+        for (const n of [0, 1]) deco('cooling', L / 2 - 30 - n * 46, back + 28, { r: 20 });
+        deco('tank', l + 26, back + 22, { r: 12 });
+        return true;
+      case 'hydro':
+        p.ground.length = 0;                          // a víz látszódjon alatta
+        part(l + 1, -7, L - 2, 14);
+        for (let u = l + 8; u < L / 2 - 6; u += 12) part(u, -10, 5, 20, 'annex');
+        return true;
+      case 'pumpGround':
+      case 'pumpRiver':
+        part(-14, back + 8, 28, 18);
+        deco('tank', 0, front - 12, { r: 6, color: '#4fc3f7' });
+        return true;
+      case 'tower':
+        flat('yard');
+        deco('tank', 0, 0, { r: 17, color: '#81d4fa' });
+        return true;
+      case 'treatment':
+        part(l + 5, front - 24, 30, 16);
+        for (const [u, v] of [[l + 18, back + 18], [L / 2 - 18, back + 18], [L / 2 - 18, front - 20]]) deco('tank', u, v, { r: 13, color: '#4fc3f7' });
+        return true;
+      case 'wasteDepot':
+        part(l + 5, back + 5, L - 10, 20);
+        for (let n = 0; n < 3; n++) p.slots.push({ u: l + 16 + n * 20, v: front - 16, a: -Math.PI / 2 });
+        for (const s of p.slots) deco('stall', s.u - 8, s.v - 12, { h: 22 });
+        return true;
+      case 'landfill':
+        flat('yard');
+        for (let n = 0; n < 9; n++) deco('pile', l + 18 + (n % 4) * 26 + (n % 3) * 3, back + 18 + (n / 4 | 0) * 22, { r: 11, color: ['#8d7b68', '#7a6f63', '#9a8c78'][n % 3] });
+        part(L / 2 - 22, front - 18, 16, 12, 'annex');
+        return true;
+      case 'recycling':
+        part(l + 5, back + 5, L - 10, D * .5);
+        ['#1e88e5', '#43a047', '#fdd835', '#8d6e63'].forEach((color, n) => deco('bin', l + 8 + n * 15, front - 20, { color }));
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /* Közlekedési és közmű épületek alaprajza, beállói. */
   function structurePlan(s) {
     const along = s.dir < 2 ? s.w : s.h, deep = s.dir < 2 ? s.h : s.w;
     const L = along * C, D = deep * C, front = D / 2, back = -D / 2;
     const p = { L, D, along, deep, ground: [], parts: [], deco: [], windows: [], slots: [], door: null, dock: null, pin: null, drive: { u: 0, v: front - 5 } };
     p.ground.push({ ...box(-L / 2 + 1, back + 1, L / 2 - 1, front), k: 'parking' });
+    if (extraPlan(p, s.kind, L, D, front, back)) return p;
     if (s.kind === 'taxi') {
       p.parts.push(box(-L / 2 + 4, back + 3, L / 2 - 4, back + 15));
       for (let n = 0; n < 3; n++) {

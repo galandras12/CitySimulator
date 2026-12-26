@@ -208,3 +208,16 @@ body.night .tool[aria-pressed="true"], body.night .primary { background: var(--g
   #stats span { padding: 0 6px; }
   .round { width: 44px; height: 44px; }
 }
+
+/* ===== 0.5: közművek ===== */
+.tool .art { font-size: 22px; line-height: 1; }
+#stats .bad, #utilPanel .bad { background: rgba(239,68,68,.18); color: #dc2626; }
+#utilPanel .bad { border-radius: 8px; padding: 0 5px; }
+#utilPanel { position: fixed; left: var(--gap); bottom: calc(var(--toolbar-h) + var(--safe-b) + var(--gap) + 34px); width: min(290px, calc(100vw - 80px)); padding: 10px 14px; z-index: 2; font-size: 12px; }
+#utilPanel p { margin: 2px 0; }
+#utilPanel .note { color: var(--muted); font-size: 11px; }
+#utilPanel .note:empty { display: none; }
+body.night #stats .bad, body.night #utilPanel .bad { color: #fca5a5; }
+@media (max-width: 600px), (max-height: 500px) { #utilPanel { font-size: 11px; padding: 7px 10px; max-height: 26vh; overflow: auto; } }
+#tabs { overflow-x: auto; scrollbar-width: none; flex: 0 0 auto; }
+@media (max-width: 600px) { #tabs { justify-content: flex-start; gap: 2px; } .tab { padding: 3px 7px; font-size: 10.5px; } }

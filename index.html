@@ -22,6 +22,9 @@
       <span data-i18n-title="walkers">🚶 <b id="statWalk">0</b></span>
       <span data-i18n-title="visitors">🧳 <b id="statVisitors">0</b></span>
       <span data-i18n-title="parking">🅿️ <b id="statParking">0/0</b></span>
+      <span id="powerChip" data-i18n-title="powerStat">⚡ <b id="statPower">0</b></span>
+      <span id="waterChip" data-i18n-title="waterStat">💧 <b id="statWater">0</b></span>
+      <span id="problemChip" data-i18n-title="problemStat" class="bad" hidden>❗ <b id="statProblems">0</b></span>
       <span id="waitingChip" data-i18n-title="waiting" hidden>📦 <b id="statWaiting">0</b></span>
     </div>
     <div id="clock">
@@ -80,6 +83,16 @@
     <div class="actions"><button id="lineSave" class="primary" data-i18n="lineSave"></button><button id="lineClear" data-i18n="lineClear"></button></div>
     <ul id="lineList"></ul>
     <p id="lineNote" class="note"></p>
+  </div>
+
+  <div id="utilPanel" class="card" hidden>
+    <p>⚡ <b data-i18n="powerTitle"></b> <b id="utilPower"></b></p>
+    <p class="note" id="utilSources"></p>
+    <p>💧 <b data-i18n="waterTitle"></b> <b id="utilWater"></b></p>
+    <p class="note" id="utilWaterParts"></p>
+    <p>🚛 <b data-i18n="wasteTitle"></b> <b id="utilTrash"></b></p>
+    <p class="note" id="utilTrashNote"></p>
+    <p class="note" id="utilProblems"></p>
   </div>
 
   <nav id="dock" class="card" data-i18n-aria="toolbar">
@@ -175,6 +188,7 @@
   <script src="js/lots.js"></script>
   <script src="js/sim.js"></script>
   <script src="js/transit.js"></script>
+  <script src="js/utility.js"></script>
   <script src="js/render.js"></script>
   <script src="js/ui.js"></script>
 </body>

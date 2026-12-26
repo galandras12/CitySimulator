@@ -14,6 +14,8 @@ Nincs build lépés és külső függőség.
 - **Animált építkezés:** a kijelölt zónában a házak fokozatosan, daruval épülnek fel
 - **Bevezető autópálya:** a lakosok a térkép széléről költöznek be; turisták és teherforgalom is erre érkezik
 - **Parkolás:** véges számú hely, látható parkoló autók
+- **Közművek:** erőművek, vízellátás, szemétszállítás, panaszbuborékok
+- **Parkolók, parkolóházak, mélygarázs; közlekedési lámpák**
 - **Gyalogosok, kerékpárosok, taxi és busz** (depó, állomás, megállók, szerkeszthető járatok)
 - **Autós forgalom:** a lakók a házaktól az üzletekig és gyárakig autóznak; egy autó végig követhető
 - **Nappal és éjszaka** (egy nap 4 perc), éjjel csak az otthon lévő, ébren lévő lakók ablaka világít

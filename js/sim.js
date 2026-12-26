@@ -19,7 +19,12 @@ const Sim = (() => {
   let movers = [];                // minden mozgó: jármű, gyalogos, kerékpáros
   let visitors = [];
   let graph = new Map(), routes = new Map(), access = new Map(), gateways = [];
+  let lightAxis = new Map(), traffic = new Map();
   let seenVersion = -1, instantNext = true, nextVisitor = 10;
+  const DRIVING = ['car', 'truck', 'taxi', 'bus', 'garbage'];
+  const LENGTHS = { sedan: 9.4, hatch: 7.8, wagon: 10, suv: 9.4, pickup: 10.4, taxi: 9.4, van: 11, truck: 15, semi: 22, bus: 20, garbage: 14 };
+  const PARKING = new Set(['parkSmall', 'parkMedium', 'parkLarge', 'garage', 'underground']);
+  const PARKING_REACH = 14;       // ennyi mezőn belül keres nyilvános parkolót
   const extensions = [];          // transit.js: { sync, update, reset }
 
   const rnd = (a, b) => a + Math.random() * (b - a);
@@ -131,10 +136,27 @@ const Sim = (() => {
     if (person.slot) person.slot.car = null;
     person.slot = null;
   }
+  // A cél saját parkolója, ha tele van, a legközelebbi nyilvános parkoló.
+  function findParking(dest) {
+    const b = buildings.get(dest), own = b && freeSlot(b);
+    if (own) return { key: dest, slot: own };
+    const node = accessNode(dest);
+    if (node === null) return null;
+    let best = null, bestD = PARKING_REACH;
+    for (const [key, s] of state.structures) {
+      if (!PARKING.has(s.kind)) continue;
+      const lot = buildings.get(key), n = accessNode(key), slot = lot && freeSlot(lot);
+      if (!slot || n === null) continue;
+      const d = Math.hypot(n % City.W - node % City.W, (n / City.W | 0) - (node / City.W | 0));
+      if (d <= bestD) { best = { key, slot }; bestD = d; }
+    }
+    return best;
+  }
+
   function parkingUsage() {
     let used = 0, total = 0;
     for (const b of buildings.values()) {
-      if (!b.done || b.type === 'res') continue;
+      if (!b.done || b.type === 'res' || (b.structure && !PARKING.has(b.type))) continue;
       total += b.slots.length;
       for (const s of b.slots) if (s.car) used++;
     }
@@ -162,7 +184,19 @@ const Sim = (() => {
         }
     }
     gateways = [...edgeNodes];     // a térkép szélére futó autópályák: ide érkeznek kívülről
+    lightAxis = new Map();
+    for (const n of state.lights) {
+      const e = (graph.get(n) || [])[0];
+      if (e) lightAxis.set(n, Math.atan2((e.to / W | 0) - (n / W | 0), e.to % W - n % W));
+    }
   }
+
+  // Melyik irány kap zöldet: 0 vagy 1; -1 = mindkettő piros (átváltás).
+  function greenGroup(node) {
+    const t = (now + hash(node, 90) * 14) % 14;
+    return t < 6 ? 0 : t < 7 ? -1 : t < 13 ? 1 : -1;
+  }
+  const groupOf = (node, angle) => Math.abs(Math.cos(angle - lightAxis.get(node))) > .72 ? 0 : 1;
 
   // Az a közúti csomópont, amelyre az épület kapuja nyílik.
   function accessNode(i) {
@@ -248,6 +282,7 @@ const Sim = (() => {
       const v = foot ? FOOT_SPEED[kind] : SPEED[step.type], trim = Math.min(7, len / 3);
       for (const [px, py, s] of [[ax, ay, trim], [bx, by, -trim]])
         pts.push({ x: px + ux * s - uy * off, y: py + uy * s + ux * off, v });
+      if (!foot) Object.assign(pts[pts.length - 1], { node: step.node, heading: Math.atan2(uy, ux) });  // megállási vonal
       node = step.node;
     }
     pts.push({ x: endPos[0], y: endPos[1], v: foot ? FOOT_SPEED[kind] : 1.4 });
@@ -264,7 +299,7 @@ const Sim = (() => {
     const mover = {
       kind, ...rest, route, start: from, end: to, lane,
       pts: path(startPos || center(from), from, route, endPos || center(to), kind, lane),
-      seg: 0, t: 0, factor: rnd(.85, 1.15), done: false, angle: 0,
+      seg: 0, t: 0, factor: rnd(.85, 1.15), flow: 1, stuck: 0, ignoreUntil: 0, done: false, angle: 0,
     };
     [mover.x, mover.y] = [mover.pts[0].x, mover.pts[0].y];
     movers.push(mover);
@@ -283,9 +318,16 @@ const Sim = (() => {
       const a = mover.pts[mover.seg], b = mover.pts[mover.seg + 1];
       if (!b) { finish(mover); return; }
       const len = Math.hypot(b.x - a.x, b.y - a.y) || .001;
-      const speed = b.v * CELL * mover.factor, need = (len - mover.t) / speed;
-      if (need <= left) { left -= need; mover.seg++; mover.t = 0; }
-      else { mover.t += speed * left; left = 0; }
+      const speed = b.v * CELL * mover.factor * mover.flow;
+      // piros lámpánál a megállási vonalnál vár (aki már túljutott rajta, továbbmegy)
+      let limit = len;
+      if (b.node !== undefined && lightAxis.has(b.node) && greenGroup(b.node) !== groupOf(b.node, b.heading)) {
+        const line = Math.max(0, len - (LENGTHS[mover.body] || 9) / 2);
+        if (mover.t <= line + .5) limit = line;
+      }
+      if (speed <= 0) left = 0;
+      else if (limit === len && (len - mover.t) / speed <= left) { left -= (len - mover.t) / speed; mover.seg++; mover.t = 0; }
+      else { mover.t = Math.max(mover.t, Math.min(limit, mover.t + speed * left)); left = 0; }
       const p = mover.pts[mover.seg], q = mover.pts[mover.seg + 1];
       if (!q) { mover.x = p.x; mover.y = p.y; continue; }
       const k = mover.t / (Math.hypot(q.x - p.x, q.y - p.y) || .001);
@@ -295,8 +337,40 @@ const Sim = (() => {
     }
   }
 
+  /* --- követési távolság --- */
+  const onRoad = m => m.seg > 0 && m.seg < m.pts.length - 2;
+  function indexTraffic() {
+    traffic = new Map();
+    for (const m of movers) {
+      if (!DRIVING.includes(m.kind) || !onRoad(m)) continue;
+      const key = (m.x / 32 | 0) * 4096 + (m.y / 32 | 0);
+      if (!traffic.has(key)) traffic.set(key, []);
+      traffic.get(key).push(m);
+    }
+  }
+  // 1 = szabad út, 0 = megállt az előtte haladó mögött. Csak az azonos sávban, azonos irányba haladók számítanak.
+  function headway(m, dt) {
+    if (!DRIVING.includes(m.kind) || !onRoad(m) || now < m.ignoreUntil) return 1;
+    const hx = Math.cos(m.angle), hy = Math.sin(m.angle), own = (LENGTHS[m.body] || 9) / 2;
+    const cx = m.x / 32 | 0, cy = m.y / 32 | 0;
+    let flow = 1;
+    for (let ix = cx - 1; ix <= cx + 1; ix++)
+      for (let iy = cy - 1; iy <= cy + 1; iy++)
+        for (const o of traffic.get(ix * 4096 + iy) || []) {
+          if (o === m) continue;
+          const dx = o.x - m.x, dy = o.y - m.y, ahead = dx * hx + dy * hy;
+          if (ahead <= .5 || Math.abs(dy * hx - dx * hy) > 3.6 || Math.cos(o.angle - m.angle) < .6) continue;
+          const gap = ahead - own - (LENGTHS[o.body] || 9) / 2;
+          flow = Math.min(flow, Math.max(0, (gap - 2) / 12));
+        }
+    // beragadás ellen: hosszú állás után átengedjük
+    m.stuck = flow === 0 ? m.stuck + dt : 0;
+    if (m.stuck > 20) { m.stuck = 0; m.ignoreUntil = now + 2; }
+    return flow;
+  }
+
   const count = kinds => movers.reduce((n, m) => n + (kinds.includes(m.kind) ? 1 : 0), 0);
-  const vehiclesFull = () => count(['car', 'truck', 'taxi', 'bus']) >= MAX_VEHICLES;
+  const vehiclesFull = () => count(DRIVING) >= MAX_VEHICLES;
   const peopleFull = () => count(['walk', 'bike']) >= MAX_PEOPLE;
 
   /* --- lakók közlekedése --- */
@@ -319,13 +393,33 @@ const Sim = (() => {
     });
   }
 
-  // Autós út: a célnál előre lefoglal egy parkolóhelyet.
+  // Gyalog a parkolótól a célig, illetve a nyilvános parkolóban hagyott autóhoz.
+  function walk(person, from, to, label, done) {
+    const src = buildings.get(from), dst = buildings.get(to);
+    const mover = src && dst && launch({
+      kind: 'walk', person, color: person.car?.color || '#5f6368', label,
+      from: accessNode(from), to: accessNode(to), startPos: src.mouth, endPos: dst.mouth,
+    });
+    if (mover) mover.onArrive = done; else done();
+  }
+
+  // Autós út: a célnál (vagy egy közeli parkolóban) előre lefoglal egy helyet.
   function drive(person, dest, type) {
-    const src = buildings.get(person.place), dst = buildings.get(dest);
-    if (!person.car || person.carAt !== person.place || vehiclesFull()) return false;
-    const slot = freeSlot(dst);
-    if (!slot) return false;          // a parkoló tele van
-    const mover = trip(person, dest, type, 'car', { body: person.car.body });
+    if (!person.car || vehiclesFull()) return false;
+    if (person.carAt !== person.place) {
+      // az autó egy közeli parkolóban áll: előbb odasétál
+      const key = person.carAt, at = person.at;
+      if (!buildings.has(key) || !PARKING.has(buildings.get(key).type) || peopleFull()) return false;
+      person.busy = true;
+      walk(person, person.place, key, ['from' + at, 'toCar'], () => {
+        settle(person, buildings.has(key) ? key : person.home, at);
+      });
+      return true;
+    }
+    const src = buildings.get(person.place), spot = findParking(dest);
+    if (!src || !spot) return false;          // minden parkoló tele van
+    const lot = buildings.get(spot.key), slot = spot.slot;
+    const mover = trip(person, spot.key, type, 'car', { body: person.car.body, label: ['from' + person.at, type === 'home' ? 'tohome' : buildings.get(dest)?.type === 'ind' ? 'tofactory' : type === 'shop' ? 'toshopping' : 'tostore'] });
     if (!mover) return false;
     const from = person.slot;
     if (from) mover.pts.unshift({ x: from.x, y: from.y, v: 1.2 });
@@ -337,11 +431,13 @@ const Sim = (() => {
     person.carAt = null;
     mover.slot = slot;
     mover.onArrive = () => {
-      if (!buildings.has(dest)) { settle(person, person.home, 'home'); return; }
+      if (buildings.get(spot.key) !== lot) { settle(person, person.home, 'home'); return; }
       slot.car = person.car;
       person.slot = slot;
-      person.carAt = dest;
-      settle(person, dest, type);
+      person.carAt = spot.key;
+      const arrive = () => settle(person, buildings.has(dest) ? dest : person.home, buildings.has(dest) ? type : 'home');
+      if (spot.key === dest) arrive();
+      else walk(person, spot.key, dest, ['fromParking', 'toGoal'], arrive);
     };
     return true;
   }
@@ -361,6 +457,8 @@ const Sim = (() => {
     if (a === null || b === null) return false;
     const dx = a % City.W - b % City.W, dy = (a / City.W | 0) - (b / City.W | 0);
     const distance = Math.hypot(dx, dy);
+    const parked = person.car && person.carAt !== null && PARKING.has(buildings.get(person.carAt)?.type);
+    if (parked && person.carAt !== person.place) return drive(person, dest, type);
     if (person.car && person.carAt === person.place) {
       if (distance < 8 && Math.random() < .35) return onFoot(person, dest, type, person.bikes ? 'bike' : 'walk');
       return drive(person, dest, type);
@@ -435,6 +533,11 @@ const Sim = (() => {
       for (const p of b.residents) {
         if (p.busy) continue;
         if (p.at !== 'home' && !buildings.has(p.place)) settle(p, p.home, 'home');
+        if (p.car && p.carAt !== null && !buildings.has(p.carAt)) {   // lebontották, ahol az autó állt
+          p.slot = null;
+          p.carAt = null;
+          parkAt(p, b);
+        }
         const want = desired(p);
         if (want === p.at) { p.wait = null; continue; }
         if (p.wait === null) { p.wait = now + rnd(0, 6); continue; }
@@ -518,17 +621,18 @@ const Sim = (() => {
       nextVisitor = now + rnd(3, 9) / Math.max(1, Math.sqrt(shops.length) / 2);
       const open = minutes > 480 && minutes < 1200;
       if (open && gateways.length && shops.length && visitors.length < MAX_VISITORS && !vehiclesFull()) {
-        const dest = pick(shops), b = buildings.get(dest), slot = freeSlot(b);
-        if (slot) {
+        const dest = pick(shops), spot = findParking(dest);
+        if (spot) {
+          const b = buildings.get(spot.key), slot = spot.slot;
           const car = { body: pick(BODIES), color: pick(COLORS) }, gate = pick(gateways);
-          const mover = launch({ kind: 'car', ...car, from: gate, to: accessNode(dest), endPos: b.mouth, label: ['fromOutside', 'toVisit'], dest });
+          const mover = launch({ kind: 'car', ...car, from: gate, to: accessNode(spot.key), endPos: b.mouth, label: ['fromOutside', 'toVisit'], dest: spot.key });
           if (mover) {
-            const visitor = { car, dest, slot, gate, leave: null, gone: false };
+            const visitor = { car, dest: spot.key, slot, gate, leave: null, gone: false };
             visitors.push(visitor);
             slot.car = 'reserved';
             mover.pts.push({ x: slot.x, y: slot.y, v: 1.2 });
             mover.onArrive = () => {
-              if (buildings.get(dest) !== b) { visitor.gone = true; return; }
+              if (buildings.get(spot.key) !== b) { visitor.gone = true; return; }
               slot.car = car;
               visitor.leave = now + rnd(10, 30);
             };
@@ -552,7 +656,7 @@ const Sim = (() => {
     const dark = darkness();
     for (const [i, b] of buildings) {
       if (!b.windows || !b.done) continue;
-      const occupied = b.occupied && b.residents.some(p => !p.busy && p.at === 'home' && awake(p));
+      const occupied = b.occupied && b.power !== false && b.residents.some(p => !p.busy && p.at === 'home' && awake(p));
       for (const w of b.windows) {
         const wanted = occupied && dark > w.dusk && (w.n === 0 || hash(i * 31 + w.n, day) < .7);
         if (wanted === w.on) w.timer = null;
@@ -603,7 +707,8 @@ const Sim = (() => {
     updateFreight(factories);
     updateVisitors(shops);
     for (const e of extensions) e.update?.(dt);
-    for (const m of movers) move(m, dt);
+    indexTraffic();
+    for (const m of movers) { m.flow = headway(m, dt); move(m, dt); }
     movers = movers.filter(m => !m.done);
     updateWindows(dt);
   }
@@ -633,18 +738,19 @@ const Sim = (() => {
     }
     return {
       population, jobs, waiting, meters: City.derived().meters,
-      cars: count(['car', 'truck', 'taxi', 'bus']), walkers: count(['walk', 'bike']), visitors: visitors.length,
+      cars: count(DRIVING), walkers: count(['walk', 'bike']), visitors: visitors.length,
     };
   }
 
   return {
     buildings, progress, update, reset, sync, stats, darkness, setTime, parkingUsage,
     // a közlekedési szolgáltatások (transit.js) számára
-    extensions, launch, accessNode, findRoute, routeLength, center, settle, rnd, pick,
+    extensions, greenGroup, groupOf, launch, accessNode, findRoute, routeLength, center, settle, rnd, pick,
     remove: mover => { mover.done = true; movers = movers.filter(m => m !== mover); },
     get minutes() { return minutes; },
     get movers() { return movers; },
     get now() { return now; },
     get gateways() { return gateways; },
+    get lightNodes() { return lightAxis; },
   };
 })();

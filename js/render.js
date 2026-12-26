@@ -99,7 +99,7 @@ const Renderer = (() => {
   }
 
   // [hossz, szélesség]
-  const SIZES = { sedan: [9.4, 4.6], hatch: [7.8, 4.6], wagon: [10, 4.6], suv: [9.4, 5.2], pickup: [10.4, 5], taxi: [9.4, 4.6], van: [11, 5.2], truck: [15, 5.6], semi: [22, 5.6], bus: [20, 6] };
+  const SIZES = { sedan: [9.4, 4.6], hatch: [7.8, 4.6], wagon: [10, 4.6], suv: [9.4, 5.2], pickup: [10.4, 5], taxi: [9.4, 4.6], van: [11, 5.2], truck: [15, 5.6], semi: [22, 5.6], bus: [20, 6], garbage: [14, 5.8] };
   const GLASS = '#22303a';
   function round(ctx, x, y, w, h, r, fill, edge) {
     ctx.beginPath();
@@ -115,9 +115,10 @@ const Renderer = (() => {
     ctx.translate(x, y);
     ctx.rotate(angle);
     round(ctx, x0 + .8, y0 + .9, l, w, 1.6, 'rgba(0,0,0,.22)');
-    if (body === 'semi' || body === 'truck') {
+    if (body === 'semi' || body === 'truck' || body === 'garbage') {
       const cab = 4.6;
-      round(ctx, x0, y0, l - cab - .6, w, .8, body === 'semi' ? '#dfe3e8' : color, edge);
+      round(ctx, x0, y0, l - cab - .6, w, body === 'garbage' ? 2.4 : .8, body === 'semi' ? '#dfe3e8' : color, edge);
+      if (body === 'garbage') round(ctx, x0 + .6, y0 + 1.2, 1.6, w - 2.4, .4, '#fdd835');
       if (body === 'semi') for (let s = x0 + 4; s < l / 2 - cab - 2; s += 4) round(ctx, s, y0 + .5, .5, w - 1, .2, '#b0b8c0');
       round(ctx, l / 2 - cab, y0 + .1, cab, w - .2, 1.4, color, edge);
       round(ctx, l / 2 - 1.8, y0 + .7, 1.2, w - 1.4, .5, GLASS);
@@ -146,11 +147,114 @@ const Renderer = (() => {
   }
 
   const PINS = [['#4285f4', '€'], ['#f29900', '☕'], ['#1e8e3e', '✚'], ['#4285f4', 'P']];
-  const STRUCTURE_PINS = { taxi: ['#f29900', '🚕'], depot: ['#1a73e8', '🚌'], station: ['#1a73e8', '🚏'] };
+  const STRUCTURE_PINS = {
+    taxi: ['#f29900', '🚕'], depot: ['#1a73e8', '🚌'], station: ['#1a73e8', '🚏'],
+    parkSmall: ['#4285f4', 'P'], parkMedium: ['#4285f4', 'P'], parkLarge: ['#4285f4', 'P'], garage: ['#3949ab', 'P'], underground: ['#3949ab', 'P'],
+    solar: ['#f9ab00', '⚡'], wind: ['#f9ab00', '⚡'], gas: ['#e8710a', '⚡'], coal: ['#5f6368', '⚡'], hydro: ['#f9ab00', '⚡'], nuclear: ['#188038', '☢'],
+    pumpGround: ['#039be5', '💧'], pumpRiver: ['#039be5', '💧'], tower: ['#039be5', '💧'], treatment: ['#0277bd', '💧'],
+    wasteDepot: ['#2e7d32', '🚛'], landfill: ['#795548', '🗑'], recycling: ['#2e7d32', '♻'],
+  };
   const circle = (ctx, x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
 
+  const LOOKS = { solar: 'depot', wind: 'station', gas: 'ind', coal: 'ind', nuclear: 'depot', hydro: 'ind', pumpGround: 'station', pumpRiver: 'station',
+    tower: 'station', treatment: 'station', wasteDepot: 'ind', landfill: 'ind', recycling: 'station', garage: 'depot', underground: 'depot',
+    parkSmall: 'depot', parkMedium: 'depot', parkLarge: 'depot' };
   function partColors(type, kind) {
+    type = LOOKS[type] || type;
     return kind === 'annex' ? [C[type === 'ind' ? 'indRoof' : type + 'B'], C[type + 'BE']] : [C[type + 'B'], C[type + 'BE']];
+  }
+
+  // Felszálló füst / gőz pamacsok.
+  function smoke(ctx, u, v, r) {
+    for (let n = 0; n < 3; n++) {
+      const k = (Sim.now * .25 + n / 3) % 1;
+      circle(ctx, u + k * 12, v - k * 16, r * (.7 + k), `rgba(235,238,242,${.75 * (1 - k)})`);
+    }
+  }
+  function utilityDeco(ctx, d) {
+    if (d.kind === 'panel') {
+      rect(ctx, d.u, d.v, d.w, d.h, '#1f3a68', '#9fb3d1');
+      rect(ctx, d.u + d.w / 2 - .3, d.v, .6, d.h, '#9fb3d1');
+    } else if (d.kind === 'turbine') {
+      circle(ctx, d.u, d.v, 3.2, '#b0bec5');
+      ctx.strokeStyle = '#eceff1'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+      const spin = Sim.now * (1 + 4 * Utility.output('wind') / Utility.POWER.wind);
+      ctx.beginPath();
+      for (let n = 0; n < 3; n++) {
+        const a = spin + n * Math.PI * 2 / 3;
+        ctx.moveTo(d.u, d.v); ctx.lineTo(d.u + Math.cos(a) * d.r, d.v + Math.sin(a) * d.r);
+      }
+      ctx.stroke();
+      circle(ctx, d.u, d.v, 1.8, '#607d8b');
+    } else if (d.kind === 'tank' || d.kind === 'pile') {
+      circle(ctx, d.u + 1.5, d.v + 2, d.r, 'rgba(0,0,0,.18)');
+      circle(ctx, d.u, d.v, d.r, d.color || '#cfd8dc');
+      circle(ctx, d.u - d.r * .25, d.v - d.r * .25, d.r * .45, 'rgba(255,255,255,.3)');
+    } else if (d.kind === 'cooling') {
+      circle(ctx, d.u + 3, d.v + 4, d.r, 'rgba(0,0,0,.2)');
+      circle(ctx, d.u, d.v, d.r, '#cfd8dc');
+      circle(ctx, d.u, d.v, d.r * .62, '#78909c');
+      smoke(ctx, d.u, d.v, d.r * .45);
+    } else if (d.kind === 'bin') rect(ctx, d.u, d.v, 11, 13, d.color, 'rgba(0,0,0,.35)');
+  }
+
+  // Kis felirat az épület alján (teljesítmény, foglaltság).
+  function tag(ctx, x, y, text) {
+    ctx.font = 'bold 8px Roboto, Arial, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const w = ctx.measureText(text).width + 7;
+    ctx.fillStyle = 'rgba(17,24,39,.78)';
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - 6, w, 12, 6); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillText(text, x, y + .5);
+  }
+  function structureLabel(ctx, b) {
+    const x = (b.lot.x + b.lot.w / 2) * CELL, y = (b.lot.y + b.lot.h) * CELL - 7;
+    if (b.type in Utility.POWER) tag(ctx, x, y, `${Utility.output(b.type)} kW`);
+    else if (b.type === 'garage' || b.type === 'underground' || b.type.startsWith('park'))
+      tag(ctx, x, y, `P ${b.slots.filter(s => s.car).length}/${b.slots.length}`);
+  }
+
+  // Közlekedési lámpák: minden bevezető ágon egy jelzőfej a pillanatnyi színnel.
+  function lights(ctx, z, x0, y0, x1, y1) {
+    for (const [node] of Sim.lightNodes) {
+      const x = node % City.W, y = node / City.W | 0;
+      if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+      const [cx, cy] = Sim.center(node), green = Sim.greenGroup(node);
+      for (let d = 0; d < 4; d++)
+        for (const side of [1, -1]) {
+          const [dx, dy] = DIRS[d], ox = side > 0 ? x : x - dx, oy = side > 0 ? y : y - dy;
+          if (!inside(ox, oy) || !inside(ox + dx, oy + dy)) continue;
+          const type = state.roads.get(edgeKey(ox, oy, d));
+          if (!type) continue;
+          const len = Math.hypot(dx, dy), ux = dx * side / len, uy = dy * side / len, off = ROADS[type].width / 2 + 2;
+          // a jelzőfej az érkezők jobb oldalán, a megállási vonalnál áll
+          const px = cx + ux * 9 + uy * off, py = cy + uy * 9 - ux * off;
+          const open = green === Sim.groupOf(node, Math.atan2(-uy, -ux));
+          circle(ctx, px, py, 2.8, '#1f2937');
+          circle(ctx, px, py, 1.8, open ? '#22c55e' : green < 0 ? '#facc15' : '#ef4444');
+        }
+    }
+  }
+
+  // Panaszbuborék az áram, víz vagy szemétszállítás nélkül maradt épületek fölött.
+  const PROBLEM = { power: '⚡', water: '💧', trash: '🗑️' };
+  function bubbles(ctx, z, x0, y0, x1, y1) {
+    ctx.font = '9px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const [key, b] of Sim.buildings) {
+      if (!b.problems) continue;
+      const l = b.lot;
+      if (l.x > x1 || l.y > y1 || l.x + l.w < x0 || l.y + l.h < y0) continue;
+      const x = (l.x + l.w / 2) * CELL, y = (l.y + l.h / 2) * CELL - 6 + Math.sin(performance.now() / 350 + key) * 1.5;
+      if (z < .7) { circle(ctx, x, y, 5, '#ef4444'); continue; }
+      const w = b.problems.length * 11 + 5;
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.roundRect(x - w / 2, y - 8, w, 14, 7); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x - 3, y + 6); ctx.lineTo(x, y + 10); ctx.lineTo(x + 3, y + 6); ctx.fillStyle = '#ef4444'; ctx.fill();
+      ctx.fillStyle = '#111';
+      b.problems.forEach((p, n) => ctx.fillText(PROBLEM[p], x - w / 2 + 8 + n * 11, y - .5));
+    }
   }
 
   // Telek rajzolása a saját (utca felé forgatott) koordináta-rendszerében.
@@ -183,14 +287,20 @@ const Renderer = (() => {
         else if (d.kind === 'awning') rect(ctx, d.u, d.v - .5, d.w, 2.4, d.color);
         else if (d.kind === 'roof') rect(ctx, d.u, d.v, d.w, 2.5, C.indRoof);
         else if (d.kind === 'silo') { circle(ctx, d.u, d.v, d.r, C.indB); ctx.strokeStyle = C.chimney; ctx.lineWidth = 1; ctx.stroke(); }
-        else if (d.kind === 'chimney') circle(ctx, d.u, d.v, d.r, C.chimney);
+        else if (d.kind === 'chimney') {
+          circle(ctx, d.u, d.v, d.r, C.chimney);
+          if (d.smoke) smoke(ctx, d.u, d.v, d.r);
+        } else utilityDeco(ctx, d);
       }
     });
     if (detail) {
       for (const s of b.slots) if (s.car && s.car !== 'reserved' && !s.hidden) vehicle(ctx, s.x, s.y, s.angle, s.car.body, s.car.color);
       if (b.truck && b.truck !== 'reserved') vehicle(ctx, b.dock.x, b.dock.y, b.dock.angle, b.truck.body, b.truck.color);
     }
-    if (b.structure) pin(ctx, (lot.x + lot.w / 2) * CELL, lot.y * CELL + 10, ...STRUCTURE_PINS[b.type]);
+    if (b.structure) {
+      pin(ctx, (lot.x + lot.w / 2) * CELL, lot.y * CELL + 10, ...STRUCTURE_PINS[b.type]);
+      if (detail) structureLabel(ctx, b);
+    }
     if (detail && plan.pin) {
       const [x, y] = Lots.toWorld(lot, plan.pin.u, plan.pin.v);
       pin(ctx, x, y, ...PINS[plan.pin.kind]);
@@ -461,7 +571,9 @@ const Renderer = (() => {
     if (z > .75) labels(ctx, roads);
     if (followed) routeLine(ctx, followed);
     if (z > .4) movers(ctx, dark, followed, z, x0, y0, x1, y1);
+    if (z > .55) lights(ctx, z, x0, y0, x1, y1);
     transit(ctx, z, lineDraft, !!lineDraft);
+    if (z > .35) bubbles(ctx, z, x0, y0, x1, y1);
     if (preview) drawPreview(ctx, preview, z);
 
     ctx.strokeStyle = C.border;

@@ -2,6 +2,29 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '0.5',
+    hu: [
+      'Az autók tartják a követési távolságot, és nem hajtanak egymásba egy sávban.',
+      'Közlekedési lámpák helyezhetők a kereszteződésekbe.',
+      'Kis, közepes és nagy parkolók, parkolóház és mélygarázs.',
+      'Áram: napelem, szélerőmű, gáz-, szén-, víz- és atomerőmű; a termelés látható.',
+      'Víz: talajvízkút vagy folyami szivattyú, víztorony és víztisztító.',
+      'Szemétszállítás: kukástelep, szeméttelep és újrahasznosító, körjáratos kukásautókkal.',
+      'Panaszbuborék jelzi, ha egy épületnek nincs árama, vize vagy nem viszik el a szemetét.',
+      'Régebbi mentésben még nincsenek közművek: építsd meg őket.',
+    ],
+    en: [
+      'Vehicles keep their distance and queue in their lane.',
+      'Traffic lights can be placed at junctions.',
+      'Small, medium and large car parks, multi-storey and underground parking.',
+      'Power: solar, wind, gas, coal, hydro and nuclear, with live production figures.',
+      'Water: groundwater well or river pump, water tower and water works.',
+      'Refuse: lorry depot, landfill and recycling centre, with bin lorries doing rounds.',
+      'Complaint bubbles show buildings without power, water or refuse collection.',
+      'Older saves have no utilities yet: build them.',
+    ],
+  },
+  {
     version: '0.4',
     hu: [
       'Megújult, modernebb felület kategóriafülekkel és új ikonokkal.',

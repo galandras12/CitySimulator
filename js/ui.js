@@ -28,10 +28,19 @@
     sights: svg('<circle cx="12" cy="10" r="7"/><path d="M12 3v14M5 10h14M7 5l10 10M17 5 7 15M9 21l3-4 3 4"/>'),
   };
 
+  // A közmű- és parkoló-eszközök ikonjai.
+  const EMOJI = {
+    light: '🚦', parkSmall: '🅿️', parkMedium: '🚘', parkLarge: '🚗', garage: '🏢', underground: '⬇️',
+    solar: '☀️', wind: '🌬️', gas: '🔥', coal: '⛏️', hydro: '🌊', nuclear: '☢️',
+    pumpGround: '⛲', pumpRiver: '🚰', tower: '🗼', treatment: '🧪', wasteDepot: '🚛', landfill: '🗑️', recycling: '♻️',
+  };
+  const placed = (cat, group, ids) => ids.map(id => ({ id, cat, group, place: true, hint: City.PLACEMENT[id] ? City.PLACEMENT[id] + 'Hint' : 'placeHint' }));
+
   const TOOLS = [
     { id: 'pan', key: '0', cat: 'fixed', hint: 'panHint' },
     { id: 'erase', key: 'e', cat: 'fixed', hint: 'eraseHint' },
     ...['street', 'side', 'big', 'main', 'multilane', 'highway', 'walk'].map((id, n) => ({ id, key: String(n + 1), cat: 'roads', road: true, hint: 'roadHint' })),
+    { id: 'light', key: 'l', cat: 'roads', light: true, hint: 'lightHint' },
     { id: 'res', key: '8', cat: 'zones', zone: true, hint: 'zoneHint' },
     { id: 'com', key: '9', cat: 'zones', zone: true, hint: 'zoneHint' },
     { id: 'ind', key: 'r', cat: 'zones', zone: true, hint: 'zoneHint' },
@@ -40,9 +49,13 @@
     { id: 'station', key: 'a', cat: 'transit', group: 'busGroup', place: true, hint: 'placeHint' },
     { id: 'stop', key: 'm', cat: 'transit', group: 'busGroup', stop: true, hint: 'stopHint' },
     { id: 'line', key: 'j', cat: 'transit', group: 'busGroup', line: true, hint: 'lineHint' },
+    ...placed('transit', 'parkingGroup', ['parkSmall', 'parkMedium', 'parkLarge', 'garage', 'underground']),
+    ...placed('services', 'powerGroup', ['solar', 'wind', 'gas', 'coal', 'hydro', 'nuclear']),
+    ...placed('services', 'waterGroup', ['pumpGround', 'pumpRiver', 'tower', 'treatment']),
+    ...placed('services', 'wasteGroup', ['wasteDepot', 'landfill', 'recycling']),
   ];
-  const CATEGORIES = ['roads', 'zones', 'transit', 'own'];
-  const LOCKED = ['services', 'companies', 'sights'];
+  const CATEGORIES = ['roads', 'zones', 'transit', 'services', 'own'];
+  const LOCKED = ['companies', 'sights'];
 
   const view = { x: City.W * CELL / 2, y: City.H * CELL / 2, zoom: 1.2 };
   let width = 0, height = 0, dpr = 1;
@@ -95,6 +108,15 @@
     setText('statVisitors', fmt(d.visitors));
     const parking = Sim.parkingUsage();
     setText('statParking', `${fmt(parking.used)}/${fmt(parking.total)}`);
+    const u = Utility.totals;
+    setText('statPower', `${fmt(Math.round(u.power.supply))} kW`);
+    setText('statWater', `${fmt(Math.round(u.water.supply))} m³/h`);
+    $('powerChip').classList.toggle('bad', u.problems.power > 0);
+    $('waterChip').classList.toggle('bad', u.problems.water > 0);
+    const complaints = u.problems.power + u.problems.water + u.problems.trash;
+    $('problemChip').hidden = !complaints;
+    setText('statProblems', fmt(complaints));
+    updateUtilities();
     $('waitingChip').hidden = !d.waiting;
     setText('statWaiting', fmt(d.waiting));
     setText('statRoad', (d.meters / 1000).toLocaleString(t('locale'), { maximumFractionDigits: 1 }) + ' km');
@@ -105,7 +127,7 @@
   }
 
   /* --- jármű vagy gyalogos követése --- */
-  const KIND_ICON = { car: '🚗', truck: '🚚', taxi: '🚕', bus: '🚌', walk: '🚶', bike: '🚲' };
+  const KIND_ICON = { garbage: '🚛', car: '🚗', truck: '🚚', taxi: '🚕', bus: '🚌', walk: '🚶', bike: '🚲' };
   function describe(m) {
     const [from, to] = m.label;
     if (m.kind === 'bus') return `🚌 ${t('busLine', { n: m.lineNumber })} · ${t('riders', { n: m.bus.riders.length })}`;
@@ -241,6 +263,7 @@
     b.dataset.tool = item.id;
     const art = el('i', 'art art-' + item.id);
     if (item.road) art.appendChild(roadIcon(item.id));
+    else if (EMOJI[item.id]) art.textContent = EMOJI[item.id];
     else art.innerHTML = ICONS[item.id];      // rögzített, saját SVG
     b.append(art, i18nSpan(item.id));
     b.addEventListener('click', () => select(item));
@@ -289,6 +312,23 @@
     for (const tab of tabs.children) tab.setAttribute('aria-selected', String(tab.dataset.tab === cat));
     for (const [id, panel] of Object.entries(panels)) panel.hidden = id !== cat;
     strip.scrollLeft = 0;
+    $('utilPanel').hidden = cat !== 'services';
+    updateUtilities();
+  }
+
+  /* --- közművek összesítője --- */
+  function updateUtilities() {
+    if ($('utilPanel').hidden) return;
+    const u = Utility.totals, n = v => Math.round(v).toLocaleString(t('locale')), trucks = Utility.truckStats();
+    setText('utilPower', `${n(u.power.demand)} / ${n(u.power.supply)} kW`);
+    setText('utilSources', Object.entries(u.power.sources).map(([k, v]) => `${t(k)}: ${n(v)} kW`).join(' · ') || t('noPlant'));
+    setText('utilWater', `${n(u.water.demand)} / ${n(u.water.supply)} m³/h`);
+    setText('utilWaterParts', t('waterParts', { p: n(u.water.pumps), t: n(u.water.towers), c: n(u.water.treatment) }));
+    setText('utilTrash', t('trashTrucks', { n: trucks.busy, m: trucks.total }));
+    setText('utilTrashNote', !trucks.total ? t('needWasteDepot') : !trucks.dumps ? t('needDump') : '');
+    setText('utilProblems', t('problems', { p: u.problems.power, w: u.problems.water, t: u.problems.trash }));
+    $('utilPower').className = u.power.demand > u.power.supply ? 'bad' : '';
+    $('utilWater').className = u.water.demand > u.water.supply ? 'bad' : '';
   }
 
   function select(item) {
@@ -301,7 +341,7 @@
     toolbar.querySelector(`[data-tool="${item.id}"]`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
     canvas.style.cursor = item.id === 'pan' ? 'grab' : 'crosshair';
     renderLines();
-    hint(`${t(item.id)}: ${t(item.hint)}`, item.line || item.place ? 4500 : 2500);
+    hint(`${t(item.id)}: ${t(item.hint)}`, item.line || item.place || item.light ? 4500 : 2500);
   }
   strip.addEventListener('wheel', e => {
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { strip.scrollLeft += e.deltaY; e.preventDefault(); }
@@ -370,14 +410,15 @@
     }
     City.begin();
     let ok;
-    if (tool.stop) {
+    if (tool.light) ok = City.toggleLight(c);
+    else if (tool.stop) {
       const near = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy })).filter(p => City.inside(p.x, p.y));
       ok = near.some(p => City.addStop(p));
     } else ok = City.placeStructure(tool.id, c);
     City.commit();
     Report.log('place ' + tool.id, `${cellText(c)} ${ok ? 'ok' : 'refused'}`);
     if (ok) changed();
-    else hint(t(tool.stop ? 'needRoadStop' : 'needRoom'), 3500);
+    else hint(t(tool.light ? 'needJunction' : tool.stop ? 'needRoadStop' : { river: 'needRiver', bank: 'needBank' }[City.PLACEMENT[tool.id]] || 'needRoom'), 3500);
   }
 
   /* --- nézet --- */
@@ -432,7 +473,7 @@
       return;
     }
     if (pointers.size > 2) return;
-    const hit = tool.id !== 'erase' && !tool.line && !tool.stop && e.button === 0 ? moverAt(e.clientX, e.clientY) : null;
+    const hit = tool.id !== 'erase' && !tool.line && !tool.stop && !tool.light && !tool.place && e.button === 0 ? moverAt(e.clientX, e.clientY) : null;
     if (hit) { follow(hit); return; }
     if (e.button === 1 || e.button === 2 || spaceDown || tool.id === 'pan') {
       Report.log('pan', '', true);
@@ -444,7 +485,7 @@
         City.erase(c.x, c.y);
         drag = { kind: 'erase', id: e.pointerId, a: c, b: c, start: c };
         changed();
-      } else if (tool.place || tool.stop || tool.line) {
+      } else if (tool.place || tool.stop || tool.line || tool.light) {
         drag = { kind: 'click', id: e.pointerId, a: c, b: c };
       } else {
         drag = { kind: tool.zone ? 'rect' : 'line', id: e.pointerId, a: c, b: c };
@@ -554,7 +595,7 @@
     for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String(b.dataset.lang === I18N.lang));
     for (const b of toolbar.querySelectorAll('[data-tool]')) {
       const item = TOOLS.find(x => x.id === b.dataset.tool);
-      b.title = `${t(item.id)} (${item.key.toUpperCase()})`;
+      b.title = item.key ? `${t(item.id)} (${item.key.toUpperCase()})` : t(item.id);
     }
     renderLines();
     renderChangelog();
@@ -728,6 +769,10 @@
         'parking used': Object.values(Sim.parkingUsage()).join(' / '),
         'motorway entries': Sim.gateways.length,
         structures: count([...state.structures.values()].map(x => x.kind)),
+        'traffic lights': state.lights.size,
+        'power demand / supply kW': `${Math.round(Utility.totals.power.demand)} / ${Math.round(Utility.totals.power.supply)}`,
+        'water demand / supply m3/h': `${Math.round(Utility.totals.water.demand)} / ${Math.round(Utility.totals.water.supply)}`,
+        'buildings without power / water / trash': Object.values(Utility.totals.problems).join(' / '),
         'bus stops / lines': `${state.stops.size} / ${state.lines.map(l => `${l.stops.length} stops ${l.buses} buses`).join(', ') || 0}`,
         'undo available': City.canUndo(),
         'other open dialogs': shown.join(', ') || 'none',
