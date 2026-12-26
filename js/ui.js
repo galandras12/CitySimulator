@@ -3,7 +3,8 @@
 (() => {
   const { CELL, ROADS, ZONES, state } = City;
   const t = I18N.t;
-  const AUTOSAVE_KEY = 'citysimulator-autosave';
+  // Laponként külön automatikus mentés: két megnyitott lap nem írhatja felül egymás városát.
+  const AUTOSAVE_KEYS = ['', '-2', '-3', '-4', '-5', '-6'].map(n => 'citysimulator-autosave' + n);
   const SEEN_KEY = 'citysimulator-seen-version';
   const LANG_KEY = 'citysimulator-language';
   let hasCity = false;        // amíg nincs elindított város, nem mentünk
@@ -136,6 +137,7 @@
     last = t;
     if (!paused) Sim.update(dt * speed);
     state.time = Sim.minutes;
+    if (arrows.size) panByKeys(dt);
     if (followed) updateFollow();
     const large = Sim.buildings.size > 6000;
     if ((hudTimer += dt) > (large ? .6 : .25)) { hudTimer = 0; updateHud(); }
@@ -290,6 +292,7 @@
 
   let autosaveTimer = null, autosaved = null;     // autosaved: az utolsó sikeres automatikus mentés ideje
   function changed() {
+    copied = false;
     $('undo').disabled = !City.canUndo();
     $('redo').disabled = !City.canRedo();
     clearTimeout(autosaveTimer);
@@ -297,9 +300,86 @@
     updateHud();
     redraw();
   }
+  let saveKey = null, copied = false;     // copied: egy másik lapon futó város még érintetlen másolata, nem kell menteni
   function autosave() {
-    if (!hasCity) return;
-    try { localStorage.setItem(AUTOSAVE_KEY, City.saveText()); autosaved = new Date(); } catch (e) { autosaved = null; /* privát mód / betelt tár */ }
+    if (!hasCity || copied) return;
+    let error = saveKey ? null : new Error('no free key');
+    if (saveKey) try { localStorage.setItem(saveKey, City.saveText()); } catch (e) { error = e; /* privát mód / betelt tár */ }
+    autosaved = error ? null : new Date();
+    if ($('saveWarn').hidden === !error) return;
+    // csak változáskor szól; a menügomb jelzése addig marad, amíg a mentés újra nem sikerül
+    $('saveWarn').hidden = !error;
+    $('menuBtn').classList.toggle('alert', !!error);
+    if (error) { hint(t('slotAutoFail'), 9000); Report.log('autosave failed', `${error.name}: ${error.message}`.slice(0, 200)); }
+  }
+  $('saveWarn').addEventListener('click', () => { closeMenu(); save(); });
+
+  /* A lap lefoglal egy mentési kulcsot (Web Locks), és bezárásig tartja.
+     Újratöltéskor a sajátját kapja vissza, különben a legfrissebb szabadot. */
+  const LOCK = key => 'lock:' + key;
+  const readSave = key => { try { return localStorage.getItem(key); } catch (e) { return null; } };
+  const savedAt = text => Date.parse(/"savedAt":"([^"]+)"/.exec(text.slice(0, 400))?.[1]) || 0;
+  const heldSaves = () => AUTOSAVE_KEYS.map(key => [key, readSave(key)]).filter(([, text]) => text).sort((a, b) => savedAt(b[1]) - savedAt(a[1]));
+  // true: a miénk, false: foglalt, null: a böngésző nem tud zárolni
+  function grab(key, wait = 0) {
+    return new Promise(done => {
+      const abort = new AbortController();
+      if (wait) setTimeout(() => abort.abort(), wait);
+      navigator.locks.request(LOCK(key), wait ? { signal: abort.signal } : { ifAvailable: true }, lock => {
+        done(!!lock);
+        return lock ? new Promise(() => {}) : undefined;
+      }).catch(e => done(e?.name === 'AbortError' ? false : null));
+    });
+  }
+  async function claimSave() {
+    const saves = heldSaves(), first = { key: AUTOSAVE_KEYS[0], text: readSave(AUTOSAVE_KEYS[0]) };
+    if (!navigator.locks) return first;
+    let own = null;
+    try { own = sessionStorage.getItem('citysimulator-tab'); } catch (e) { /* privát mód */ }
+    const take = async (key, wait) => {
+      const got = await grab(key, wait);
+      if (got) try { sessionStorage.setItem('citysimulator-tab', key); } catch (e) { /* privát mód */ }
+      return got;
+    };
+    // újratöltéskor az előző oldal zárja egy pillanatig még élhet
+    if (AUTOSAVE_KEYS.includes(own) && readSave(own)) {
+      const got = await take(own, 1000);
+      if (got === null) return first;
+      if (got) return { key: own, text: readSave(own) };
+    }
+    for (const [key] of saves) {
+      const got = await take(key);
+      if (got === null) return first;
+      if (got) return { key, text: readSave(key) };
+    }
+    // minden mentett várost másik lap használ: a legfrissebb másolatával indul, saját kulcson
+    const text = saves[0]?.[1] || null;
+    for (const key of AUTOSAVE_KEYS) {
+      if (readSave(key)) continue;
+      const got = await take(key);
+      if (got === null) return first;
+      if (got) return { key, text, copy: !!text };
+    }
+    return { key: null, text, copy: !!text };
+  }
+  // Bezárt lapok itt maradt városai a mentési helyek közé kerülnek. Ha ott nincs hely, a kulcson maradnak.
+  async function rescueSaves() {
+    if (!navigator.locks) return;
+    let rescued = 0;
+    for (const [key] of heldSaves()) {
+      if (key === saveKey) continue;
+      try {
+        await navigator.locks.request(LOCK(key), { ifAvailable: true }, async lock => {
+          const text = lock && readSave(key);
+          if (!text) return;
+          const d = JSON.parse(text);
+          await Slots.save({ name: String(d.name || t('unnamed')), savedAt: savedAt(text) || Date.now(), size: `${d.width}×${d.height}`, population: null, version: String(d.appVersion || '0.1').slice(0, 20), creative: !!d.economy?.creative }, text);
+          localStorage.removeItem(key);
+          rescued++;
+        });
+      } catch (e) { Report.log('autosave rescue failed', `${e?.name}: ${e?.message}`.slice(0, 200)); }
+    }
+    if (rescued) { hint(t('tabRescued'), 9000); Report.log('autosaves rescued', String(rescued)); }
   }
 
   let hintTimer = null;
@@ -704,6 +784,19 @@
       y: Math.min(City.H - 1, Math.max(0, Math.floor(p.y / CELL))),
     };
   };
+  // Nyílbillentyűk: lenyomva tartva egyenletesen görget, Shifttel gyorsabban.
+  const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }, arrows = new Set();
+  let panFast = false;
+  function panByKeys(dt) {
+    if (document.querySelector('dialog[open]')) { arrows.clear(); return; }
+    let dx = 0, dy = 0;
+    for (const k of arrows) { dx += ARROWS[k][0]; dy += ARROWS[k][1]; }
+    if (!dx && !dy) return;
+    const step = (panFast ? 1500 : 600) * dt / Math.hypot(dx, dy) / view.zoom;
+    view.x += dx * step; view.y += dy * step;
+    clampView();
+    redraw();
+  }
   function clampView() {
     view.x = Math.min(City.W * CELL, Math.max(0, view.x));
     view.y = Math.min(City.H * CELL, Math.max(0, view.y));
@@ -1326,7 +1419,7 @@
         return b;
       };
       const text = el('div', 'slotText');
-      text.append(el('b', '', { textContent: slot.name }), el('small', '', { textContent: `${when} · 👥 ${slot.population.toLocaleString(t('locale'))} · ${slot.size} · v${slot.version}${slot.creative ? ' · 🎨' : ''}` }));
+      text.append(el('b', '', { textContent: slot.name }), el('small', '', { textContent: `${when} · 👥 ${slot.population?.toLocaleString(t('locale')) ?? '–'} · ${slot.size} · v${slot.version}${slot.creative ? ' · 🎨' : ''}` }));
       row.append(text,
         button('📂', 'slotLoad', async () => {
           const saved = await Slots.read(slot.id);
@@ -1351,6 +1444,7 @@
   $('cityName').addEventListener('input', e => {
     if (!e.target.value.trim()) return; // a városnév nem lehet üres
     state.name = e.target.value;
+    copied = false;
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(autosave, 500);
   });
@@ -1456,6 +1550,14 @@
       if (k === 's') { e.preventDefault(); save(); }
       return;
     }
+    panFast = e.shiftKey;
+    if (ARROWS[e.key] && e.target.tagName !== 'SELECT') {
+      e.preventDefault();
+      if (followed) stopFollow();
+      arrows.add(e.key);
+      return;
+    }
+    if (k === '+' || k === '-') { zoomAt(width / 2, height / 2, k === '+' ? 1.3 : 1 / 1.3); return; }
     if (k === ' ') { if (e.target.tagName !== 'BUTTON') { spaceDown = true; e.preventDefault(); } return; }
     if (k === 'enter' && pending && e.target.tagName !== 'BUTTON') { confirmPending(); return; }
     if (k === 'escape') { clearPending(); cancelDrag(); closeMenu(); stopFollow(); if (lineDraft) select(TOOLS[0]); return; }
@@ -1463,8 +1565,8 @@
     const item = TOOLS.find(x => x.key === k);
     if (item) select(item);
   });
-  window.addEventListener('keyup', e => { if (e.key === ' ') spaceDown = false; });
-  window.addEventListener('blur', () => { spaceDown = false; });
+  window.addEventListener('keyup', e => { if (e.key === ' ') spaceDown = false; arrows.delete(e.key); panFast = e.shiftKey; });
+  window.addEventListener('blur', () => { spaceDown = false; arrows.clear(); });
   window.addEventListener('pagehide', autosave);
   // telefonon a háttérbe tett lapot a rendszer figyelmeztetés nélkül bezárhatja
   document.addEventListener('visibilitychange', () => {
@@ -1478,9 +1580,12 @@
   $('versionBadge').textContent = 'v' + APP_VERSION;
   try { Emergency.enabled = localStorage.getItem('citysimulator-events') !== '0'; } catch (e) { /* privát mód */ }
   showCategory('roads');
+  (async () => {
+  const claimed = await claimSave();
+  saveKey = claimed.key;
   let restored = false, stored = null;
   try {
-    const saved = localStorage.getItem(AUTOSAVE_KEY);
+    const saved = claimed.text;
     if (saved) { City.load(JSON.parse(saved)); restored = hasCity = true; }
   } catch (e) {
     console.warn('Az automatikus mentés nem olvasható:', e);
@@ -1496,11 +1601,15 @@
   const browser = (navigator.language || '').toLowerCase().startsWith('hu') ? 'hu' : 'en';
   setLanguage(I18N.has(stored) ? stored : browser);
   changed();
+  copied = restored && !!claimed.copy;
   requestAnimationFrame(frame);
   $('langDialog').addEventListener('close', () => {
     showChangelogIfNew();
-    if (restored) hint(t('restored'));
+    if (copied) hint(t('tabCopy'), 9000);
+    else if (restored) hint(t('restored'));
     else hint(`${t(tool.id)}: ${t(tool.hint)}`);
+    rescueSaves();
   });
   $('langDialog').showModal();
+  })();
 })();

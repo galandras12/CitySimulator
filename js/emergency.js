@@ -204,7 +204,20 @@ const Emergency = (() => {
     return inc;
   }
 
+  // Az elhunyt hiányzik a lakosságból; ha egy munkahelyen történt, egy véletlen háztartásból.
+  function bury(key, b) {
+    if (b.type !== 'res' || !b.occupied) {
+      const homes = [...Sim.buildings].filter(([, q]) => q.type === 'res' && q.done && q.occupied);
+      if (!homes.length) return;
+      [key, b] = Sim.pick(homes);
+    }
+    // az utolsó lakó után a ház megürül, és új lakókra vár
+    if (City.residentsOf(key) > 1) state.losses.set(key, (state.losses.get(key) || 0) + 1);
+    else Sim.moveOut(key);
+  }
+
   function raise(type, key, b, extra) {
+    if (type === 'death') bury(key, b);
     const inc = { type, key, b, born: Sim.now, units: [], ...extra };
     b.alert = inc;
     incidents.push(inc);

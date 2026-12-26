@@ -159,7 +159,7 @@ const Sim = (() => {
       const l = b.structure ? state.structures.get(i) : state.lots.get(i);
       const same = l && sameLot(l, b.lot) && (b.structure ? l.kind === b.type : l.type === b.type);
       if (!same) {
-        if (!b.structure) state.levels.delete(i);
+        if (!b.structure) { state.levels.delete(i); state.losses.delete(i); }
         b.residents?.forEach(unpark);    // a lebontott ház lakóinak autója felszabadítja a helyet
         buildings.delete(i);
       }
@@ -755,6 +755,7 @@ const Sim = (() => {
     if (!b?.residents || !b.occupied || b.residents.some(p => p.busy || p.at !== 'home')) return false;
     for (const p of b.residents) { unpark(p); Object.assign(p, { at: 'home', place: key, job: null, carAt: null, slot: null, wait: null }); }
     b.occupied = false;
+    state.losses.delete(key);      // az új lakók teljes létszámmal érkeznek
     b.retry = now + 240;
     return true;
   }

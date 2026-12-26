@@ -2,6 +2,25 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '1.5.2',
+    hu: [
+      'Javítás: mentés betöltésekor minden buszjárat megmarad, nem csak az első 20.',
+      'Javítás: két megnyitott lap már nem írja felül egymás automatikus mentését. A bezárt lap városa a mentési helyek közé kerül.',
+      'Ha az automatikus mentés nem sikerül, a játék azonnal szól, és a menügombon piros jelzés látszik.',
+      'Haláleset után csökken a lakosság. Élhető környéken idővel új lakó költözik a megüresedett helyre.',
+      'A térkép a nyílbillentyűkkel is mozgatható (Shifttel gyorsabban), a + és − billentyűvel nagyítható.',
+      'Fekvő telefonon az üzenetek nem takarják el a jobb oldali gombokat.',
+    ],
+    en: [
+      'Fix: loading a save keeps every bus route, not only the first 20.',
+      'Fix: two open tabs no longer overwrite each other\'s autosave. The city from a closed tab is moved to your save slots.',
+      'If autosave fails, the game tells you at once and the menu button shows a red dot.',
+      'The population now falls after a death. In pleasant areas someone new moves in over time.',
+      'Move the map with the arrow keys (Shift for faster) and zoom with + and −.',
+      'On phones held sideways, messages no longer cover the buttons on the right.',
+    ],
+  },
+  {
     version: '1.5.1',
     hu: ['Javítás: Mozgatás módban a térkép akkor is görgethető, ha épp egy autónál vagy gyalogosnál fogod meg. A követéshez koppints rá.'],
     en: ['Fix: in Pan mode you can drag the map even when you grab it on a car or pedestrian. Tap one to follow it.'],

@@ -146,6 +146,9 @@ const Develop = (() => {
       const [key, b] = list[(start + n) % list.length];
       if (Sim.buildings.get(key) !== b) continue;      // közben lebontották
       b.happy = happiness(key, b);
+      // a megüresedett helyekre élhető környéken átlagosan két hónap alatt új lakó költözik
+      const lost = state.losses.get(key);
+      if (lost && b.happy >= 40 && Math.random() < step / (2 * MONTH)) { if (lost > 1) state.losses.set(key, lost - 1); else state.losses.delete(key); }
       if (b.upgrade) continue;
       b.since ??= Sim.now - Math.random() * 30;
       // tartósan elégedetlen: visszaesik egy szintet, a lakók elköltöznek

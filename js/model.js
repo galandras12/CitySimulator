@@ -67,6 +67,7 @@ const City = (() => {
     month: 3,           // eltelt hónapok 2026 januárja óta (3 = április)
     snow: 0,            // hóréteg 0..1
     potholes: new Set(), // élkulcs: hibás útszakasz
+    losses: new Map(),  // lakótelek -> hány lakó halt meg és még nem pótolta új lakó
     terrain: new Uint8Array(W * H),
     zones: new Map(),   // mezőindex -> zónatípus
     roads: new Map(),   // élkulcs -> úttípus
@@ -130,7 +131,8 @@ const City = (() => {
   }
   function begin() { pending = { snap: snapshot(), version: state.version }; }
   // a magasabb szintű épületben többen laknak és dolgoznak
-  const residentsOf = i => Math.round((3 + Math.floor(hash(i, 7) * 8)) * [1, 1.8, 3][(state.levels.get(i) || 1) - 1]);
+  const capacityOf = i => Math.round((3 + Math.floor(hash(i, 7) * 8)) * [1, 1.8, 3][(state.levels.get(i) || 1) - 1]);
+  const residentsOf = i => Math.max(1, capacityOf(i) - (state.losses.get(i) || 0));
   const jobsOf = b => Math.ceil(b.cells * (b.type === 'com' ? 1 : 1.2) * [1, 1.6, 2.5][(state.levels.get(idx(b.lot.x, b.lot.y)) || 1) - 1]);
 
   // Lezárja a műveletet és levonja az árát. { ok: false, cost } esetén nincs rá pénz, visszaállít.
@@ -657,6 +659,7 @@ const City = (() => {
     state.lines = [];
     state.economy = Economy.fresh();
     state.levels = new Map();
+    state.losses = new Map();
     state.goals = new Set();
     state.entry = null;
     if (kind === 'river') generateTerrain(Math.random() * 1000);
@@ -712,6 +715,7 @@ const City = (() => {
       lines: state.lines.map(l => [l.buses, ...l.stops]),
       economy: state.economy,
       levels: [...state.levels].filter(([k]) => state.lots.has(k)),
+      losses: [...state.losses].filter(([k]) => state.lots.has(k)),
       goals: state.goals ? [...state.goals] : undefined,
     };
   }
@@ -789,7 +793,7 @@ const City = (() => {
     const stops = new Set(list(data.stops).map(cellIndex));
     const lights = new Set(list(data.lights).map(cellIndex));
     const potholes = new Set(list(data.potholes).map(validEdge));
-    const lines = list(data.lines).slice(0, 20).map(([buses, ...refs]) => ({
+    const lines = list(data.lines).map(([buses, ...refs]) => ({
       buses: Math.max(1, Math.min(4, buses | 0)), stops: refs.map(cellIndex),
     }));
 
@@ -824,6 +828,7 @@ const City = (() => {
     // null: a mentés még nem ismerte a célokat, az eddigiek csendben teljesülnek
     state.goals = Array.isArray(data.goals) ? new Set(data.goals.filter(g => typeof g === 'string' && g.length < 20).slice(0, 100)) : null;
     state.levels = new Map(list(data.levels).filter(v => Array.isArray(v) && (v[1] === 2 || v[1] === 3)).map(([k, v]) => [cellIndex(k), v]));
+    state.losses = new Map(list(data.losses).filter(v => Array.isArray(v) && Number.isInteger(v[1]) && v[1] > 0).map(([k, v]) => [cellIndex(k), v]));
     state.month = Number.isInteger(data.month) && data.month >= 0 && data.month < 12000 ? data.month : 3;
     state.snow = data.snow > 0 && data.snow <= 1 ? data.snow : 0;
     state.lines = lines;
@@ -838,7 +843,7 @@ const City = (() => {
 
   return {
     get W() { return W; }, get H() { return H; }, SIZES, CELL, METERS_PER_CELL, DIRS, ROADS, ROAD_KEYS, ZONES, TERRAIN, state,
-    inside, idx, edgeKey, line, addPath, addZone, residentsOf, jobsOf, nearWater, lotsOn, areaCells, pathCells, zoneInfo, planStructure, structureMask: () => masks().struct, edgeBetween, erase, hash, derived,
+    inside, idx, edgeKey, line, addPath, addZone, residentsOf, capacityOf, jobsOf, nearWater, lotsOn, areaCells, pathCells, zoneInfo, planStructure, structureMask: () => masks().struct, edgeBetween, erase, hash, derived,
     STRUCTURES, PLACEMENT, COMPANIES, SIGHTS, wet, structureAt, placeStructure, toggleLight, roundaboutSpot, toggleRoundabout, allows, armsAt, setOneway, overpassSpot, toggleOverpass, calmShare, eraseTunnel, addTramStop, junctions, addStop, addLine, changeLine,
     begin, commit, cancel, undo, redo, nodesOf,
     canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0,

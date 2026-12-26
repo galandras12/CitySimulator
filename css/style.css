@@ -357,3 +357,11 @@ body.lite .card, body.lite dialog::backdrop { -webkit-backdrop-filter: none; bac
 #slotList .armed { padding: 0 10px; background: #dc2626; color: #fff; }
 #slotStatus:empty, #slotAuto:empty { display: none; }
 body.night #slotList li { border-color: rgba(255,255,255,.12); }
+
+/* ===== 1.5.2 ===== */
+#menuBtn.alert::after { content: ''; position: absolute; top: 2px; right: 2px; width: 12px; height: 12px; border-radius: 50%; background: #ea4335; border: 2px solid #fff; }
+#menuBtn { position: relative; }
+#menu #saveWarn { max-width: 260px; white-space: normal; color: #c5221f; font-weight: 600; }
+body.night #menu #saveWarn { color: #ff8a80; }
+/* fekvő telefonon a jobb oldali gombsor mellett van az üzenet helye */
+@media (max-height: 500px) { #hint { left: calc(50% - 104px); max-width: calc(100vw - 240px); } }
