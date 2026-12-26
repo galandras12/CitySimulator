@@ -31,6 +31,7 @@
       <button id="statMoney"></button>
       <button id="statDemand" aria-label="RCI"><i id="bar-res"></i><i id="bar-com"></i><i id="bar-ind"></i></button>
       <button id="statHappy"></button>
+      <button id="statRank"></button>
     </div>
     <div id="clock">
       <button id="dayNight" data-i18n-title="dayNight">☀️</button>
@@ -56,6 +57,10 @@
       <hr>
       <button data-action="budget">💰 <span data-i18n="budget"></span></button>
       <button id="creativeButton" data-action="creative">🎨 <span data-i18n="creative"></span>: <b id="creativeState"></b></button>
+      <button data-action="goals">🏆 <span data-i18n="goals"></span></button>
+      <button data-action="tutorial">🎓 <span data-i18n="tutorial"></span></button>
+      <button data-action="sound">🔊 <span data-i18n="sound"></span>: <b id="soundState"></b></button>
+      <button data-action="music">🎵 <span data-i18n="music"></span>: <b id="musicState"></b></button>
       <button data-action="events">🎲 <span data-i18n="events"></span>: <b id="eventsState"></b></button>
       <button data-action="changelog">📋 <span data-i18n="changelog"></span></button>
       <button data-action="help">❔ <span data-i18n="help"></span></button>
@@ -118,6 +123,23 @@
     <button id="confirmOk" class="primary">✔ <span data-i18n="confirm"></span></button>
   </div>
 
+  <div id="tutorial" class="card" role="status" hidden>
+    <b id="tutStep"></b>
+    <p id="tutText"></p>
+    <button id="tutSkip"></button>
+  </div>
+
+  <dialog id="goalsDialog" aria-labelledby="goalsTitle">
+    <form method="dialog">
+      <h2 id="goalsTitle" data-i18n="goals"></h2>
+      <p class="big" id="goalRank"></p>
+      <progress id="goalProgress" max="1"></progress>
+      <p class="note" id="goalNext"></p>
+      <ul id="goalList"></ul>
+      <menu><button value="ok" class="primary" data-i18n="ok"></button></menu>
+    </form>
+  </dialog>
+
   <div id="layers" class="card" hidden></div>
   <div id="inspector" class="card" hidden>
     <button id="inspectorClose" aria-label="×">✖</button>
@@ -157,6 +179,7 @@
         <label><input type="radio" name="terrain" value="flat"> <span data-i18n="flat"></span></label>
       </fieldset>
       <p class="note" data-i18n="streetLang"></p>
+      <label class="check"><input type="checkbox" name="tutorial"> <span data-i18n="tutNew"></span></label>
       <label class="check"><input type="checkbox" name="creative"> <span data-i18n="creativeNew"></span></label>
       <menu>
         <button id="newCancel" value="cancel" formnovalidate data-i18n="cancel"></button>
@@ -277,6 +300,9 @@
   <script src="js/seasons.js"></script>
   <script src="js/economy.js"></script>
   <script src="js/develop.js"></script>
+  <script src="js/goals.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/tutorial.js"></script>
   <script src="js/render.js"></script>
   <script src="js/ui.js"></script>
 </body>

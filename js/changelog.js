@@ -2,6 +2,21 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '1.0',
+    hu: [
+      'Célok és mérföldkövek: rangok Tanyától Metropoliszig, 15 cél pénzjutalommal (🏆).',
+      'Oktató mód: lépésről lépésre, kiemelt gombokkal.',
+      'Hang: környezeti zajok, időjárás, szirénák, gombhangok; kikapcsolható, a zene külön bekapcsolható.',
+      'Gyorsabb szimuláció nagy városokban.',
+    ],
+    en: [
+      'Goals and milestones: ranks from Hamlet to Metropolis, 15 goals with cash rewards (🏆).',
+      'Step by step tutorial with highlighted buttons.',
+      'Sound: ambience, weather, sirens and button clicks; can be muted, music is optional.',
+      'Faster simulation in big cities.',
+    ],
+  },
+  {
     version: '0.9',
     hu: [
       'Épületszintek: családi ház → társasház → toronyház, üzlet → felhőkarcoló, műhely → high-tech üzem.',

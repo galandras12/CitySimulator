@@ -177,7 +177,15 @@ const Emergency = (() => {
   }
 
   /* --- események --- */
-  const eligible = () => [...Sim.buildings].filter(([, b]) => b.done && !b.structure && !b.alert && (b.type !== 'res' || b.occupied));
+  // másodpercenként egyszer gyűjtjük össze (nagy városban drága lenne minden lépésben)
+  let pool = [], poolAt = -10;
+  function eligible() {
+    if (Sim.now - poolAt >= 1 || Sim.now < poolAt) {
+      poolAt = Sim.now;
+      pool = [...Sim.buildings].filter(([, b]) => b.done && !b.structure && (b.type !== 'res' || b.occupied));
+    }
+    return pool.filter(([key, b]) => !b.alert && Sim.buildings.get(key) === b);
+  }
 
   // Közúti baleset: az egyik autó megáll, rendőr és mentő kell hozzá.
   const SERVICES = { accident: ['police', 'medical'] };
@@ -251,9 +259,12 @@ const Emergency = (() => {
     if (near.length) ignite(...Sim.pick(near));
   }
 
+  let cached = [], checkedAt = -10;
   function generate(dt) {
-    const list = eligible();
-    if (!enabled || list.length < 8) return;
+    if (!enabled) return;
+    if (Sim.now - checkedAt >= 1 || Sim.now < checkedAt) { checkedAt = Sim.now; cached = eligible(); }
+    const list = cached;
+    if (list.length < 8) return;
     // átlagos időköz (mp): minél nagyobb a város, annál sűrűbbek az események
     const every = (base, min, max) => Math.max(min, Math.min(max, base / list.length)) * rnd(.5, 1.5);
     timers ||= { fire: 150, patient: 45, crime: 60, death: 120 };

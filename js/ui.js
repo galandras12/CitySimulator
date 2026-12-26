@@ -475,6 +475,7 @@
   function refused(result) {
     if (result.ok) return false;
     Report.log('no money', `cost ${result.cost}, have ${Math.round(Economy.money)}`);
+    Sound.play('error');
     hint(t('noMoney', { cost: money(result.cost), money: money(Economy.money) }), 4500);
     return true;
   }
@@ -484,6 +485,7 @@
     const result = City.commit();
     changed();
     updateHud();
+    if (result.ok && result.cost) Sound.play('build');
     return !refused(result);
   }
 
@@ -786,6 +788,9 @@
     if (action === 'save') save();
     if (action === 'load') $('fileInput').click();
     if (action === 'events') setEvents(!Emergency.enabled);
+    if (action === 'goals') openGoals();
+    if (action === 'tutorial') Tutorial.start();
+    if (action === 'sound' || action === 'music') { const k = action === 'sound' ? 'effects' : 'music'; Sound.unlock(); Sound[k] = !Sound[k]; renderSound(); }
     if (action === 'budget') openBudget();
     if (action === 'creative') askCreative();
     if (action === 'help') $('helpDialog').showModal();
@@ -815,6 +820,8 @@
       bar.classList.toggle('neg', v <= 0);
     }
     $('statMoney').title = $('statDemand').title = t('budget');
+    const rank = Goals.summary().rank;
+    setText('statRank', `🏆 ${t(rank)}`);
     $('creativeState').textContent = t(creative ? 'creativeOn' : 'off');
     $('creativeButton').disabled = creative;
     if ($('budgetDialog').open) renderBudget();
@@ -947,6 +954,45 @@
   $('inspectorClose').addEventListener('click', () => { inspected = null; renderInspector(); });
   setInterval(() => { if (inspected !== null) renderInspector(); }, 1000);
 
+  /* --- célok, oktató mód, hang --- */
+  function renderGoals() {
+    const s = Goals.summary();
+    setText('goalRank', `🏆 ${t(s.rank)} · 👥 ${s.population}`);
+    $('goalProgress').value = s.next ? s.next.progress : 1;
+    setText('goalNext', s.next ? t('nextRank', { name: t(s.next.id), n: s.next.population, reward: money(s.next.reward) }) : t('topRank'));
+    const list = $('goalList');
+    list.textContent = '';
+    for (const g of s.goals) {
+      const li = el('li'), label = el('span'), reward = el('small');
+      li.className = g.done ? 'done' : '';
+      label.textContent = `${g.done ? '✅' : '⬜'} ${t(g.id)}`;
+      reward.textContent = money(g.reward);
+      li.append(label, reward);
+      list.appendChild(li);
+    }
+  }
+  function openGoals() {
+    Goals.check();
+    renderGoals();
+    $('goalsDialog').showModal();
+    Report.log('open goals');
+  }
+  $('statRank').addEventListener('click', openGoals);
+  Goals.onReach = reached => {
+    Sound.play('goal');
+    const names = reached.map(r => t(r.id)).join(', '), reward = reached.reduce((a, r) => a + r.reward, 0);
+    hint(`🏆 ${names}${reward ? ` · +${money(reward)}` : ''}`, 6000);
+    Report.log('goal', reached.map(r => r.id).join(' '));
+    updateHud();
+    changed();
+  };
+  function renderSound() {
+    setText('soundState', t(Sound.effects ? 'on' : 'off'));
+    setText('musicState', t(Sound.music ? 'on' : 'off'));
+  }
+  // gombnyomásokra halk kattanás
+  document.addEventListener('click', e => { if (e.target.closest('button')) Sound.play('click'); });
+
   /* --- nyelv --- */
   function setLanguage(lang) {
     I18N.set(lang);
@@ -958,6 +1004,8 @@
     }
     renderLines();
     $('eventsState').textContent = t(Emergency.enabled ? 'on' : 'off');
+    renderSound();
+    Tutorial.render();
     renderChangelog();
     renderHelp();
     if (followed) $('followText').textContent = describe(followed);
@@ -1026,6 +1074,7 @@
     const dlg = $('newDialog');
     dlg.querySelector('form').elements.city.value = '';
     dlg.querySelector('form').elements.creative.checked = false;
+    dlg.querySelector('form').elements.tutorial.checked = !Tutorial.seen();
     $('newWarn').hidden = $('newCancel').hidden = !hasCity;
     dlg.returnValue = '';
     dlg.showModal();
@@ -1043,6 +1092,7 @@
     Report.log('new game', `size=${f.size.value} (${City.W}×${City.H}) terrain=${f.terrain.value} streets=${state.streetLang}`);
     afterReplace(t('started'));
     hint(t('entryHint'), 7000);
+    if (f.tutorial.checked) Tutorial.start(); else Tutorial.stop();
   });
 
   function afterReplace(message) {
@@ -1081,6 +1131,7 @@
       if (file.size > 2e7) throw new Error('errBig');
       const data = JSON.parse(await file.text());
       City.load(data);
+      Tutorial.stop();
       if (!state.name) state.name = t('unnamed');
       hasCity = true;
       Report.log('load file', `version ${String(data.appVersion || '0.1').slice(0, 20)}, ${City.W}×${City.H}, lots ${state.lots.size}, roads ${state.roads.size}`);
@@ -1135,6 +1186,9 @@
         structures: count([...state.structures.values()].map(x => x.kind)),
         economy: `${Economy.creative ? 'creative' : 'money ' + Math.round(Economy.money)}, loan ${Economy.loan}, tax ${Object.values(Economy.tax).join('/')}, happiness ${Economy.report.happiness}, demand ${Object.values(Economy.report.demand).join('/')}, net ${Math.round(Economy.report.net)}`,
         levels: count([...state.levels.values()]),
+        goals: [...state.goals || []].join(' ') || 'none',
+        'tutorial step': Tutorial.step,
+        sound: `${Sound.effects ? 'on' : 'off'} / music ${Sound.music ? 'on' : 'off'} (${Sound.state})`,
         'map layer': Renderer.layer || 'none',
         season: `${Seasons.season()} (month ${state.month}), ${Seasons.weather}, ${Seasons.temperature()} C, snow ${state.snow.toFixed(2)}, potholes ${state.potholes.size}`,
         'preview open': !!pending,

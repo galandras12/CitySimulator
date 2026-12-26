@@ -433,6 +433,7 @@ const City = (() => {
     state.lines = [];
     state.economy = Economy.fresh();
     state.levels = new Map();
+    state.goals = new Set();
     state.entry = null;
     if (kind === 'river') generateTerrain(Math.random() * 1000);
     if (name) state.entry = generateEntry();  // a névtelen háttértérképre nem kell
@@ -476,6 +477,7 @@ const City = (() => {
       lines: state.lines.map(l => [l.buses, ...l.stops]),
       economy: state.economy,
       levels: [...state.levels].filter(([k]) => state.lots.has(k)),
+      goals: state.goals ? [...state.goals] : undefined,
     };
   }
 
@@ -561,6 +563,8 @@ const City = (() => {
     state.lights = lights;
     state.potholes = potholes;
     state.economy = Economy.restore(data.economy);
+    // null: a mentés még nem ismerte a célokat, az eddigiek csendben teljesülnek
+    state.goals = Array.isArray(data.goals) ? new Set(data.goals.filter(g => typeof g === 'string' && g.length < 20).slice(0, 100)) : null;
     state.levels = new Map(list(data.levels).filter(v => Array.isArray(v) && (v[1] === 2 || v[1] === 3)).map(([k, v]) => [cellIndex(k), v]));
     state.month = Number.isInteger(data.month) && data.month >= 0 && data.month < 12000 ? data.month : 3;
     state.snow = data.snow > 0 && data.snow <= 1 ? data.snow : 0;

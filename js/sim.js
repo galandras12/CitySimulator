@@ -221,57 +221,68 @@ const Sim = (() => {
     return node;
   }
 
-  // Dijkstra, menetidőre optimalizálva: a forgalom a gyorsabb utakra terelődik.
+  // A* keresés menetidőre: a forgalom a gyorsabb utakra terelődik.
   // foot: gyalogos/kerékpáros útvonal, autópálya nélkül.
+  // A munkatömbök újrahasznosulnak; a "stamp" jelzi, melyik érték tartozik a mostani kereséshez.
+  let cost = new Float64Array(0), mark = new Uint32Array(0), came = [], stamp = 0;
   function findRoute(from, to, foot = false) {
     const cacheKey = (from * City.W * City.H + to) * 2 + (foot ? 1 : 0);
     if (routes.has(cacheKey)) return routes.get(cacheKey);
-    const dist = new Map([[from, 0]]), prev = new Map(), heap = [[0, from]];
+    const W = City.W, n = W * City.H;
+    if (cost.length !== n) { cost = new Float64Array(n); mark = new Uint32Array(n); came = new Array(n); }
+    stamp++;
+    const tx = to % W, ty = to / W | 0, top_speed = foot ? 1 : Math.max(...Object.values(SPEED));
+    const guess = node => Math.hypot(node % W - tx, (node / W | 0) - ty) / top_speed;
+    const heap = [[guess(from), 0, from]];
+    cost[from] = 0;
+    mark[from] = stamp;
     const push = item => {
-      let n = heap.push(item) - 1;
-      while (n > 0) {
-        const p = (n - 1) >> 1;
+      let i = heap.push(item) - 1;
+      while (i > 0) {
+        const p = (i - 1) >> 1;
         if (heap[p][0] <= item[0]) break;
-        heap[n] = heap[p]; n = p;
+        heap[i] = heap[p]; i = p;
       }
-      heap[n] = item;
+      heap[i] = item;
     };
     const pop = () => {
       const top = heap[0], last = heap.pop();
       if (heap.length) {
-        let n = 0;
+        let i = 0;
         for (;;) {
-          let c = 2 * n + 1;
+          let c = 2 * i + 1;
           if (c >= heap.length) break;
           if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++;
           if (heap[c][0] >= last[0]) break;
-          heap[n] = heap[c]; n = c;
+          heap[i] = heap[c]; i = c;
         }
-        heap[n] = last;
+        heap[i] = last;
       }
       return top;
     };
     let found = from === to;
     while (heap.length && !found) {
-      const [d, node] = pop();
-      if (d > dist.get(node)) continue;
+      const [, d, node] = pop();
+      if (d > cost[node]) continue;
       if (node === to) { found = true; break; }
       for (const e of graph.get(node) || []) {
         if (foot && e.type === 'highway') continue;
         const nd = d + (foot ? e.len : e.len / SPEED[e.type]);
-        if (nd < (dist.has(e.to) ? dist.get(e.to) : Infinity)) {
-          dist.set(e.to, nd);
-          prev.set(e.to, { node, type: e.type, len: e.len });
-          push([nd, e.to]);
+        if (mark[e.to] !== stamp || nd < cost[e.to]) {
+          mark[e.to] = stamp;
+          cost[e.to] = nd;
+          came[e.to] = { node, type: e.type, len: e.len };
+          push([nd + guess(e.to), nd, e.to]);
         }
       }
     }
     let route = null;
     if (found) {
       route = [];
-      for (let n = to; n !== from; n = prev.get(n).node) route.push({ node: n, type: prev.get(n).type, len: prev.get(n).len });
+      for (let k = to; k !== from; k = came[k].node) route.push({ node: k, type: came[k].type, len: came[k].len });
       route.reverse();
     }
+    if (routes.size > 6000) routes.clear();   // a memória ne nőjön korlátlanul
     routes.set(cacheKey, route);
     return route;
   }
@@ -556,10 +567,16 @@ const Sim = (() => {
     return null;
   }
 
+  // Nagy városban lépésenként csak az épületek egy szelete frissül.
+  const sliceCount = () => Math.max(1, Math.min(8, Math.ceil(buildings.size / 1500)));
+  let residentSlice = 0, windowSlice = 0;
   function updateResidents(workplaces, shops) {
     let budget = TRIPS_PER_STEP, moves = TRIPS_PER_STEP;
+    const slices = sliceCount();
+    let n = 0;
+    residentSlice = (residentSlice + 1) % slices;
     for (const [key, b] of buildings) {
-      if (!b.done || !b.residents) continue;
+      if (n++ % slices !== residentSlice || !b.done || !b.residents) continue;
       if (!b.occupied) {
         if (!b.movingIn && moves > 0 && now >= b.retry && (Economy.creative || Develop.welcomes(key, b))) { moves--; moveIn(key, b); }
         continue;
@@ -688,9 +705,12 @@ const Sim = (() => {
 
   // Minden ablak saját késleltetéssel kapcsol, ezért nem egyszerre gyulladnak ki a fények.
   function updateWindows(dt) {
-    const dark = darkness();
+    const dark = darkness(), slices = sliceCount();
+    let n = 0;
+    windowSlice = (windowSlice + 1) % slices;
+    dt *= slices;
     for (const [i, b] of buildings) {
-      if (!b.windows || !b.done) continue;
+      if (n++ % slices !== windowSlice || !b.windows || !b.done) continue;
       const occupied = b.occupied && b.power !== false && b.residents.some(p => !p.busy && p.at === 'home' && awake(p));
       for (const w of b.windows) {
         const wanted = occupied && dark > w.dusk && (w.n === 0 || hash(i * 31 + w.n, day) < .7);
