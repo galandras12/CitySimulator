@@ -34,8 +34,9 @@ const City = (() => {
     wasteDepot: [3, 3], landfill: [5, 4], recycling: [3, 3],
     clinic: [2, 2], hospitalSmall: [4, 4], hospitalBig: [6, 5], policeSmall: [3, 2], policeBig: [4, 3],
     fireSmall: [3, 2], fireBig: [5, 3], crematorium: [3, 3], cemetery: [6, 5],
+    roadDepot: [4, 3], treatmentRiver: [3, 3],
   };
-  const PLACEMENT = { hydro: 'river', pumpRiver: 'bank', treatment: 'bank' };
+  const PLACEMENT = { hydro: 'river', pumpRiver: 'bank', treatmentRiver: 'bank' };
   const STRUCTURE_KEYS = Object.keys(STRUCTURES);
 
   const state = {
@@ -48,6 +49,9 @@ const City = (() => {
     lights: new Set(),  // útmező: közlekedési lámpa (csak kereszteződésben)
     lines: [],          // buszjáratok: { stops: [mező], buses }
     time: 390,          // napszak percben (mentéshez)
+    month: 3,           // eltelt hónapok 2026 januárja óta (3 = április)
+    snow: 0,            // hóréteg 0..1
+    potholes: new Set(), // élkulcs: hibás útszakasz
     terrain: new Uint8Array(W * H),
     zones: new Map(),   // mezőindex -> zónatípus
     roads: new Map(),   // élkulcs -> úttípus
@@ -159,6 +163,23 @@ const City = (() => {
     return cells;
   }
   const pathCells = points => new Set(points.map(([x, y]) => idx(x, y)));
+  // Zóna előnézete: hány mező használható, és van-e a közelükben utca.
+  function zoneInfo(a, b) {
+    const used = nodesOf(state.roads.keys());
+    for (const i of nodesOf(state.paths)) used.add(i);
+    for (const s of state.structures.values()) for (const i of Lots.cellsOf(s, W)) used.add(i);
+    const roadCells = nodesOf(state.roads.keys(), k => state.roads.get(k) !== 'highway');
+    let usable = 0, nearRoad = false;
+    for (const i of areaCells(a, b)) {
+      if (used.has(i) || state.terrain[i] === TERRAIN.WATER) continue;
+      usable++;
+      const x = i % W, y = (i / W) | 0;
+      for (const [dx, dy] of Lots.FRONT)
+        for (let n = 1; n <= 2 && !nearRoad; n++)
+          if (inside(x + dx * n, y + dy * n) && roadCells.has(idx(x + dx * n, y + dy * n))) nearRoad = true;
+    }
+    return { usable, nearRoad };
+  }
 
   // skip: ezeket a mezőket (a meglévő épületeket) érintetlenül hagyja
   function addZone(a, b, type, skip) {
@@ -246,8 +267,8 @@ const City = (() => {
 
   // Épület elhelyezése a kattintott mezőnél; false, ha nincs hozzá megfelelő hely.
   // road: utca mellé; bank: utca mellé, vízpartra (ha van víz a térképen); river: a folyó fölé.
-  // Ha csak meglévő épület helyén férne el, { occupied: n } a válasz; demolish esetén lebontja.
-  function placeStructure(kind, cell, demolish = false) {
+  // Hova férne el az épület a kattintott mező körül? { spot, occupied, reason }
+  function planStructure(kind, cell) {
     const [along, deep] = STRUCTURES[kind], rule = PLACEMENT[kind] || 'road';
     const roadCells = nodesOf(state.roads.keys(), k => state.roads.get(k) !== 'highway');
     const taken = nodesOf(state.roads.keys());
@@ -273,17 +294,27 @@ const City = (() => {
           } else {
             if (wet) continue;
             if (!Lots.frontCells(s).every(([x, y]) => inside(x + fx, y + fy) && roadCells.has(idx(x + fx, y + fy)))) continue;
-            if (rule === 'bank' && hasWater() && !cells.some(i => nearWater(i % W, (i / W) | 0, 2))) continue;
+            if (rule === 'bank' && hasWater() && !cells.some(i => nearWater(i % W, (i / W) | 0, 3))) continue;
           }
           // a szabad hely az első; különben az, amelyik a legkevesebb épületet érinti
           const count = new Set(cells.map(i => built.get(i)).filter(Boolean)).size;
           if (count < bestCount) { best = s; bestCount = count; }
         }
     }
-    if (!best) return false;
-    if (bestCount && !demolish) return { occupied: bestCount };
-    for (const i of Lots.cellsOf(best, W)) state.zones.delete(i);
-    state.structures.set(idx(best.x, best.y), best);
+    const reason = rule === 'river' ? 'needRiver' : rule === 'bank' ? 'needBank' : 'needRoom';
+    if (best) return { spot: best, occupied: bestCount, reason: null };
+    // nem fér el: a kattintott mező köré rajzolt, piros körvonalhoz
+    const x = Math.max(0, Math.min(W - along, cell.x - (along >> 1))), y = Math.max(0, Math.min(H - deep, cell.y - (deep >> 1)));
+    return { spot: { kind, x, y, w: along, h: deep, dir: 0 }, occupied: 0, reason };
+  }
+
+  // Ha csak meglévő épület helyén férne el, { occupied: n } a válasz; demolish esetén lebontja.
+  function placeStructure(kind, cell, demolish = false) {
+    const { spot, occupied, reason } = planStructure(kind, cell);
+    if (reason) return false;
+    if (occupied && !demolish) return { occupied };
+    for (const i of Lots.cellsOf(spot, W)) state.zones.delete(i);
+    state.structures.set(idx(spot.x, spot.y), spot);
     state.version++;
     return true;
   }
@@ -369,6 +400,9 @@ const City = (() => {
     state.structures = new Map();
     state.stops = new Set();
     state.lights = new Set();
+    state.potholes = new Set();
+    state.month = 3;
+    state.snow = 0;
     state.lines = [];
     state.entry = null;
     if (kind === 'river') generateTerrain(Math.random() * 1000);
@@ -409,6 +443,7 @@ const City = (() => {
       structures: [...state.structures.values()].map(s => [STRUCTURE_KEYS.indexOf(s.kind), s.x, s.y, s.w, s.h, s.dir, s.graves || 0]),
       stops: [...state.stops],
       lights: [...state.lights],
+      month: state.month, snow: Math.round(state.snow * 100) / 100, potholes: [...state.potholes],
       lines: state.lines.map(l => [l.buses, ...l.stops]),
     };
   }
@@ -475,6 +510,7 @@ const City = (() => {
     const cellIndex = i => Number.isInteger(i) && i >= 0 && i < total ? i : fail('errData');
     const stops = new Set(list(data.stops).map(cellIndex));
     const lights = new Set(list(data.lights).map(cellIndex));
+    const potholes = new Set(list(data.potholes).map(validEdge));
     const lines = list(data.lines).slice(0, 20).map(([buses, ...refs]) => ({
       buses: Math.max(1, Math.min(4, buses | 0)), stops: refs.map(cellIndex),
     }));
@@ -492,6 +528,9 @@ const City = (() => {
     state.structures = structures;
     state.stops = stops;
     state.lights = lights;
+    state.potholes = potholes;
+    state.month = Number.isInteger(data.month) && data.month >= 0 && data.month < 12000 ? data.month : 3;
+    state.snow = data.snow > 0 && data.snow <= 1 ? data.snow : 0;
     state.lines = lines;
     state.entry = null;
     pruneLines();
@@ -502,7 +541,7 @@ const City = (() => {
 
   return {
     get W() { return W; }, get H() { return H; }, SIZES, CELL, METERS_PER_CELL, DIRS, ROADS, ROAD_KEYS, ZONES, TERRAIN, state,
-    inside, idx, edgeKey, line, addPath, addZone, lotsOn, areaCells, pathCells, erase, hash, derived,
+    inside, idx, edgeKey, line, addPath, addZone, lotsOn, areaCells, pathCells, zoneInfo, planStructure, edgeBetween, erase, hash, derived,
     STRUCTURES, PLACEMENT, structureAt, placeStructure, toggleLight, junctions, addStop, addLine, changeLine,
     begin, commit, cancel, undo, redo,
     canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0,

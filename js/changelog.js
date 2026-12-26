@@ -2,6 +2,27 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '0.7',
+    hu: [
+      'Évszakok, hónap és év, hőmérséklet és időjárás (eső, hó, köd, vihar, hőség).',
+      'Tavaszi virágzás, nyári zöld, őszi színek és levélhullás, téli hó és kopasz fák.',
+      'A nappalok hossza évszakonként változik; füstölő kémények, decemberi fényfüzérek, nyári medencék.',
+      'Télen és nyáron más az áram- és vízfogyasztás, valamint a nap-, szél- és vízerőmű termelése.',
+      'Hó, jég, kátyúk és balesetek; útkarbantartó telep hókotrókkal és javítókocsikkal.',
+      'Lerakás előtt előnézet: zöld, sárga vagy piros körvonal, és meg kell erősíteni (hibajegy #4).',
+      'A víztisztító bármely utca mellé lerakható; a nagyobb folyóparti változat vízpartra (hibajegy #3).',
+    ],
+    en: [
+      'Seasons, month and year, temperature and weather (rain, snow, fog, storm, heatwave).',
+      'Spring blossom, summer green, autumn colours and falling leaves, winter snow and bare trees.',
+      'Day length follows the season; chimney smoke, December lights, summer pools.',
+      'Power and water use, and solar, wind and hydro output, change with the weather.',
+      'Snow, ice, potholes and accidents; a highways depot with ploughs and repair lorries.',
+      'A preview before placing: green, amber or red outline, then confirm (issue #4).',
+      'Water works can go next to any street; the larger riverside version needs water (issue #3).',
+    ],
+  },
+  {
     version: '0.6',
     hu: [
       'Egészségügy: orvosi rendelő, kis és nagy kórház, mentőautók kék-piros jelzéssel, mentőhelikopter a nagy kórházból.',

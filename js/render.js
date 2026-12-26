@@ -39,12 +39,31 @@ const Renderer = (() => {
   };
   const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
   const PARSED = Object.fromEntries(Object.entries(PALETTE).map(([k, v]) => [k, v.map(hex)]));
-  let C = {}, mixedAt = -1;
+  let C = {}, mixedAt = '';
+  // Évszakonkénti nappali színek a természetre; a hó mindent fehérbe von.
+  const NATURE = {
+    spring: { land: '#f2f5ea', park: '#c3ecb0', tree: '#8fd07c', res: '#d6f2cd' },
+    summer: { land: '#f5f3ea', park: '#b7dc9e', tree: '#6fb36a', res: '#d3ebc4' },
+    autumn: { land: '#f3efe6', park: '#ddd3a0', tree: '#d98a3d', res: '#e6e2c3' },
+    winter: { land: '#eef0f2', park: '#d5dfd8', tree: '#9aa89e', res: '#dde5df' },
+  };
+  const SNOWY = { land: 1, park: 1, res: 1, tree: .65, yard: .8, resB: .6, comB: .45, indB: .45, stationB: .4, depotB: .4, parking: .35, drive: .35, walk: .6 };
+  const blend = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
   function mix(dark) {
-    if (Math.abs(dark - mixedAt) < .004) return;
-    mixedAt = dark;
-    for (const [k, [a, b]] of Object.entries(PARSED))
-      C[k] = `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * dark)).join(',')})`;
+    const season = Seasons.season(), snow = Math.round(state.snow * 20) / 20;
+    const signature = `${dark.toFixed(2)} ${season} ${snow}`;
+    if (signature === mixedAt) return;
+    mixedAt = signature;
+    for (const [k, pair] of Object.entries(PARSED)) {
+      let [day, night] = pair;
+      if (NATURE[season][k]) {
+        day = hex(NATURE[season][k]);
+        night = blend(day, [20, 28, 44], .78);
+      }
+      let color = blend(day, night, dark);
+      if (SNOWY[k]) color = blend(color, blend([244, 248, 252], [92, 104, 128], dark), snow * SNOWY[k]);
+      C[k] = `rgb(${color.join(',')})`;
+    }
   }
 
   // Az azonos típusú, egy irányba eső éleket hosszú szakaszokká vonja össze.
@@ -100,7 +119,7 @@ const Renderer = (() => {
   }
 
   // [hossz, szélesség]
-  const SIZES = { sedan: [9.4, 4.6], hatch: [7.8, 4.6], wagon: [10, 4.6], suv: [9.4, 5.2], pickup: [10.4, 5], taxi: [9.4, 4.6], van: [11, 5.2], truck: [15, 5.6], semi: [22, 5.6], bus: [20, 6], garbage: [14, 5.8], ambulance: [11, 5.4], police: [9.4, 4.8], firetruck: [17, 6], hearse: [11, 4.8] };
+  const SIZES = { sedan: [9.4, 4.6], hatch: [7.8, 4.6], wagon: [10, 4.6], suv: [9.4, 5.2], pickup: [10.4, 5], taxi: [9.4, 4.6], van: [11, 5.2], truck: [15, 5.6], semi: [22, 5.6], bus: [20, 6], garbage: [14, 5.8], ambulance: [11, 5.4], police: [9.4, 4.8], firetruck: [17, 6], hearse: [11, 4.8], plow: [14, 6], repair: [11, 5.4] };
   const GLASS = '#22303a';
   function round(ctx, x, y, w, h, r, fill, edge) {
     ctx.beginPath();
@@ -123,6 +142,17 @@ const Renderer = (() => {
       if (body === 'semi') for (let s = x0 + 4; s < l / 2 - cab - 2; s += 4) round(ctx, s, y0 + .5, .5, w - 1, .2, '#b0b8c0');
       round(ctx, l / 2 - cab, y0 + .1, cab, w - .2, 1.4, color, edge);
       round(ctx, l / 2 - 1.8, y0 + .7, 1.2, w - 1.4, .5, GLASS);
+    } else if (body === 'plow') {
+      round(ctx, x0, y0, l - 3.5, w, 1.2, color, edge);
+      round(ctx, x0 + 1, y0 + 1, 5, w - 2, 1, '#8d6e63');                 // sószóró
+      round(ctx, l / 2 - 6.5, y0 + .7, 2, w - 1.4, .4, GLASS);
+      ctx.fillStyle = '#546e7a';                                          // tolólap
+      ctx.beginPath(); ctx.moveTo(l / 2 - 1.6, y0 - 1.6); ctx.lineTo(l / 2 + 1, y0 - .6); ctx.lineTo(l / 2 + 1, -y0 + .6); ctx.lineTo(l / 2 - 1.6, -y0 + 1.6); ctx.fill();
+    } else if (body === 'repair') {
+      round(ctx, x0, y0, l, w, 1.4, color, edge);
+      round(ctx, l / 2 - 3.2, y0 + .6, 1.6, w - 1.2, .4, GLASS);
+      round(ctx, x0 + .7, y0 + .8, l - 5, w - 1.6, .4, '#57534e');
+      for (let s = x0 + .7; s < l / 2 - 5; s += 2.4) round(ctx, s, y0 + .8, 1, .8, .1, '#fff');
     } else if (body === 'firetruck') {
       round(ctx, x0, y0, l, w, 1.2, color, edge);
       round(ctx, l / 2 - 2.2, y0 + .7, 1.4, w - 1.4, .4, GLASS);
@@ -175,7 +205,7 @@ const Renderer = (() => {
   function siren(ctx, x, y, angle, mode) {
     if (!mode) return;
     const phase = Math.floor(performance.now() / 160) % 2;
-    const colors = mode === 'redblue' ? ['#1e66ff', '#ff1f1f'] : mode === 'blue' ? ['#1e66ff', '#1e66ff'] : ['#ff1f1f', '#ff1f1f'];
+    const colors = mode === 'amber' ? ['#ffb300', '#ffb300'] : mode === 'redblue' ? ['#1e66ff', '#ff1f1f'] : mode === 'blue' ? ['#1e66ff', '#1e66ff'] : ['#ff1f1f', '#ff1f1f'];
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
@@ -241,6 +271,7 @@ const Renderer = (() => {
     parkSmall: ['#4285f4', 'P'], parkMedium: ['#4285f4', 'P'], parkLarge: ['#4285f4', 'P'], garage: ['#3949ab', 'P'], underground: ['#3949ab', 'P'],
     solar: ['#f9ab00', '⚡'], wind: ['#f9ab00', '⚡'], gas: ['#e8710a', '⚡'], coal: ['#5f6368', '⚡'], hydro: ['#f9ab00', '⚡'], nuclear: ['#188038', '☢'],
     pumpGround: ['#039be5', '💧'], pumpRiver: ['#039be5', '💧'], tower: ['#039be5', '💧'], treatment: ['#0277bd', '💧'],
+    roadDepot: ['#ef6c00', '🚜'], treatmentRiver: ['#0277bd', '💧'],
     wasteDepot: ['#2e7d32', '🚛'], landfill: ['#795548', '🗑'], recycling: ['#2e7d32', '♻'],
     clinic: ['#2e7d32', '✚'], hospitalSmall: ['#e53935', 'H'], hospitalBig: ['#e53935', 'H'], policeSmall: ['#1a3fa0', '★'], policeBig: ['#1a3fa0', '★'],
     fireSmall: ['#d32f2f', '🔥'], fireBig: ['#d32f2f', '🔥'], crematorium: ['#546e7a', '⚱'], cemetery: ['#546e7a', '✝'],
@@ -250,7 +281,7 @@ const Renderer = (() => {
   const LOOKS = { solar: 'depot', wind: 'station', gas: 'ind', coal: 'ind', nuclear: 'depot', hydro: 'ind', pumpGround: 'station', pumpRiver: 'station',
     tower: 'station', treatment: 'station', wasteDepot: 'ind', landfill: 'ind', recycling: 'station', garage: 'depot', underground: 'depot',
     parkSmall: 'depot', parkMedium: 'depot', parkLarge: 'depot', clinic: 'station', hospitalSmall: 'station', hospitalBig: 'station',
-    policeSmall: 'depot', policeBig: 'depot', fireSmall: 'fire', fireBig: 'fire', crematorium: 'ind', cemetery: 'station' };
+    policeSmall: 'depot', policeBig: 'depot', roadDepot: 'depot', treatmentRiver: 'station', fireSmall: 'fire', fireBig: 'fire', crematorium: 'ind', cemetery: 'station' };
   function partColors(type, kind) {
     type = LOOKS[type] || type;
     return kind === 'annex' ? [C[type === 'ind' ? 'indRoof' : type + 'B'], C[type + 'BE']] : [C[type + 'B'], C[type + 'BE']];
@@ -384,10 +415,29 @@ const Renderer = (() => {
       }
   }
 
+  // Fűtési füst a kéményekből és decemberi fényfüzér.
+  function seasonal(ctx, b) {
+    const key = b.lot.y * City.W + b.lot.x, q = b.plan.parts[0];
+    if (!q) return;
+    if (Seasons.chimney(key) && Seasons.temperature() < 10 && b.occupied) {
+      const [x, y] = Lots.toWorld(b.lot, q.u + q.w * .75, q.v + q.h * .3);
+      circle(ctx, x, y, 1.8, '#5d4037');
+      smoke(ctx, x, y, 1.6);
+    }
+    if (Seasons.month() === 11 && b.occupied && hash(key, 124) < .6) {
+      const colors = ['#ef4444', '#22c55e', '#facc15', '#38bdf8'], blink = Math.floor(performance.now() / 500);
+      for (let u = q.u + 1.5, n = 0; u < q.u + q.w; u += 3.4, n++) {
+        const [x, y] = Lots.toWorld(b.lot, u, q.v + q.h);
+        circle(ctx, x, y, .9, colors[(n + blink) % 4]);
+      }
+    }
+  }
+
   function building(ctx, b, detail) {
     const { plan, type, lot } = b;
     inLot(ctx, lot, () => {
-      for (const g of plan.ground) rect(ctx, g.u, g.v, g.w, g.h, C[g.k]);
+      // a medencét csak nyáron töltik fel
+      for (const g of plan.ground) rect(ctx, g.u, g.v, g.w, g.h, g.k === 'pool' && Seasons.season() !== 'summer' ? C.walk : C[g.k]);
       if (detail) for (const d of plan.deco) if (d.kind === 'stall') rect(ctx, d.u, d.v, .7, d.h, C.stall);
       if (detail) {
         // az árnyék mindig ugyanabba a világirányba esik, a telek elforgatásától függetlenül
@@ -401,7 +451,7 @@ const Renderer = (() => {
       if (plan.door) rect(ctx, plan.door.u - 1.8, plan.door.v - 1.6, 3.6, 1.8, C.door);
       if (!detail) return;
       for (const d of plan.deco) {
-        if (d.kind === 'tree') circle(ctx, d.u, d.v, d.r, C.tree);
+        if (d.kind === 'tree') tree(ctx, d.u, d.v, d.r, d.u * 7 + d.v + lot.x * 31 + lot.y);
         else if (d.kind === 'awning') rect(ctx, d.u, d.v - .5, d.w, 2.4, d.color);
         else if (d.kind === 'roof') rect(ctx, d.u, d.v, d.w, 2.5, C.indRoof);
         else if (d.kind === 'silo') { circle(ctx, d.u, d.v, d.r, C.indB); ctx.strokeStyle = C.chimney; ctx.lineWidth = 1; ctx.stroke(); }
@@ -416,6 +466,7 @@ const Renderer = (() => {
       for (const s of b.slots) if (s.car && s.car !== 'reserved' && !s.hidden) vehicle(ctx, s.x, s.y, s.angle, s.car.body, s.car.color);
       if (b.truck && b.truck !== 'reserved') vehicle(ctx, b.dock.x, b.dock.y, b.dock.angle, b.truck.body, b.truck.color);
     }
+    if (detail && type === 'res') seasonal(ctx, b);
     if (b.allNight && detail)
       tag(ctx, (lot.x + lot.w / 2) * CELL, (lot.y + lot.h) * CELL - 7, I18N.t('nonstop'));
     if (b.structure) {
@@ -507,7 +558,7 @@ const Renderer = (() => {
           ctx.restore();
         }
         vehicle(ctx, m.x, m.y, m.angle, m.body, m.color);
-        siren(ctx, m.x, m.y, m.angle, m.siren);
+        siren(ctx, m.x, m.y, m.angle, m.siren || m.beacon);
       }
       if (m === followed) {
         ctx.strokeStyle = '#1a73e8'; ctx.lineWidth = 2;
@@ -518,6 +569,10 @@ const Renderer = (() => {
     for (const u of Emergency.onScene()) {
       vehicle(ctx, u.x, u.y, u.angle, u.body, u.color);
       siren(ctx, u.x, u.y, u.angle, u.siren);
+    }
+    for (const u of Seasons.onScene()) {
+      vehicle(ctx, u.x, u.y, u.angle, u.body, u.color);
+      siren(ctx, u.x, u.y, u.angle, 'amber');
     }
     // depóban, megállóban álló buszok
     for (const b of Transit.buses)
@@ -565,6 +620,23 @@ const Renderer = (() => {
     pin(ctx, end.x, end.y, '#ea4335', car.toType === 'home' ? '⌂' : '★');
   }
 
+  function tree(ctx, x, y, r, seed) {
+    circle(ctx, x + 1.2, y + 1.6, r, 'rgba(0,0,0,.12)');
+    const season = Seasons.season();
+    if (season === 'winter') {                        // kopasz ágak, rajtuk hó
+      ctx.strokeStyle = '#7b6a5c'; ctx.lineWidth = .7;
+      ctx.beginPath();
+      for (let n = 0; n < 5; n++) { const a = n * 1.26 + seed; ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
+      ctx.stroke();
+      if (state.snow > .2) circle(ctx, x - r * .2, y - r * .2, r * .45, 'rgba(255,255,255,.85)');
+      return;
+    }
+    const autumn = ['#d98a3d', '#c25b2e', '#d8b13c', '#9b6b3a'];
+    circle(ctx, x, y, r, season === 'autumn' ? autumn[Math.floor(hash(seed, 120) * 4)] : C.tree);
+    if (season === 'spring')
+      for (let n = 0; n < 4; n++) circle(ctx, x + (hash(seed + n, 121) - .5) * r * 1.6, y + (hash(seed + n, 122) - .5) * r * 1.6, .9, hash(seed, 123) < .6 ? '#ffc1e3' : '#ffffff');
+  }
+
   // Fák a parkokban és csillogás a vízen, mezőnként determinisztikusan.
   function scenery(ctx, x0, y0, x1, y1) {
     for (let y = y0; y <= y1; y++)
@@ -572,8 +644,7 @@ const Renderer = (() => {
         const i = idx(x, y), kind = state.terrain[i];
         if (kind === TERRAIN.PARK && hash(i, 70) < .3 && !state.zones.has(i)) {
           const cx = (x + hash(i, 71)) * CELL, cy = (y + hash(i, 72)) * CELL, r = 2.5 + hash(i, 73) * 3;
-          circle(ctx, cx + 1.2, cy + 1.6, r, 'rgba(0,0,0,.12)');
-          circle(ctx, cx, cy, r, C.tree);
+          tree(ctx, cx, cy, r, i);
         } else if (kind === TERRAIN.WATER && hash(i, 74) < .12) {
           const cx = (x + hash(i, 75)) * CELL, cy = (y + .5) * CELL;
           rect(ctx, cx + Math.sin(Sim.now + i) * 3, cy, 7, .9, 'rgba(255,255,255,.35)');
@@ -696,6 +767,7 @@ const Renderer = (() => {
       if (z > 1) roads.highway.forEach(r => arrows(ctx, r));
     }
 
+    if (z > .4) roadCondition(ctx, x0, y0, x1, y1);
     if (z > .75) labels(ctx, roads);
     if (followed) routeLine(ctx, followed);
     fires(ctx);
@@ -703,12 +775,19 @@ const Renderer = (() => {
     if (z > .55) lights(ctx, z, x0, y0, x1, y1);
     transit(ctx, z, lineDraft, !!lineDraft);
     if (z > .35) bubbles(ctx, z, x0, y0, x1, y1);
+    for (const inc of Emergency.incidents)
+      if (inc.type === 'accident' && !inc.over) {
+        pin(ctx, inc.x, inc.y - 12 + Math.sin(performance.now() / 250) * 1.5, '#f59e0b', '!');
+        smoke(ctx, inc.x + 2, inc.y, 2);
+      }
     for (const h of Emergency.helicopters) helicopter(ctx, h);
     if (preview) drawPreview(ctx, preview, z);
 
     ctx.strokeStyle = C.border;
     ctx.lineWidth = 2 / z;
     ctx.strokeRect(0, 0, W * CELL, H * CELL);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    sky(ctx, width, height, dark);
   }
 
   // Jobbra tartás: a menetirány szerinti jobb oldalon haladnak a járművek.
@@ -789,7 +868,83 @@ const Renderer = (() => {
       }
   }
 
+  // Hó, jég és kátyúk a látható útszakaszokon.
+  function roadCondition(ctx, x0, y0, x1, y1) {
+    const snowy = state.snow > .05, icy = Seasons.ice();
+    if (!snowy && !icy && !state.potholes.size) return;
+    const snow = new Path2D(), ice = new Path2D();
+    for (const key of snowy || icy ? state.roads.keys() : state.potholes) {
+      const i = key >> 2, x = i % City.W, y = i / City.W | 0;
+      if (x < x0 - 1 || x > x1 || y < y0 - 1 || y > y1) continue;
+      const [dx, dy] = DIRS[key & 3], ax = (x + .5) * CELL, ay = (y + .5) * CELL, bx = ax + dx * CELL, by = ay + dy * CELL;
+      const path = snowy && Seasons.snowOn(key) > .1 ? snow : icy && !Seasons.salt(key) ? ice : null;
+      if (path) { path.moveTo(ax, ay); path.lineTo(bx, by); }
+      if (state.potholes.has(key)) {
+        for (let n = 0; n < 3; n++) {
+          const t = .25 + n * .25;
+          circle(ctx, ax + (bx - ax) * t + (hash(key, 130 + n) - .5) * 5, ay + (by - ay) * t + (hash(key, 133 + n) - .5) * 5, 1.4 + hash(key, 136 + n) * 1.4, 'rgba(60,52,45,.8)');
+        }
+      }
+    }
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 8; ctx.strokeStyle = `rgba(245,249,255,${.35 + .5 * state.snow})`; ctx.stroke(snow);
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(150,205,245,.45)'; ctx.stroke(ice);
+  }
+
+  // Lehulló hó, eső, levelek, szirmok és köd a képernyő koordinátáiban.
+  function sky(ctx, width, height, dark) {
+    const t = performance.now() / 1000, w = Seasons.weather, season = Seasons.season();
+    const drift = (n, salt, speed, sway) => [
+      ((hash(n, salt) * width + Math.sin(t + n) * sway + t * speed * .25) % (width + 20)) - 10,
+      ((hash(n, salt + 1) * height + t * speed * (.8 + hash(n, salt + 2) * .5)) % (height + 20)) - 10,
+    ];
+    if (w === 'rain' || w === 'storm') {
+      ctx.strokeStyle = dark > .5 ? 'rgba(160,190,230,.35)' : 'rgba(70,110,170,.35)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let n = 0; n < (w === 'storm' ? 260 : 150); n++) {
+        const [x, y] = drift(n, 140, 620, 0);
+        ctx.moveTo(x, y); ctx.lineTo(x - 3, y - 11);
+      }
+      ctx.stroke();
+      if (w === 'storm' && t % 7 < .12) rect(ctx, 0, 0, width, height, 'rgba(255,255,255,.3)');
+    } else if (w === 'snow') {
+      for (let n = 0; n < 170; n++) circle(ctx, ...drift(n, 150, 45, 14), 1 + hash(n, 153) * 1.6, 'rgba(255,255,255,.9)');
+    } else if (w === 'fog') rect(ctx, 0, 0, width, height, dark > .5 ? 'rgba(90,100,120,.32)' : 'rgba(225,230,236,.38)');
+    else if (w === 'heat') rect(ctx, 0, 0, width, height, 'rgba(255,170,60,.07)');
+    else if (w === 'cloudy') rect(ctx, 0, 0, width, height, 'rgba(90,100,120,.07)');
+    if (season === 'autumn' || (season === 'spring' && w !== 'rain'))
+      for (let n = 0; n < (season === 'autumn' ? 28 : 18); n++) {
+        const [x, y] = drift(n, 160, 34, 30);
+        ctx.fillStyle = season === 'autumn' ? ['#d98a3d', '#c25b2e', '#d8b13c'][n % 3] : n % 2 ? '#ffc1e3' : '#ffffff';
+        ctx.beginPath(); ctx.ellipse(x, y, 3.2, 1.8, t * 2 + n, 0, Math.PI * 2); ctx.fill();
+      }
+  }
+
+  // Lerakás előtti körvonal: zöld = lerakható, sárga = figyelmeztetés, piros = nem.
+  function ghost(ctx, p, z) {
+    const color = { ok: '34,197,94', warn: '245,158,11', bad: '239,68,68' }[p.status];
+    const x = p.x * CELL, y = p.y * CELL, w = p.w * CELL, h = p.h * CELL;
+    ctx.fillStyle = `rgba(${color},.25)`; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = `rgb(${color})`; ctx.lineWidth = 3 / z;
+    ctx.setLineDash([8 / z, 5 / z]); ctx.strokeRect(x, y, w, h); ctx.setLineDash([]);
+    ctx.save();
+    ctx.translate(x + w / 2, y + h / 2);
+    ctx.scale(1 / z, 1 / z);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (p.icon) { ctx.font = '24px "Segoe UI Emoji", "Noto Color Emoji", sans-serif'; ctx.fillStyle = '#000'; ctx.fillText(p.icon, 0, 0); }
+    if (p.label) {
+      ctx.font = 'bold 12px Roboto, Arial, sans-serif';
+      const tw = ctx.measureText(p.label).width + 14, ty = -h * z / 2 - 14;
+      ctx.fillStyle = `rgb(${color})`;
+      ctx.beginPath(); ctx.roundRect(-tw / 2, ty - 10, tw, 20, 10); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.fillText(p.label, 0, ty + 1);
+    }
+    ctx.restore();
+  }
+
   function drawPreview(ctx, p, z) {
+    if (p.kind === 'box') { ghost(ctx, p, z); return; }
     ctx.save();
     ctx.globalAlpha = .65;
     if (p.kind === 'line') {

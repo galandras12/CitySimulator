@@ -236,3 +236,13 @@ body.services #tools .group small { display: none; }
 body.services #tools .tool { flex-basis: 86px; }
 #utilPanel { max-height: calc(100vh - var(--toolbar-h) - 260px); overflow: auto; }
 @media (max-width: 600px), (max-height: 500px) { #utilPanel { max-height: 24vh; } body.services #tools .tool { flex-basis: 70px; } }
+
+/* ===== 0.7: naptár, lerakás megerősítése ===== */
+#calendar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; font-size: 13px; font-weight: 600; }
+#date { padding: 3px 10px; border-radius: 999px; background: var(--line); white-space: nowrap; }
+#confirm { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--toolbar-h) + var(--safe-b) + var(--gap) + 8px); display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px; width: max-content; max-width: calc(100vw - 2 * var(--gap)); z-index: 5; font-size: 12px; }
+#confirm[hidden] { display: none; }
+#confirm button { padding: 8px 14px; border-radius: 999px; background: var(--line); font-weight: 600; white-space: nowrap; }
+#confirm button.primary { background: var(--grad); color: #fff; }
+#confirm button:disabled { opacity: .4; cursor: default; }
+@media (max-width: 600px) { #confirmText { flex: 1; min-width: 0; font-size: 11px; } #confirm { width: calc(100vw - 2 * var(--gap)); justify-content: flex-end; } }

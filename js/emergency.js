@@ -23,7 +23,7 @@ const Emergency = (() => {
 
   const fleets = new Map();           // állomás mezője -> [egység]
   let incidents = [], helicopters = [], ruins = [], timers = null, tick = 0, heliTimer = 90;
-  let enabled = true;
+  let enabled = true, accidentTimer = 120;
 
   const rnd = (a, b) => a + Math.random() * (b - a);
   const distance = (a, b) => Math.hypot(a % City.W - b % City.W, (a / City.W | 0) - (b / City.W | 0));
@@ -82,10 +82,10 @@ const Emergency = (() => {
   }
 
   // A legközelebbi szabad (vagy járőröző) egység elindul az eseményhez.
-  function dispatchUnit(inc) {
-    const b = Sim.buildings.get(inc.key), to = Sim.accessNode(inc.key);
-    if (!b || to === null) return false;
-    const service = SERVICE_OF[inc.type];
+  function dispatchUnit(inc, service = SERVICE_OF[inc.type]) {
+    const b = inc.car ? null : Sim.buildings.get(inc.key), to = inc.car ? inc.node : Sim.accessNode(inc.key);
+    if ((!b && !inc.car) || to === null) return false;
+    const dest = inc.car ? [inc.x, inc.y] : b.mouth;
     const free = units().filter(u => u.service === service && !u.job && !u.scene && (!u.mover || u.patrol) &&
       !(service === 'death' && (state.structures.get(u.key)?.graves || 0) >= GRAVES));
     const origin = u => u.mover ? passed(u.mover) : Sim.accessNode(u.key);
@@ -97,7 +97,7 @@ const Emergency = (() => {
       const at = patrolling ? [patrolling.x, patrolling.y] : null;
       if (patrolling) Sim.remove(patrolling);
       const mover = send(unit, from, to, {
-        siren: VEHICLES[service].siren, startPos: at || base.mouth, endPos: b.mouth,
+        siren: VEHICLES[service].siren, startPos: at || base.mouth, endPos: dest,
         label: [patrolling ? 'fromPatrol' : 'fromStand', 'toCall'],
       });
       if (!mover) { unit.mover = null; continue; }
@@ -109,7 +109,9 @@ const Emergency = (() => {
       mover.onArrive = () => {
         unit.mover = null;
         unit.scene = { x: mover.x, y: mover.y, angle: mover.angle, node: to, until: Sim.now + VEHICLES[service].stay };
-        if (service !== 'fire') resolve(inc);
+        // a balesethez rendőrnek és mentőnek is meg kell érkeznie
+        if (inc.car) { if (servicesOf(inc.type).every(s => inc.units.some(u => u.service === s && u.scene))) resolve(inc); }
+        else if (service !== 'fire') resolve(inc);
       };
       return true;
     }
@@ -177,6 +179,20 @@ const Emergency = (() => {
   /* --- események --- */
   const eligible = () => [...Sim.buildings].filter(([, b]) => b.done && !b.structure && !b.alert && (b.type !== 'res' || b.occupied));
 
+  // Közúti baleset: az egyik autó megáll, rendőr és mentő kell hozzá.
+  const SERVICES = { accident: ['police', 'medical'] };
+  const servicesOf = type => SERVICES[type] || [SERVICE_OF[type]];
+  function crash(car) {
+    car = car || Sim.pick(Sim.movers.filter(m => m.kind === 'car' && !m.crashed && m.seg > 2 && m.seg < m.pts.length - 3));
+    if (!car) return null;
+    car.crashed = true;
+    car.speedBefore = car.factor;
+    car.factor = 0;
+    const inc = { type: 'accident', key: -1, car, node: passed(car), x: car.x, y: car.y, born: Sim.now, units: [] };
+    incidents.push(inc);
+    return inc;
+  }
+
   function raise(type, key, b, extra) {
     const inc = { type, key, b, born: Sim.now, units: [], ...extra };
     b.alert = inc;
@@ -185,7 +201,8 @@ const Emergency = (() => {
   }
   function resolve(inc) {
     inc.over = true;
-    if (inc.b.alert === inc) inc.b.alert = null;
+    if (inc.b && inc.b.alert === inc) inc.b.alert = null;
+    if (inc.car) { inc.car.crashed = false; inc.car.factor = inc.car.speedBefore; }
   }
   const ignite = (key, b) => raise('fire', key, b, { heat: .3, burn: 0, spread: 10 });
 
@@ -240,8 +257,13 @@ const Emergency = (() => {
     // átlagos időköz (mp): minél nagyobb a város, annál sűrűbbek az események
     const every = (base, min, max) => Math.max(min, Math.min(max, base / list.length)) * rnd(.5, 1.5);
     timers ||= { fire: 150, patient: 45, crime: 60, death: 120 };
+    // balesetek: rossz időben és rossz úton sokkal gyakoribbak
+    if ((accidentTimer -= dt * Seasons.accidentRisk()) <= 0) {
+      accidentTimer = rnd(120, 300);
+      if (!incidents.some(i => i.type === 'accident' && !i.over)) crash();
+    }
     for (const type of Object.keys(timers)) {
-      if ((timers[type] -= dt) > 0) continue;
+      if ((timers[type] -= dt * Seasons.risk(type)) > 0) continue;
       const [key, b] = Sim.pick(list);
       if (b.alert) continue;
       if (type === 'fire') { timers.fire = every(9000, 60, 400); ignite(key, b); }
@@ -260,6 +282,12 @@ const Emergency = (() => {
     for (const inc of incidents) {
       if (inc.over) continue;
       const age = Sim.now - inc.born;
+      if (inc.type === 'accident') {
+        for (const s of servicesOf(inc.type)) if (!inc.units.some(u => u.service === s)) dispatchUnit(inc, s);
+        // ha nem jön segítség, egy idő után elvontatják
+        if (age > 60) resolve(inc);
+        continue;
+      }
       if (inc.type === 'fire') {
         const wanted = inc.heat > .55 ? 3 : 2;
         if (inc.units.length < wanted) dispatchUnit(inc);
@@ -283,7 +311,8 @@ const Emergency = (() => {
     generate(dt);
     for (const inc of incidents) {
       if (inc.over) continue;
-      if (Sim.buildings.get(inc.key) !== inc.b) resolve(inc);
+      if (inc.car) { if (inc.car.done) resolve(inc); }
+      else if (Sim.buildings.get(inc.key) !== inc.b) resolve(inc);
       else if (inc.type === 'fire') burn(inc, dt);
     }
     for (const unit of units()) {
@@ -317,12 +346,13 @@ const Emergency = (() => {
     ruins = [];
     timers = null;
     heliTimer = 90;
+    accidentTimer = 120;
   }
 
   Sim.extensions.push({ sync, update, reset });
 
   return {
-    BASES, GRAVES,
+    BASES, GRAVES, crash,
     get helicopters() { return helicopters; },
     get ruins() { return ruins; },
     get incidents() { return incidents; },
@@ -335,7 +365,7 @@ const Emergency = (() => {
     onScene: () => units().filter(u => u.scene).map(u => ({ ...u.scene, ...VEHICLES[u.service] })),
     stats: () => Object.fromEntries(['medical', 'police', 'fire', 'death'].map(service => {
       const list = units().filter(u => u.service === service);
-      return [service, { total: list.length, free: list.filter(u => !u.job && !u.scene).length, open: incidents.filter(i => !i.over && SERVICE_OF[i.type] === service).length }];
+      return [service, { total: list.length, free: list.filter(u => !u.job && !u.scene).length, open: incidents.filter(i => !i.over && servicesOf(i.type).includes(service)).length }];
     })),
     _raise: (type, key, extra) => { const b = Sim.buildings.get(key); return type === 'fire' ? ignite(key, b) : raise(type, key, b, extra); },
   };

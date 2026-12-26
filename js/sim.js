@@ -22,7 +22,7 @@ const Sim = (() => {
   let lightAxis = new Map(), traffic = new Map();
   let seenVersion = -1, instantNext = true, nextVisitor = 10;
   const DRIVING = ['car', 'truck', 'taxi', 'bus', 'garbage', 'service'];
-  const LENGTHS = { sedan: 9.4, hatch: 7.8, wagon: 10, suv: 9.4, pickup: 10.4, taxi: 9.4, van: 11, truck: 15, semi: 22, bus: 20, garbage: 14, ambulance: 11, police: 9.4, firetruck: 17, hearse: 11 };
+  const LENGTHS = { sedan: 9.4, hatch: 7.8, wagon: 10, suv: 9.4, pickup: 10.4, taxi: 9.4, van: 11, truck: 15, semi: 22, bus: 20, garbage: 14, ambulance: 11, police: 9.4, firetruck: 17, hearse: 11, plow: 14, repair: 11 };
   const PARKING = new Set(['parkSmall', 'parkMedium', 'parkLarge', 'garage', 'underground']);
   const PARKING_REACH = 14;       // ennyi mezőn belül keres nyilvános parkolót
   const extensions = [];          // transit.js: { sync, update, reset }
@@ -35,7 +35,11 @@ const Sim = (() => {
   /* --- napszak --- */
   const smooth = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
   // 0 = nappal, 1 = éjszaka (hajnal 5–7, szürkület 18–20 óra)
-  const darkness = () => minutes < 720 ? 1 - smooth((minutes - 300) / 120) : smooth((minutes - 1080) / 120);
+  // a napkelte és napnyugta az évszakkal változik (seasons.js)
+  const darkness = () => {
+    const [rise, set] = Seasons.sun();
+    return minutes < 720 ? 1 - smooth((minutes - rise + 60) / 120) : smooth((minutes - set + 60) / 120);
+  };
   function setTime(m) { minutes = ((m % 1440) + 1440) % 1440; }
 
   /* --- épületek --- */
@@ -284,8 +288,9 @@ const Sim = (() => {
       const offs = LANES[step.type];
       const off = foot ? ROADS[step.type].width / 2 + (kind === 'bike' ? -.5 : 1.8) : offs[lane % offs.length];
       const v = foot ? FOOT_SPEED[kind] : SPEED[step.type], trim = Math.min(7, len / 3);
+      const edge = City.edgeBetween(node % City.W, node / City.W | 0, step.node % City.W, step.node / City.W | 0);
       for (const [px, py, s] of [[ax, ay, trim], [bx, by, -trim]])
-        pts.push({ x: px + ux * s - uy * off, y: py + uy * s + ux * off, v });
+        pts.push({ x: px + ux * s - uy * off, y: py + uy * s + ux * off, v, edge });
       if (!foot) Object.assign(pts[pts.length - 1], { node: step.node, heading: Math.atan2(uy, ux) });  // megállási vonal
       node = step.node;
     }
@@ -322,7 +327,7 @@ const Sim = (() => {
       const a = mover.pts[mover.seg], b = mover.pts[mover.seg + 1];
       if (!b) { finish(mover); return; }
       const len = Math.hypot(b.x - a.x, b.y - a.y) || .001;
-      const speed = b.v * CELL * mover.factor * mover.flow;
+      const speed = b.v * CELL * mover.factor * mover.flow * (mover.kind === 'walk' || mover.kind === 'bike' ? 1 : Seasons.roadFactor(a.edge));
       // piros lámpánál a megállási vonalnál vár (aki már túljutott rajta, továbbmegy)
       let limit = len;
       if (!mover.siren && b.node !== undefined && lightAxis.has(b.node) && greenGroup(b.node) !== groupOf(b.node, b.heading)) {
@@ -465,14 +470,14 @@ const Sim = (() => {
     const parked = person.car && person.carAt !== null && PARKING.has(buildings.get(person.carAt)?.type);
     if (parked && person.carAt !== person.place) return drive(person, dest, type);
     if (person.car && person.carAt === person.place) {
-      if (distance < 8 && Math.random() < .35) return onFoot(person, dest, type, person.bikes ? 'bike' : 'walk');
+      if (distance < 8 && Math.random() < .35) return onFoot(person, dest, type, person.bikes && Seasons.bikeFriendly() ? 'bike' : 'walk');
       return drive(person, dest, type);
     }
     // autó nélkül: közel gyalog, messzebb taxi vagy busz, végül bicikli
     if (distance <= WALK_LIMIT && Math.random() < .7) return onFoot(person, dest, type, 'walk');
     for (const service of Math.random() < .5 ? ['taxi', 'bus'] : ['bus', 'taxi'])
       if (extensions.some(e => e[service]?.(person, dest, type))) return true;
-    if (person.bikes && distance <= BIKE_LIMIT) return onFoot(person, dest, type, 'bike');
+    if (person.bikes && distance <= BIKE_LIMIT && Seasons.bikeFriendly()) return onFoot(person, dest, type, 'bike');
     return distance <= WALK_LIMIT * 2 && onFoot(person, dest, type, 'walk');
   }
 
@@ -636,7 +641,7 @@ const Sim = (() => {
   function updateVisitors(shops) {
     visitors = visitors.filter(v => !v.gone);
     if (now >= nextVisitor) {
-      nextVisitor = now + rnd(3, 9) / Math.max(1, Math.sqrt(shops.length) / 2);
+      nextVisitor = now + rnd(3, 9) / Math.max(1, Math.sqrt(shops.length) / 2) / Seasons.visitors();
       const daytime = minutes > 480 && minutes < 1200;
       const targets = daytime ? shops : Math.random() < .35 ? shops.filter(i => buildings.get(i).allNight) : [];
       if (gateways.length && targets.length && visitors.length < MAX_VISITORS && !vehiclesFull()) {

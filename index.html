@@ -33,6 +33,10 @@
       <button id="pause" data-i18n-title="pause" aria-pressed="false">⏸</button>
       <button id="speed" data-i18n-title="speed">1×</button>
     </div>
+    <div id="calendar">
+      <button id="date" data-i18n-title="skipSeason"></button>
+      <span id="weather"></span>
+    </div>
   </div>
 
   <div id="menuWrap">
@@ -97,7 +101,14 @@
     <p data-for="healthGroup">🚑 <b data-i18n="healthGroup"></b> <span id="utilMedical"></span></p>
     <p data-for="orderGroup">🚓 <b data-i18n="orderGroup"></b> <span id="utilPolice"></span></p>
     <p data-for="disasterGroup">🚒 <b data-i18n="disasterGroup"></b> <span id="utilFire"></span></p>
+    <p data-for="roadGroup">🚜 <b data-i18n="roadGroup"></b> <span id="utilRoads"></span></p>
     <p data-for="deathGroup">⚰️ <b data-i18n="deathGroup"></b> <span id="utilDeath"></span></p>
+  </div>
+
+  <div id="confirm" class="card" hidden>
+    <span id="confirmText"></span>
+    <button id="confirmCancel">✖ <span data-i18n="cancel"></span></button>
+    <button id="confirmOk" class="primary">✔ <span data-i18n="confirm"></span></button>
   </div>
 
   <nav id="dock" class="card" data-i18n-aria="toolbar">
@@ -208,6 +219,7 @@
   <script src="js/transit.js"></script>
   <script src="js/utility.js"></script>
   <script src="js/emergency.js"></script>
+  <script src="js/seasons.js"></script>
   <script src="js/render.js"></script>
   <script src="js/ui.js"></script>
 </body>

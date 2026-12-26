@@ -5,7 +5,7 @@ const Utility = (() => {
   const { state, hash } = City;
   const POWER = { solar: 150, wind: 300, gas: 2000, coal: 3500, hydro: 1500, nuclear: 20000 };  // kW
   const PUMPS = { pumpGround: 60, pumpRiver: 200 };                                             // m³/h
-  const TOWER = 250, TREATMENT = 300;                                                           // m³/h
+  const TOWER = 250, TREATMENT = 300, TREATMENT_RIVER = 600;                                                           // m³/h
   const TRUCKS_PER_DEPOT = 3, TRUCK_LOAD = 8, TRASH_PERIOD = 240;                               // 1 = egy napi szemét
 
   const trucks = new Map();     // telephely mezője -> [foglalt kocsik]
@@ -19,16 +19,16 @@ const Utility = (() => {
   // A szél időben változó erősségű (0,1–1).
   const windFactor = () => Math.max(.1, Math.min(1, .55 + .3 * Math.sin(Sim.now / 41) + .25 * Math.sin(Sim.now / 13 + 2)));
   const output = kind => !(kind in POWER) ? 0 : Math.round(POWER[kind] *
-    (kind === 'solar' ? Math.max(0, 1 - Sim.darkness()) : kind === 'wind' ? windFactor() : 1));
+    Seasons.powerFactor(kind) * (kind === 'solar' ? Math.max(0, 1 - Sim.darkness()) : kind === 'wind' ? windFactor() : 1));
 
   // Egy épület pillanatnyi igénye: { power: kW, water: m³/h }
   function need(key, b) {
     if (b.structure) return { power: b.type in POWER ? 0 : b.type === 'garage' || b.type === 'underground' ? 15 : 3, water: 0 };
-    const evening = 1 + .4 * Sim.darkness();
-    if (b.type === 'res') return { power: 5 * evening, water: 1 };
-    if (b.type === 'com') return { power: 4 * b.cells * evening, water: .4 * b.cells };
+    const evening = 1 + .4 * Sim.darkness(), s = Seasons.demand(key, b);
+    if (b.type === 'res') return { power: 5 * evening * s.power + s.extra, water: s.water };
+    if (b.type === 'com') return { power: 4 * b.cells * evening * s.power, water: .4 * b.cells * s.water };
     // néhány gyár vízigényes
-    return { power: 8 * b.cells, water: .5 * b.cells * (hash(key, 95) < .3 ? 4 : 1) };
+    return { power: 8 * b.cells * s.power, water: .5 * b.cells * (hash(key, 95) < .3 ? 4 : 1) * s.water };
   }
 
   const needsService = b => b.done && !b.structure && (b.type !== 'res' || b.occupied);
@@ -48,6 +48,7 @@ const Utility = (() => {
       if (s.kind in PUMPS) waterSum.pumps += PUMPS[s.kind];
       if (s.kind === 'tower') waterSum.towers += TOWER;
       if (s.kind === 'treatment') waterSum.treatment += TREATMENT;
+      if (s.kind === 'treatmentRiver') waterSum.treatment += TREATMENT_RIVER;
     }
     Object.assign(t.water, waterSum);
     // a vízhez szivattyú, víztorony és víztisztító is kell: a leggyengébb láncszem a határ
@@ -145,7 +146,7 @@ const Utility = (() => {
 
   function update(dt) {
     for (const b of Sim.buildings.values())
-      if (needsService(b)) b.trash = Math.min(3, (b.trash || 0) + dt / TRASH_PERIOD);
+      if (needsService(b)) b.trash = Math.min(3, (b.trash || 0) + dt / TRASH_PERIOD * (Seasons.month() === 11 ? 1.3 : 1));   // decemberben több a szemét
     if ((timer += dt) < 1) return;
     timer = 0;
     balance();

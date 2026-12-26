@@ -334,6 +334,16 @@ const Lots = (() => {
         for (const u of [l + 9, L / 2 - 9]) deco('tree', u, front - 9, { r: 5 });
         bays(1, 14, -6);
         return true;
+      case 'roadDepot':
+        part(l + 5, back + 5, L * .55, D * .45);
+        deco('pile', L / 2 - 18, back + 17, { r: 11, color: '#eceff1' });   // sókupac
+        deco('pile', L / 2 - 36, back + 15, { r: 7, color: '#3f3f46' });    // aszfalt
+        bays(4, 17, l + 13);
+        return true;
+      case 'treatmentRiver':
+        part(l + 5, front - 22, 24, 14);
+        for (const [u, v] of [[l + 17, back + 17], [L / 2 - 17, back + 17], [L / 2 - 17, front - 19]]) deco('tank', u, v, { r: 14, color: '#29b6f6' });
+        return true;
       case 'cemetery':
         flat('yard');
         p.ground.push({ u: -4, v: back + 2, w: 8, h: D - 4, k: 'walk' });

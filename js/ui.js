@@ -33,6 +33,7 @@
     light: '🚦', parkSmall: '🅿️', parkMedium: '🚘', parkLarge: '🚗', garage: '🏢', underground: '⬇️',
     solar: '☀️', wind: '🌬️', gas: '🔥', coal: '⛏️', hydro: '🌊', nuclear: '☢️',
     pumpGround: '⛲', pumpRiver: '🚰', tower: '🗼', treatment: '🧪', wasteDepot: '🚛', landfill: '🗑️', recycling: '♻️',
+    roadDepot: '🚜', treatmentRiver: '🏞️',
     clinic: '🩺', hospitalSmall: '🏥', hospitalBig: '🚁', policeSmall: '🚓', policeBig: '👮', fireSmall: '🚒', fireBig: '🧯', crematorium: '⚱️', cemetery: '🪦',
   };
   const placed = (cat, group, ids) => ids.map(id => ({ id, cat, group, place: true, hint: City.PLACEMENT[id] ? City.PLACEMENT[id] + 'Hint' : 'placeHint' }));
@@ -52,14 +53,15 @@
     { id: 'line', key: 'j', cat: 'transit', group: 'busGroup', line: true, hint: 'lineHint' },
     ...placed('transit', 'parkingGroup', ['parkSmall', 'parkMedium', 'parkLarge', 'garage', 'underground']),
     ...placed('services', 'powerGroup', ['solar', 'wind', 'gas', 'coal', 'hydro', 'nuclear']),
-    ...placed('services', 'waterGroup', ['pumpGround', 'pumpRiver', 'tower', 'treatment']),
+    ...placed('services', 'waterGroup', ['pumpGround', 'pumpRiver', 'tower', 'treatment', 'treatmentRiver']),
     ...placed('services', 'wasteGroup', ['wasteDepot', 'landfill', 'recycling']),
     ...placed('services', 'healthGroup', ['clinic', 'hospitalSmall', 'hospitalBig']),
     ...placed('services', 'orderGroup', ['policeSmall', 'policeBig']),
     ...placed('services', 'disasterGroup', ['fireSmall', 'fireBig']),
     ...placed('services', 'deathGroup', ['crematorium', 'cemetery']),
+    ...placed('services', 'roadGroup', ['roadDepot']),
   ];
-  const SERVICE_GROUPS = ['powerGroup', 'waterGroup', 'wasteGroup', 'healthGroup', 'orderGroup', 'disasterGroup', 'deathGroup'];
+  const SERVICE_GROUPS = ['powerGroup', 'waterGroup', 'wasteGroup', 'healthGroup', 'orderGroup', 'disasterGroup', 'deathGroup', 'roadGroup'];
   const CATEGORIES = ['roads', 'zones', 'transit', 'services', 'own'];
   const LOCKED = ['companies', 'sights'];
 
@@ -68,6 +70,8 @@
   let tool = TOOLS.find(x => x.id === 'side');
   let lineDraft = null;       // épülő buszjárat megállói
   let drag = null;            // folyamatban lévő egy-mutatós művelet
+  let pending = null;         // megerősítésre váró lerakás: { a, b }
+  let hover = null;           // egérrel: a kurzor alatti mező
   let pinch = null;
   let spaceDown = false;
   let paused = false, speed = 1;
@@ -93,7 +97,7 @@
     dirty = false;
     let preview = null;
     if (drag && drag.kind === 'line') preview = { kind: 'line', a: drag.a, b: drag.b, width: tool.id === 'walk' ? 6 : ROADS[tool.id].width };
-    if (drag && drag.kind === 'rect') preview = { kind: 'rect', a: drag.a, b: drag.b, color: ZONES[tool.id].edge };
+    else preview = ghostPreview();
     Renderer.draw(ctx, view, width, height, dpr, preview, followed, lineDraft);
     updateScale();
   }
@@ -129,11 +133,14 @@
     const m = Math.floor(Sim.minutes), night = Sim.darkness() > .5;
     setText('time', String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60 - m % 5).padStart(2, '0'));
     setText('dayNight', night ? '🌙' : '☀️');
+    const months = I18N.list('months');
+    setText('date', `${Seasons.year()}. ${months[Seasons.month()]}`);
+    setText('weather', `${Seasons.ICONS[Seasons.weather]} ${Seasons.temperature()}°`);
     document.body.classList.toggle('night', night);
   }
 
   /* --- jármű vagy gyalogos követése --- */
-  const BODY_ICON = { ambulance: '🚑', police: '🚓', firetruck: '🚒', hearse: '⚰️' };
+  const BODY_ICON = { plow: '🚜', repair: '🛠️', ambulance: '🚑', police: '🚓', firetruck: '🚒', hearse: '⚰️' };
   const KIND_ICON = { garbage: '🚛', car: '🚗', truck: '🚚', taxi: '🚕', bus: '🚌', walk: '🚶', bike: '🚲' };
   function describe(m) {
     const [from, to] = m.label;
@@ -199,8 +206,15 @@
     $('speed').textContent = speed + '×';
     Report.log('speed', speed + '×');
   });
+  $('date').addEventListener('click', () => {
+    Seasons.skip();
+    Report.log('skip season', Seasons.season());
+    updateHud();
+    redraw();
+  });
   $('dayNight').addEventListener('click', () => {
-    Sim.setTime(Sim.darkness() > .5 ? 390 : 1100);
+    const [rise, set] = Seasons.sun();
+    Sim.setTime(Sim.darkness() > .5 ? rise + 30 : set + 20);
     state.time = Sim.minutes;
     Report.log('skip time', clockText());
     updateHud();
@@ -345,6 +359,8 @@
   function updateUtilities() {
     if ($('utilPanel').hidden) return;
     const u = Utility.totals, n = v => Math.round(v).toLocaleString(t('locale')), trucks = Utility.truckStats();
+    const roads = Seasons.stats();
+    setText('utilRoads', t('roadLine', { n: roads.busy, m: roads.total, p: roads.potholes }));
     setText('utilPower', `${n(u.power.demand)} / ${n(u.power.supply)} kW`);
     setText('utilSources', Object.entries(u.power.sources).map(([k, v]) => `${t(k)}: ${n(v)} kW`).join(' · ') || t('noPlant'));
     setText('utilWater', `${n(u.water.demand)} / ${n(u.water.supply)} m³/h`);
@@ -362,6 +378,8 @@
   function select(item) {
     Report.log('tool', item.id);
     cancelDrag();
+    pending = hover = null;
+    $('confirm').hidden = true;
     tool = item;
     lineDraft = item.line ? [] : null;
     if (item.cat !== 'fixed') showCategory(item.cat);
@@ -452,6 +470,73 @@
     City.commit();
     changed();
   }
+
+  /* --- előnézet és megerősítés --- */
+  const nearby = c => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy })).filter(p => City.inside(p.x, p.y));
+  let ghostCache = null, ghostKey = '';
+  function ghostFor(a, b) {
+    const key = `${tool.id} ${a.x} ${a.y} ${b.x} ${b.y} ${state.version} ${I18N.lang}`;
+    if (key === ghostKey) return ghostCache;
+    ghostKey = key;
+    let g;
+    if (tool.zone) {
+      const info = City.zoneInfo(a, b), hit = City.lotsOn(City.areaCells(a, b), tool.id).length;
+      g = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x) + 1, h: Math.abs(a.y - b.y) + 1 };
+      if (!info.usable) Object.assign(g, { status: 'bad', label: t('cantHere') });
+      else if (hit) Object.assign(g, { status: 'warn', label: t('wouldDemolish', { n: hit }) });
+      else if (!info.nearRoad) Object.assign(g, { status: 'warn', label: t('noRoadNear') });
+      else Object.assign(g, { status: 'ok' });
+    } else if (tool.place) {
+      const plan = City.planStructure(tool.id, a);
+      g = { ...plan.spot, icon: EMOJI[tool.id], status: plan.reason ? 'bad' : plan.occupied ? 'warn' : 'ok',
+        label: plan.reason ? t(plan.reason + 'Short') : plan.occupied ? t('wouldDemolish', { n: plan.occupied }) : t(tool.id) };
+    } else {
+      const junctions = tool.light ? City.junctions() : null;
+      const roads = new Set();
+      for (const [k, type] of state.roads) if (type !== 'highway') { const i = k >> 2, [dx, dy] = City.DIRS[k & 3]; roads.add(i); roads.add(i + dx + dy * City.W); }
+      const spot = nearby(a).find(p => (junctions || roads).has(City.idx(p.x, p.y)));
+      const p = spot || a;
+      g = { x: p.x, y: p.y, w: 1, h: 1, status: spot ? 'ok' : 'bad', label: spot ? t(tool.id) : t(tool.light ? 'needJunction' : 'needRoadStop') };
+    }
+    return (ghostCache = { ...g, kind: 'box' });
+  }
+  function ghostPreview() {
+    if (pending) return ghostFor(pending.a, pending.b);
+    if (hover && (tool.place || tool.stop || tool.light)) return ghostFor(hover, hover);
+    return null;
+  }
+  function updateConfirm() {
+    $('confirm').hidden = !pending;
+    if (!pending) return;
+    const g = ghostFor(pending.a, pending.b);
+    $('hint').classList.add('off');
+    $('confirmText').textContent = g.status === 'bad' ? g.label : t('confirmHint');
+    $('confirmOk').disabled = g.status === 'bad';
+    redraw();
+  }
+  function clearPending() {
+    pending = null;
+    updateConfirm();
+    redraw();
+  }
+  function confirmPending() {
+    if (!pending || ghostFor(pending.a, pending.b).status === 'bad') return;
+    const { a, b } = pending, item = tool;
+    clearPending();
+    if (item.zone) {
+      const zone = skip => {
+        build(() => City.addZone(a, b, item.id, skip));
+        Report.log('zone ' + item.id, `${cellText(a)} → ${cellText(b)}, lots now ${state.lots.size}`);
+      };
+      // az azonos típusú zóna nem írja felül a meglévő épületet
+      const hit = City.lotsOn(City.areaCells(a, b), item.id);
+      if (hit.length) askOccupied(hit.length, true, answer =>
+        zone(answer === 'free' ? new Set(hit.flatMap(l => Lots.cellsOf(l, City.W))) : undefined));
+      else zone();
+    } else clickTool(a);
+  }
+  $('confirmOk').addEventListener('click', confirmPending);
+  $('confirmCancel').addEventListener('click', () => { Report.log('preview cancel', tool.id); clearPending(); });
 
   // Kattintással elhelyezhető elemek (taxiállomás, depó, állomás, megálló, járat pontja).
   function clickTool(c) {
@@ -549,10 +634,20 @@
         City.erase(c.x, c.y);
         drag = { kind: 'erase', id: e.pointerId, a: c, b: c, start: c };
         changed();
-      } else if (tool.place || tool.stop || tool.line || tool.light) {
+      } else if (tool.line) {
         drag = { kind: 'click', id: e.pointerId, a: c, b: c };
+      } else if (tool.place || tool.stop || tool.light) {
+        pending = { a: c, b: c };
+        drag = { kind: 'ghost', id: e.pointerId };
+        updateConfirm();
+      } else if (tool.zone) {
+        // a már kijelölt területen belülről húzva arrébb tolható
+        const p = pending, inside = p && c.x >= Math.min(p.a.x, p.b.x) && c.x <= Math.max(p.a.x, p.b.x) && c.y >= Math.min(p.a.y, p.b.y) && c.y <= Math.max(p.a.y, p.b.y);
+        if (!inside) pending = { a: c, b: c };
+        drag = { kind: inside ? 'move' : 'rect', id: e.pointerId, from: c, a: pending.a, b: pending.b };
+        updateConfirm();
       } else {
-        drag = { kind: tool.zone ? 'rect' : 'line', id: e.pointerId, a: c, b: c };
+        drag = { kind: 'line', id: e.pointerId, a: c, b: c };
         redraw();
       }
     }
@@ -564,6 +659,7 @@
   }
 
   canvas.addEventListener('pointermove', e => {
+    if (e.pointerType === 'mouse' && (tool.place || tool.stop || tool.light)) { hover = toCell(e); redraw(); }
     if (!pointers.has(e.pointerId)) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pinch && pointers.size >= 2) {
@@ -587,7 +683,14 @@
         for (const [x, y] of City.line(drag.b, c)) City.erase(x, y);
         changed();
       }
-      drag.b = c;
+      if (drag.kind === 'ghost') pending = { a: c, b: c };
+      else if (drag.kind === 'move') {
+        const dx = c.x - drag.from.x, dy = c.y - drag.from.y;
+        const shift = p => ({ x: Math.min(City.W - 1, Math.max(0, p.x + dx)), y: Math.min(City.H - 1, Math.max(0, p.y + dy)) });
+        pending = { a: shift(drag.a), b: shift(drag.b) };
+      } else if (drag.kind === 'rect') pending = { a: drag.a, b: c };
+      if (pending && drag.kind !== 'erase') updateConfirm();
+      drag.b = drag.kind === 'move' ? drag.b : c;
     }
     redraw();
   });
@@ -599,7 +702,8 @@
     const d = drag;
     drag = null;
     if (e.type === 'pointercancel') { drag = d; cancelDrag(); return; }
-    if (d.kind === 'click') clickTool(d.b);
+    if (d.kind === 'ghost' || d.kind === 'rect' || d.kind === 'move') { updateConfirm(); redraw(); }
+    else if (d.kind === 'click') clickTool(d.b);
     else if (d.kind === 'line') {
       const item = tool, points = City.line(d.a, d.b);
       const draw = () => {
@@ -609,23 +713,13 @@
       const hit = City.lotsOn(City.pathCells(points));
       if (hit.length) askOccupied(hit.length, false, draw);
       else draw();
-    } else if (d.kind === 'rect') {
-      const item = tool;
-      const zone = skip => {
-        build(() => City.addZone(d.a, d.b, item.id, skip));
-        Report.log('zone ' + item.id, `${cellText(d.a)} → ${cellText(d.b)}, lots now ${state.lots.size}`);
-      };
-      // az azonos típusú zóna nem írja felül a meglévő épületet
-      const hit = City.lotsOn(City.areaCells(d.a, d.b), item.id);
-      if (hit.length) askOccupied(hit.length, true, answer =>
-        zone(answer === 'free' ? new Set(hit.flatMap(l => Lots.cellsOf(l, City.W))) : undefined));
-      else zone();
     } else if (d.kind === 'erase') {
       City.commit();
       changed();
       Report.log('erase', `${cellText(d.start)} → ${cellText(d.b)}`);
     }
   }
+  canvas.addEventListener('pointerleave', () => { hover = null; redraw(); });
   canvas.addEventListener('pointerup', pointerEnd);
   canvas.addEventListener('pointercancel', pointerEnd);
   canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -669,6 +763,8 @@
     $('eventsState').textContent = t(on ? 'on' : 'off');
     redraw();
   }
+
+  Seasons.onSeason = season => { hint(t(season + 'Hint'), 6000); Report.log('season', season); };
 
   /* --- nyelv --- */
   function setLanguage(lang) {
@@ -852,6 +948,8 @@
         'parking used': Object.values(Sim.parkingUsage()).join(' / '),
         'motorway entries': Sim.gateways.length,
         structures: count([...state.structures.values()].map(x => x.kind)),
+        season: `${Seasons.season()} (month ${state.month}), ${Seasons.weather}, ${Seasons.temperature()} C, snow ${state.snow.toFixed(2)}, potholes ${state.potholes.size}`,
+        'preview open': !!pending,
         'traffic lights': state.lights.size,
         'random events': Emergency.enabled ? 'on' : 'off',
         'open incidents': count(Emergency.incidents.map(i => i.type)),
@@ -902,7 +1000,8 @@
       return;
     }
     if (k === ' ') { if (e.target.tagName !== 'BUTTON') { spaceDown = true; e.preventDefault(); } return; }
-    if (k === 'escape') { cancelDrag(); closeMenu(); stopFollow(); if (lineDraft) select(TOOLS[0]); return; }
+    if (k === 'enter' && pending && e.target.tagName !== 'BUTTON') { confirmPending(); return; }
+    if (k === 'escape') { clearPending(); cancelDrag(); closeMenu(); stopFollow(); if (lineDraft) select(TOOLS[0]); return; }
     if (k === 'p') { $('pause').click(); return; }
     const item = TOOLS.find(x => x.key === k);
     if (item) select(item);
