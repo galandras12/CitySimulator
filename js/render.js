@@ -18,7 +18,7 @@ const Renderer = (() => {
 
   // [nappali, éjszakai] színpárok; a kettő között a sötétség mértéke szerint keverünk.
   const PALETTE = {
-    outside: ['#dfe1e5', '#141a24'], land: ['#f5f3ef', '#242f3e'], park: ['#c8e6c0', '#263c3f'], water: ['#a5d4f5', '#17263c'],
+    outside: ['#dfe1e5', '#141a24'], land: ['#eef0e4', '#1f2a38'], park: ['#bfe3ae', '#223a36'], water: ['#7cc4ee', '#14304d'], deep: ['#58aee3', '#0f2540'], sand: ['#f0e2bd', '#3a3f48'],
     border: ['#bdc1c6', '#3c4657'], path: ['#eceef1', '#3a4452'], pathEdge: ['#b6bcc4', '#202836'], pathDash: ['#80868b', '#8a96a8'],
     label: ['#5f6368', '#d5b690'], halo: ['#ffffff', '#1d2530'],
     street: ['#ffffff', '#3d4757'], streetEdge: ['#cfd4da', '#1d2532'],
@@ -39,21 +39,25 @@ const Renderer = (() => {
   };
   const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
   const PARSED = Object.fromEntries(Object.entries(PALETTE).map(([k, v]) => [k, v.map(hex)]));
-  let C = {}, mixedAt = '';
+  let C = {}, mixedAt = '', darkNow = 0;
+  const tones = new Map();
   // Évszakonkénti nappali színek a természetre; a hó mindent fehérbe von.
   const NATURE = {
-    spring: { land: '#f2f5ea', park: '#c3ecb0', tree: '#8fd07c', res: '#d6f2cd' },
-    summer: { land: '#f5f3ea', park: '#b7dc9e', tree: '#6fb36a', res: '#d3ebc4' },
-    autumn: { land: '#f3efe6', park: '#ddd3a0', tree: '#d98a3d', res: '#e6e2c3' },
+    spring: { land: '#e9f1dc', park: '#b4e59c', tree: '#7cc765', res: '#cdebbf' },
+    summer: { land: '#edf0dc', park: '#a4d488', tree: '#549f52', res: '#c6e4b2' },
+    autumn: { land: '#f0e9d8', park: '#d9cb8f', tree: '#d98a3d', res: '#e2dbb3' },
     winter: { land: '#eef0f2', park: '#d5dfd8', tree: '#9aa89e', res: '#dde5df' },
   };
   const SNOWY = { land: 1, park: 1, res: 1, tree: .65, yard: .8, resB: .6, comB: .45, indB: .45, stationB: .4, depotB: .4, parking: .35, drive: .35, walk: .6 };
   const blend = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
   function mix(dark) {
+    dark = Math.round(dark * 10) / 10;      // lépcsőzve, hogy alkonyatkor se kelljen folyton újrafesteni
+    darkNow = dark;
     const season = Seasons.season(), snow = Math.round(state.snow * 20) / 20;
     const signature = `${dark.toFixed(2)} ${season} ${snow}`;
     if (signature === mixedAt) return;
     mixedAt = signature;
+    tones.clear();
     for (const [k, pair] of Object.entries(PARSED)) {
       let [day, night] = pair;
       if (NATURE[season][k]) {
@@ -64,6 +68,20 @@ const Renderer = (() => {
       if (SNOWY[k]) color = blend(color, blend([244, 248, 252], [92, 104, 128], dark), snow * SNOWY[k]);
       C[k] = `rgb(${color.join(',')})`;
     }
+  }
+
+  // Tetszőleges nappali szín a mostani fényviszonyokhoz és hóhoz igazítva.
+  function tone(color, snowy = 0, light = 0) {
+    const id = color + snowy + '|' + light;
+    let out = tones.get(id);
+    if (!out) {
+      let c = hex(color);
+      if (light) c = blend(c, light > 0 ? [255, 255, 255] : [0, 0, 0], Math.abs(light));
+      c = blend(c, blend(c, [22, 30, 52], .74), darkNow);
+      if (snowy) c = blend(c, blend([247, 250, 254], [104, 118, 146], darkNow), Math.min(1, state.snow) * snowy);
+      tones.set(id, out = `rgb(${c.join(',')})`);
+    }
+    return out;
   }
 
   // Az azonos típusú, egy irányba eső éleket hosszú szakaszokká vonja össze.
@@ -128,8 +146,57 @@ const Renderer = (() => {
     if (edge) { ctx.strokeStyle = edge; ctx.lineWidth = .6; ctx.stroke(); }
   }
 
-  // Jármű felülnézetben, az orra a +x irányba néz.
+  // A járműveket típusonként és színenként egyszer rajzoljuk meg, utána csak bélyegezzük.
+  let spriteScale = 2;
+  const sprites = new Map();
+  function sprite(id, w, h, scale, paint) {
+    const key = `${id}@${scale}`;
+    let c = sprites.get(key);
+    if (!c) {
+      if (sprites.size > 260) sprites.clear();
+      c = document.createElement('canvas');
+      c.width = Math.ceil(w * scale); c.height = Math.ceil(h * scale);
+      const x = c.getContext('2d');
+      x.scale(scale, scale);
+      x.translate(w / 2, h / 2);
+      paint(x);
+      sprites.set(key, c);
+    }
+    return c;
+  }
   function vehicle(ctx, x, y, angle, body, color) {
+    const c = sprite(`${body}|${color}`, 30, 14, spriteScale, q => drawVehicle(q, 0, 0, 0, body, color));
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.drawImage(c, -15, -7, 30, 14);
+    ctx.restore();
+  }
+  // Puha fényfolt; additív keveréssel lámpákhoz, ablakokhoz.
+  function glow(ctx, x, y, r, color) {
+    const c = sprite('glow' + color, 2, 2, 32, q => {
+      const g = q.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, `rgba(${color},.95)`); g.addColorStop(.35, `rgba(${color},.35)`); g.addColorStop(1, `rgba(${color},0)`);
+      q.fillStyle = g; q.fillRect(-1, -1, 2, 2);
+    });
+    ctx.drawImage(c, x - r, y - r, r * 2, r * 2);
+  }
+  function beam(ctx, x, y, angle, half) {
+    const c = sprite('beam', 30, 20, 3, q => {
+      const g = q.createRadialGradient(-15, 0, 0, -15, 0, 29);
+      g.addColorStop(0, 'rgba(255,240,190,.85)'); g.addColorStop(1, 'rgba(255,240,190,0)');
+      q.fillStyle = g;
+      q.beginPath(); q.moveTo(-15, -1.6); q.lineTo(14, -8); q.lineTo(14, 8); q.lineTo(-15, 1.6); q.fill();
+    });
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    ctx.drawImage(c, half, -10, 30, 20);
+    ctx.restore();
+  }
+
+  // Jármű felülnézetben, az orra a +x irányba néz.
+  function drawVehicle(ctx, x, y, angle, body, color) {
     const [l, w] = SIZES[body] || SIZES.sedan, x0 = -l / 2, y0 = -w / 2, edge = 'rgba(0,0,0,.55)';
     ctx.save();
     ctx.translate(x, y);
@@ -420,21 +487,118 @@ const Renderer = (() => {
       }
   }
 
-  // Emeletek jelzése a tetőn: a 2. szint emeletes, a 3. toronyház / high-tech.
-  function storeys(ctx, plan, level, type) {
-    if (level < 2) return;
-    const roof = { res: ['#b08968', '#5c7ea8'], com: ['#d99a3d', '#3f8fb8'], ind: ['#8d86ab', '#3e9e8f'] }[type];
-    for (const q of plan.parts) {
-      if (q.w < 6 || q.h < 6) continue;
-      rect(ctx, q.u + .8, q.v + .8, q.w - 1.6, q.h - 1.6, roof[0]);
-      ctx.fillStyle = 'rgba(255,255,255,.35)';
-      for (let u = q.u + 2.5; u < q.u + q.w - 2.5; u += 3.4) ctx.fillRect(u, q.v + 2, 1.2, q.h - 4);
-      if (level < 3) continue;
-      const w = q.w * .62, h = q.h * .62, x = q.u + (q.w - w) / 2 - 1, y = q.v + (q.h - h) / 2 - 1;
-      rect(ctx, x + 2.5, y + 2.5, w, h, 'rgba(0,0,0,.28)');
-      rect(ctx, x, y, w, h, roof[1], 'rgba(255,255,255,.7)');
-      circle(ctx, x + w / 2, y + h / 2, Math.min(w, h) * .18, 'rgba(255,255,255,.8)');
+  /* --- térhatású épületek ---
+     A tető a magasság arányában feljebb tolódik, alatta látszik a déli homlokzat az ablakokkal. */
+  const HEIGHTS = { res: [6, 11, 17], com: [7, 12, 18], ind: [8, 10, 13] };
+  const TALL = { garage: 14, underground: 4, office: 18, hotel: 14, church: 12, stadium: 9, museum: 9, hospitalSmall: 11, hospitalBig: 15, policeBig: 11, policeSmall: 8,
+    fireBig: 11, university: 11, school: 9, nuclear: 12, coal: 12, gas: 10, trainStation: 9, bakery: 6, cafe: 6, fuel: 5, zoo: 5 };
+  const WALLS = {
+    res: [['#f6ead6', '#f3dcc3', '#ece8e1', '#f8e2cd', '#dfe9ea', '#f2e3a9'], ['#cf9775', '#dfbd95', '#b9c6cc', '#d9a99a'], ['#7ea9c9', '#8cb7b2', '#a2aecb']],
+    com: [['#fdf0d3', '#f4e3e0', '#e4eef2'], ['#ead6b2', '#d6dde3'], ['#5c9fd6', '#4fa3a5', '#6f86c9']],
+    ind: [['#cfcbd9', '#c9d0d3'], ['#c2c9d6', '#d2c6bb'], ['#7fc4b4', '#8fb6d9']],
+  };
+  const ROOFS = {
+    res: [['#c8694a', '#b9553d', '#a9604b', '#8f5f4d', '#6e7f8d', '#a87452'], ['#b9b0a2', '#a89e94', '#9aa3a8'], ['#dfe6ec', '#d3dce0']],
+    com: [['#eab755', '#df8d5b', '#78b5a6', '#d77a7a'], ['#cdb07f', '#aeb8c2'], ['#d3e6f4', '#d5ecec']],
+    ind: [['#aaa4bd', '#9db0b8', '#b9a998'], ['#98a4b8', '#b0a295'], ['#e0f1ec', '#dfeaf5']],
+  };
+  const keyOf = b => b.lot.y * City.W + b.lot.x;
+
+  // Az épületrészek világkoordinátás téglalapjai (délről takarnak északi irányba).
+  function solids(b) {
+    const level = b.structure ? 1 : Develop.levelOf(keyOf(b));
+    if (b.solids && b.solids.level === level) return b.solids;
+    const base = b.structure ? TALL[b.type] ?? 8 : HEIGHTS[b.type][level - 1], key = keyOf(b);
+    const list = b.plan.parts.map((q, n) => {
+      const [ax, ay] = Lots.toWorld(b.lot, q.u, q.v), [bx, by] = Lots.toWorld(b.lot, q.u + q.w, q.v + q.h);
+      const x = Math.min(ax, bx), y = Math.min(ay, by), w = Math.abs(ax - bx), h = Math.abs(ay - by);
+      const small = q.k === 'annex' || w < 6 || h < 6;
+      const H = Math.min(b.type === 'cargoTerminal' && small ? 5 : small ? base * .6 : base, 18);
+      const cells = [];
+      if (w > 5) {
+        const rows = Math.max(1, Math.floor((H - 1) / 4.6)), cols = Math.max(1, Math.floor((w - 1.5) / 4.6)), gap = w / cols;
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++)
+          cells.push({ x: x + gap * (c + .5) - 1.1, y: y + h - H + 1.5 + r * (H - 1) / rows, n: r * 7 + c * 3 + n });
+      }
+      return { q, n, x, y, w, h, H, small, cells };
+    }).sort((a, c) => a.y + a.h - c.y - c.h);
+    const pickOf = (table, salt) => { const l = table[b.type][level - 1]; return l[Math.floor(hash(key, salt) * l.length)]; };
+    list.level = level;
+    list.wall = b.structure ? null : pickOf(WALLS, 201);
+    list.roof = b.structure ? null : pickOf(ROOFS, 202);
+    return (b.solids = list);
+  }
+
+  function castShadow(ctx, list, grow = 1) {
+    ctx.fillStyle = darkNow > .5 ? 'rgba(4,8,20,.34)' : 'rgba(52,58,82,.24)';
+    ctx.beginPath();
+    for (const o of list) {
+      const d = o.H * .62 * grow, e = o.H * .3 * grow, { x, y, w, h } = o;
+      ctx.moveTo(x, y + h); ctx.lineTo(x, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w + d, y + e);
+      ctx.lineTo(x + w + d, y + h + e); ctx.lineTo(x + d, y + h + e); ctx.closePath();
     }
+    ctx.fill();
+  }
+
+  function solid(ctx, b, list, o, detail, grow = 1) {
+    const { x, y, w, h, small } = o, H = o.H * grow, level = list.level;
+    let wall, roof, edge;
+    if (b.structure) {
+      const [a, c] = partColors(b.type, o.q.k);
+      roof = a; wall = c; edge = 'rgba(255,255,255,.4)';
+    } else {
+      wall = tone(list.wall, .25, small ? -.05 : 0);
+      roof = tone(list.roof, .85);
+      edge = 'rgba(255,255,255,.4)';
+    }
+    ctx.fillStyle = wall;
+    ctx.fillRect(x, y + h - H, w, H);
+    ctx.fillStyle = 'rgba(20,24,48,.13)';
+    ctx.fillRect(x, y + h - H, w, H);
+    if (detail && grow === 1) {
+      ctx.fillStyle = darkNow > .5 ? '#1b2436' : level === 3 ? '#d9f0ff' : '#7fa4bd';
+      for (const c of o.cells) ctx.fillRect(c.x, c.y, 2.2, 2.6);
+    }
+    const ry = y - H;
+    ctx.fillStyle = roof;
+    ctx.fillRect(x, ry, w, h);
+    if (!detail) return;
+    if (b.type === 'res' && level === 1 && !small) {
+      // nyeregtető: világos és árnyékos sík, gerinc és cserépsorok
+      const wide = w >= h;
+      ctx.fillStyle = 'rgba(255,255,255,.17)';
+      if (wide) ctx.fillRect(x, ry, w, h / 2); else ctx.fillRect(x, ry, w / 2, h);
+      ctx.fillStyle = 'rgba(30,10,20,.14)';
+      if (wide) ctx.fillRect(x, ry + h / 2, w, h / 2); else ctx.fillRect(x + w / 2, ry, w / 2, h);
+      ctx.strokeStyle = 'rgba(40,20,20,.13)'; ctx.lineWidth = .35;
+      ctx.beginPath();
+      if (wide) for (let t = 2; t < h; t += 2) { ctx.moveTo(x, ry + t); ctx.lineTo(x + w, ry + t); }
+      else for (let t = 2; t < w; t += 2) { ctx.moveTo(x + t, ry); ctx.lineTo(x + t, ry + h); }
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = .7;
+      ctx.beginPath();
+      if (wide) { ctx.moveTo(x, ry + h / 2); ctx.lineTo(x + w, ry + h / 2); } else { ctx.moveTo(x + w / 2, ry); ctx.lineTo(x + w / 2, ry + h); }
+      ctx.stroke();
+      return;
+    }
+    if (b.type === 'ind' && level < 3 && !small) {
+      // fűrészfogas csarnoktető felülvilágítókkal
+      for (let t = 0; t + 5 <= w; t += 6) {
+        ctx.fillStyle = 'rgba(255,255,255,.2)'; ctx.fillRect(x + t, ry, 2.6, h);
+        ctx.fillStyle = 'rgba(20,24,48,.12)'; ctx.fillRect(x + t + 4.2, ry, 1.6, h);
+      }
+    } else if (w > 9 && h > 9) {
+      // lapostető: attika, gépészet, a toronyházakon napelem vagy tetőkert
+      ctx.strokeStyle = 'rgba(20,24,48,.16)'; ctx.lineWidth = 1.1;
+      ctx.strokeRect(x + 1.4, ry + 1.4, w - 2.8, h - 2.8);
+      const r = hash(keyOf(b) + o.n, 203);
+      ctx.fillStyle = 'rgba(20,24,48,.2)'; ctx.fillRect(x + w * .2 + .8, ry + h * .25 + .9, 4, 3.2);
+      ctx.fillStyle = tone('#eceff2', .6); ctx.fillRect(x + w * .2, ry + h * .25, 4, 3.2);
+      if (level === 3 && r < .5) { ctx.fillStyle = tone('#5cae62', .8); ctx.fillRect(x + w * .5, ry + h * .3, w * .32, h * .42); }
+      else if (level >= 2 && r < .85) for (let n = 0; n < 3; n++) { ctx.fillStyle = tone('#27518c', .7); ctx.fillRect(x + w * .48, ry + h * .24 + n * h * .19, w * .34, h * .13); }
+    }
+    ctx.strokeStyle = edge; ctx.lineWidth = .7;
+    ctx.beginPath(); ctx.moveTo(x, ry + h); ctx.lineTo(x, ry); ctx.lineTo(x + w, ry); ctx.stroke();
   }
   // Átépítés közben állványzat veszi körül az épületet.
   function scaffold(ctx, b) {
@@ -491,112 +655,133 @@ const Renderer = (() => {
   }
 
   // Fűtési füst a kéményekből és decemberi fényfüzér.
+  const roofOf = b => solids(b).find(o => o.n === 0)?.H || 0;
   function seasonal(ctx, b) {
     const key = b.lot.y * City.W + b.lot.x, q = b.plan.parts[0];
     if (!q) return;
     if (Seasons.chimney(key) && Seasons.temperature() < 10 && b.occupied) {
-      const [x, y] = Lots.toWorld(b.lot, q.u + q.w * .75, q.v + q.h * .3);
+      const [x, y0] = Lots.toWorld(b.lot, q.u + q.w * .75, q.v + q.h * .3), y = y0 - roofOf(b);
       circle(ctx, x, y, 1.8, '#5d4037');
       smoke(ctx, x, y, 1.6);
     }
     if (Seasons.month() === 11 && b.occupied && hash(key, 124) < .6) {
       const colors = ['#ef4444', '#22c55e', '#facc15', '#38bdf8'], blink = Math.floor(performance.now() / 500);
       for (let u = q.u + 1.5, n = 0; u < q.u + q.w; u += 3.4, n++) {
-        const [x, y] = Lots.toWorld(b.lot, u, q.v + q.h);
+        const [x, y0] = Lots.toWorld(b.lot, u, q.v + q.h), y = y0 - roofOf(b);
         circle(ctx, x, y, .9, colors[(n + blink) % 4]);
       }
     }
   }
 
+  // Élő díszek: ezek minden képkockában mozognak, ezért nem kerülnek az alaprétegbe.
+  const alive = d => d.kind === 'turbine' || d.kind === 'cooling' || (d.kind === 'chimney' && d.smoke);
+
+  // Egy dísz kirajzolása; ami tetőn van, a tetővel együtt feljebb kerül.
+  function decoration(ctx, b, d) {
+    const { lot } = b, a = Lots.ANGLE[lot.dir];
+    const roof = d.kind === 'awning' ? null : solids(b).find(({ q }) => d.u >= q.u && d.u <= q.u + q.w && d.v >= q.v && d.v <= q.v + q.h);
+    ctx.save();
+    if (roof) ctx.translate(-roof.H * Math.sin(a), -roof.H * Math.cos(a));
+    if (d.kind === 'tree') tree(ctx, d.u, d.v, d.r, d.u * 7 + d.v + lot.x * 31 + lot.y);
+    else if (d.kind === 'awning') rect(ctx, d.u, d.v - .5, d.w, 2.4, d.color);
+    else if (d.kind === 'roof') rect(ctx, d.u, d.v, d.w, 2.5, C.indRoof);
+    else if (d.kind === 'silo') { circle(ctx, d.u + 2.5, d.v + 2, d.r, 'rgba(20,24,48,.2)'); circle(ctx, d.u, d.v, d.r, C.indB); circle(ctx, d.u - d.r * .25, d.v - d.r * .25, d.r * .5, 'rgba(255,255,255,.35)'); ctx.strokeStyle = C.chimney; ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(d.u, d.v, d.r, 0, 7); ctx.stroke(); }
+    else if (d.kind === 'chimney') {
+      circle(ctx, d.u + 2, d.v + 2, d.r, 'rgba(20,24,48,.25)');
+      circle(ctx, d.u, d.v, d.r, C.chimney);
+      circle(ctx, d.u, d.v, d.r * .55, '#3b3a48');
+      if (d.smoke) smoke(ctx, d.u, d.v, d.r);
+    } else if (d.kind === 'graves') graves(ctx, lot, d);
+    else if (d.kind !== 'stall') utilityDeco(ctx, d);
+    ctx.restore();
+  }
+
   function building(ctx, b, detail) {
-    const { plan, type, lot } = b;
+    const { plan, lot } = b, list = solids(b);
     inLot(ctx, lot, () => {
       // a medencét csak nyáron töltik fel
       for (const g of plan.ground) rect(ctx, g.u, g.v, g.w, g.h, g.k === 'pool' && Seasons.season() !== 'summer' ? C.walk : C[g.k]);
       if (detail) for (const d of plan.deco) if (d.kind === 'stall') rect(ctx, d.u, d.v, .7, d.h, C.stall);
-      if (detail) {
-        // az árnyék mindig ugyanabba a világirányba esik, a telek elforgatásától függetlenül
-        const a = Lots.ANGLE[lot.dir], sx = 2 * Math.cos(a) + 2.4 * Math.sin(a), sy = -2 * Math.sin(a) + 2.4 * Math.cos(a);
-        const tall = b.structure ? 1 : [1, 2.4, 4][Develop.levelOf(lot.y * City.W + lot.x) - 1];
-        for (const q of plan.parts) rect(ctx, q.u + sx * tall, q.v + sy * tall, q.w, q.h, C.shadow);
-      }
-      for (const q of plan.parts) {
-        rect(ctx, q.u, q.v, q.w, q.h, ...partColors(type, q.k));
-        if (detail && q.w > 5 && q.h > 5) rect(ctx, q.u + 1.2, q.v + 1.2, q.w - 2.4, 1.1, 'rgba(255,255,255,.28)');
-      }
-      if (!b.structure) storeys(ctx, plan, Develop.levelOf(lot.y * City.W + lot.x), type);
-      if (plan.door) rect(ctx, plan.door.u - 1.8, plan.door.v - 1.6, 3.6, 1.8, C.door);
-      if (!detail) return;
-      for (const d of plan.deco) {
-        if (d.kind === 'tree') tree(ctx, d.u, d.v, d.r, d.u * 7 + d.v + lot.x * 31 + lot.y);
-        else if (d.kind === 'awning') rect(ctx, d.u, d.v - .5, d.w, 2.4, d.color);
-        else if (d.kind === 'roof') rect(ctx, d.u, d.v, d.w, 2.5, C.indRoof);
-        else if (d.kind === 'silo') { circle(ctx, d.u, d.v, d.r, C.indB); ctx.strokeStyle = C.chimney; ctx.lineWidth = 1; ctx.stroke(); }
-        else if (d.kind === 'chimney') {
-          circle(ctx, d.u, d.v, d.r, C.chimney);
-          if (d.smoke) smoke(ctx, d.u, d.v, d.r);
-        } else if (d.kind === 'graves') graves(ctx, lot, d);
-        else utilityDeco(ctx, d);
-      }
     });
-    if (detail) {
-      for (const s of b.slots) if (s.car && s.car !== 'reserved' && !s.hidden) vehicle(ctx, s.x, s.y, s.angle, s.car.body, s.car.color);
-      if (b.truck && b.truck !== 'reserved') vehicle(ctx, b.dock.x, b.dock.y, b.dock.angle, b.truck.body, b.truck.color);
-    }
-    if (b.upgrade) scaffold(ctx, b);
-    if (detail && type === 'res') seasonal(ctx, b);
-    if (b.allNight && detail)
-      tag(ctx, (lot.x + lot.w / 2) * CELL, (lot.y + lot.h) * CELL - 7, I18N.t('nonstop'));
-    if (b.structure) {
-      pin(ctx, (lot.x + lot.w / 2) * CELL, lot.y * CELL + 10, ...STRUCTURE_PINS[b.type]);
-      if (detail) structureLabel(ctx, b);
-    }
-    if (detail && plan.pin) {
+    castShadow(ctx, list);
+    for (const o of list) solid(ctx, b, list, o, detail);
+    if (!detail) return;
+    inLot(ctx, lot, () => {
+      if (plan.door) rect(ctx, plan.door.u - 1.8, plan.door.v - 1.6, 3.6, 1.8, C.door);
+      for (const d of plan.deco) if (!alive(d)) decoration(ctx, b, d);
+    });
+    if (b.structure) pin(ctx, (lot.x + lot.w / 2) * CELL, lot.y * CELL + 8, ...STRUCTURE_PINS[b.type]);
+    if (plan.pin) {
       const [x, y] = Lots.toWorld(lot, plan.pin.u, plan.pin.v);
-      pin(ctx, x, y, ...PINS[plan.pin.kind]);
+      pin(ctx, x, y - (list[0]?.H || 0), ...PINS[plan.pin.kind]);
     }
   }
 
-  // Építkezés: alapozás → falak emelkednek állványzattal és daruval → kész ház.
-  function construction(ctx, b, p) {
+  // Az épület mozgó részei: parkoló autók, füst, turbina, felirat, átépítés, égő ablakok.
+  function living(ctx, b, detail, dark) {
     const { plan, type, lot } = b;
+    if (detail) {
+      for (const s of b.slots) if (s.car && s.car !== 'reserved' && !s.hidden) vehicle(ctx, s.x, s.y, s.angle, s.car.body, s.car.color);
+      if (b.truck && b.truck !== 'reserved') vehicle(ctx, b.dock.x, b.dock.y, b.dock.angle, b.truck.body, b.truck.color);
+      if (plan.deco.some(alive)) inLot(ctx, lot, () => { for (const d of plan.deco) if (alive(d)) decoration(ctx, b, d); });
+      if (type === 'res') seasonal(ctx, b);
+    }
+    if (b.upgrade) scaffold(ctx, b);
+    if (dark > .15) windows(ctx, b, dark, detail);
+    if (!detail) return;
+    if (b.allNight) tag(ctx, (lot.x + lot.w / 2) * CELL, (lot.y + lot.h) * CELL - 7, I18N.t('nonstop'));
+    if (b.structure) structureLabel(ctx, b);
+  }
+
+  // Építkezés: alapozás → a falak emelkednek állványzattal és daruval → kész ház.
+  function construction(ctx, b, p) {
+    const { plan, lot } = b, list = solids(b);
     const rise = Math.max(0, Math.min(1, (p - .2) / .7));
     inLot(ctx, lot, () => {
-      rect(ctx, -plan.L / 2 + 1, -plan.D / 2 + 1, plan.L - 2, plan.D - 2, 'rgba(176,137,104,.45)');
+      rect(ctx, -plan.L / 2 + 1, -plan.D / 2 + 1, plan.L - 2, plan.D - 2, 'rgba(176,137,104,.55)');
       ctx.setLineDash([2, 2]);
       ctx.strokeStyle = '#8d6e63'; ctx.lineWidth = 1;
       for (const q of plan.parts) ctx.strokeRect(q.u, q.v, q.w, q.h);
       ctx.setLineDash([]);
-      if (rise <= 0) return;
-      for (const q of plan.parts) {
-        const h = q.h * rise, top = q.v + q.h - h;
-        rect(ctx, q.u, top, q.w, h, ...partColors(type, q.k));
-        ctx.strokeStyle = '#f29900'; ctx.lineWidth = .7;
-        ctx.beginPath();
-        for (let s = 0; s <= q.w; s += 4) { ctx.moveTo(q.u + s, top - 2); ctx.lineTo(q.u + s, q.v + q.h); }
-        ctx.moveTo(q.u, top); ctx.lineTo(q.u + q.w, top);
-        ctx.stroke();
-      }
     });
-    // daru
-    const swing = Math.sin(Sim.now * 1.6 + lot.x + lot.y) * 7;
-    const mx = lot.x * CELL + 4, bottom = (lot.y + lot.h) * CELL - 3, top = lot.y * CELL - 3;
-    ctx.strokeStyle = '#f9ab00'; ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(mx, bottom); ctx.lineTo(mx, top); ctx.lineTo(mx + 15, top); ctx.stroke();
-    ctx.lineWidth = .6;
-    ctx.beginPath(); ctx.moveTo(mx + 9 + swing * .5, top); ctx.lineTo(mx + 9 + swing * .5, top + 8 + Math.abs(swing)); ctx.stroke();
-    rect(ctx, mx + 7.5 + swing * .5, top + 8 + Math.abs(swing), 3, 3, '#6d4c41');
+    if (rise > 0) {
+      castShadow(ctx, list, rise);
+      for (const o of list) {
+        solid(ctx, b, list, o, false, rise);
+        const top = o.y + o.h - o.H * rise;
+        ctx.strokeStyle = '#f29900'; ctx.lineWidth = .6;
+        ctx.beginPath();
+        for (let t = 0; t <= o.w; t += 4) { ctx.moveTo(o.x + t, top - 1.5); ctx.lineTo(o.x + t, o.y + o.h); }
+        ctx.moveTo(o.x, top); ctx.lineTo(o.x + o.w, top);
+        ctx.stroke();
+        ctx.strokeRect(o.x, o.y - o.H * rise, o.w, o.h);
+      }
+    }
+    // toronydaru forgó gémmel
+    const mx = lot.x * CELL + 5, my = (lot.y + lot.h) * CELL - 5, top = my - 26, a = Math.sin(Sim.now * .7 + lot.x + lot.y) * .9 - .5;
+    const ex = mx + Math.cos(a) * 24, ey = top + Math.sin(a) * 10;
+    ctx.strokeStyle = 'rgba(30,30,50,.2)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(mx + 14, my + 6); ctx.stroke();
+    ctx.strokeStyle = '#f9ab00'; ctx.lineWidth = 1.7;
+    ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(mx, top); ctx.moveTo(mx - Math.cos(a) * 7, top - Math.sin(a) * 3); ctx.lineTo(ex, ey); ctx.stroke();
+    const hx = mx + (ex - mx) * .75, hy = top + (ey - top) * .75;
+    ctx.strokeStyle = '#5f6368'; ctx.lineWidth = .5;
+    ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx, hy + 9); ctx.stroke();
+    rect(ctx, hx - 1.6, hy + 9, 3.2, 2.6, '#6d4c41');
   }
 
-  function windows(ctx, list) {
-    for (const w of list) {
-      if (w.glow <= 0) continue;
-      ctx.globalAlpha = w.glow * .18;
-      ctx.fillStyle = '#ffc94d';
-      ctx.beginPath(); ctx.arc(w.x, w.y, 3, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = w.glow;
-      ctx.fillStyle = '#ffe9a3';
-      ctx.fillRect(w.x - 1.1, w.y - 1.1, 2.2, 2.2);
+  // Égő ablakok a homlokzaton: lakásoknál a lakók szerint, máshol nyitvatartás szerint.
+  function windows(ctx, b, dark, detail) {
+    const list = solids(b);
+    for (const o of list) for (const c of o.cells) {
+      let on;
+      if (b.windows) on = b.windows.length ? b.windows[c.n % b.windows.length].glow : 0;
+      else on = b.power === false ? 0 : (b.allNight || b.type in Emergency.BASES ? .9 : hash(keyOf(b) + c.n, 210) < .12 ? .7 : 0) * dark;
+      if (on <= .02) continue;
+      ctx.globalAlpha = on;
+      ctx.fillStyle = c.n % 5 === 1 ? '#fff3d6' : '#ffd76a';
+      ctx.fillRect(c.x, c.y, 2.2, 2.6);
+      if (detail) { ctx.globalAlpha = on * .3; glow(ctx, c.x + 1.1, c.y + 2, 6, '255,200,90'); }
     }
     ctx.globalAlpha = 1;
   }
@@ -625,15 +810,11 @@ const Renderer = (() => {
         ctx.restore();
       } else {
         if (dark > .35) {
-          ctx.save();
-          ctx.translate(m.x, m.y);
-          ctx.rotate(m.angle);
-          const half = (SIZES[m.body] || SIZES.sedan)[0] / 2;
-          ctx.fillStyle = `rgba(255,236,160,${.2 * dark})`;
-          ctx.beginPath(); ctx.moveTo(half, -1.5); ctx.lineTo(half + 13, -5); ctx.lineTo(half + 13, 5); ctx.lineTo(half, 1.5); ctx.fill();
-          rect(ctx, -half - .6, -2.1, 1.2, 1.2, '#ff3d00');
-          rect(ctx, -half - .6, .9, 1.2, 1.2, '#ff3d00');
-          ctx.restore();
+          const half = (SIZES[m.body] || SIZES.sedan)[0] / 2, ux = Math.cos(m.angle), uy = Math.sin(m.angle);
+          ctx.globalAlpha = dark * .6;
+          beam(ctx, m.x, m.y, m.angle, half - 1);
+          glow(ctx, m.x - ux * half, m.y - uy * half, 3.6, '255,50,30');
+          ctx.globalAlpha = 1;
         }
         vehicle(ctx, m.x, m.y, m.angle, m.body, m.color);
         siren(ctx, m.x, m.y, m.angle, m.siren || m.beacon);
@@ -699,40 +880,118 @@ const Renderer = (() => {
   }
 
   function tree(ctx, x, y, r, seed) {
-    circle(ctx, x + 1.2, y + 1.6, r, 'rgba(0,0,0,.12)');
+    ctx.fillStyle = 'rgba(30,45,40,.2)';
+    ctx.beginPath(); ctx.ellipse(x + r * .55, y + r * .45, r * 1.05, r * .8, .5, 0, 7); ctx.fill();
     const season = Seasons.season();
     if (season === 'winter') {                        // kopasz ágak, rajtuk hó
       ctx.strokeStyle = '#7b6a5c'; ctx.lineWidth = .7;
       ctx.beginPath();
-      for (let n = 0; n < 5; n++) { const a = n * 1.26 + seed; ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
+      for (let n = 0; n < 7; n++) { const a = n * .9 + seed; ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
       ctx.stroke();
-      if (state.snow > .2) circle(ctx, x - r * .2, y - r * .2, r * .45, 'rgba(255,255,255,.85)');
+      if (state.snow > .2) circle(ctx, x - r * .2, y - r * .25, r * .5, 'rgba(255,255,255,.85)');
       return;
     }
     const autumn = ['#d98a3d', '#c25b2e', '#d8b13c', '#9b6b3a'];
-    circle(ctx, x, y, r, season === 'autumn' ? autumn[Math.floor(hash(seed, 120) * 4)] : C.tree);
+    const color = season === 'autumn' ? tone(autumn[Math.floor(hash(seed, 120) * 4)]) : C.tree;
+    circle(ctx, x, y, r, color);
+    circle(ctx, x, y, r, 'rgba(15,40,30,.2)');
+    circle(ctx, x - r * .14, y - r * .16, r * .8, color);
+    circle(ctx, x - r * .28, y - r * .32, r * .45, 'rgba(255,255,255,.22)');
     if (season === 'spring')
       for (let n = 0; n < 4; n++) circle(ctx, x + (hash(seed + n, 121) - .5) * r * 1.6, y + (hash(seed + n, 122) - .5) * r * 1.6, .9, hash(seed, 123) < .6 ? '#ffc1e3' : '#ffffff');
   }
 
-  // Fák a parkokban és csillogás a vízen, mezőnként determinisztikusan.
-  function scenery(ctx, x0, y0, x1, y1) {
+  // Beépített vagy úttal, sínnel fedett mezők: ide nem kerül vadon nőtt fa.
+  let usedCache = null, usedVersion = -1;
+  function used() {
+    if (usedVersion === state.version) return usedCache;
+    usedVersion = state.version;
+    usedCache = new Set(state.zones.keys());
+    for (const set of [state.roads.keys(), state.paths, state.rails])
+      for (const key of set) { const i = key >> 2, [dx, dy] = DIRS[key & 3]; usedCache.add(i); usedCache.add(i + dx + dy * City.W); }
+    for (const l of state.structures.values()) for (const c of Lots.cellsOf(l, City.W)) usedCache.add(c);
+    return usedCache;
+  }
+
+  // Fák a parkokban, elszórt fák és fűcsomók a mezőn, mezőnként determinisztikusan.
+  function scenery(ctx, x0, y0, x1, y1, z) {
+    const taken = used();
     for (let y = y0; y <= y1; y++)
       for (let x = x0; x <= x1; x++) {
         const i = idx(x, y), kind = state.terrain[i];
-        if (kind === TERRAIN.PARK && hash(i, 70) < .3 && !state.zones.has(i)) {
-          const cx = (x + hash(i, 71)) * CELL, cy = (y + hash(i, 72)) * CELL, r = 2.5 + hash(i, 73) * 3;
-          tree(ctx, cx, cy, r, i);
-        } else if (kind === TERRAIN.WATER && hash(i, 74) < .12) {
-          const cx = (x + hash(i, 75)) * CELL, cy = (y + .5) * CELL;
-          rect(ctx, cx + Math.sin(Sim.now + i) * 3, cy, 7, .9, 'rgba(255,255,255,.35)');
+        if (kind === TERRAIN.WATER || taken.has(i)) continue;
+        const h = hash(i, 70), park = kind === TERRAIN.PARK;
+        if (h < (park ? .42 : .035)) tree(ctx, (x + hash(i, 71)) * CELL, (y + hash(i, 72)) * CELL, 3 + hash(i, 73) * 3.4, i);
+        else if (z > 1 && h > .8) {
+          const cx = (x + hash(i, 76)) * CELL, cy = (y + hash(i, 77)) * CELL;
+          ctx.strokeStyle = darkNow > .5 ? 'rgba(130,160,150,.16)' : 'rgba(80,120,60,.22)'; ctx.lineWidth = .7;
+          ctx.beginPath(); ctx.moveTo(cx - 1.5, cy); ctx.lineTo(cx - 2, cy - 2.4); ctx.moveTo(cx, cy); ctx.lineTo(cx, cy - 3); ctx.moveTo(cx + 1.5, cy); ctx.lineTo(cx + 2.2, cy - 2.2); ctx.stroke();
         }
       }
   }
+  // Csillogó hullámok a vízen.
+  function ripples(ctx, x0, y0, x1, y1) {
+    ctx.strokeStyle = `rgba(255,255,255,${darkNow > .5 ? .16 : .42})`; ctx.lineWidth = .9; ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
+        const i = idx(x, y);
+        if (state.terrain[i] !== TERRAIN.WATER || hash(i, 74) > .2) continue;
+        const cx = (x + hash(i, 75) * .5) * CELL + Math.sin(Sim.now * .8 + i) * 3, cy = (y + .5) * CELL;
+        ctx.moveTo(cx, cy); ctx.quadraticCurveTo(cx + 2.5, cy - 1.8, cx + 5, cy); ctx.quadraticCurveTo(cx + 7.5, cy + 1.8, cx + 10, cy);
+      }
+    ctx.stroke();
+  }
+
+  // Zebrák a kereszteződések ágain és utcai lámpák.
+  let nodesCache = null, nodesVersion = -1;
+  function streetNodes() {
+    if (nodesVersion === state.version) return nodesCache;
+    nodesVersion = state.version;
+    const arms = new Map(), lamps = [], W = City.W;
+    for (const [key, type] of state.roads) {
+      const i = key >> 2, d = key & 3, [dx, dy] = DIRS[d], len = Math.hypot(dx, dy);
+      for (const [node, sx, sy] of [[i, dx, dy], [i + dx + dy * W, -dx, -dy]]) {
+        if (!arms.has(node)) arms.set(node, []);
+        arms.get(node).push([sx / len, sy / len, type]);
+      }
+      const x = i % W, y = i / W | 0;
+      if (type === 'walk' || (x + y * (d === 2 ? 1 : 0)) % 3) continue;
+      const side = (x + y) % 2 ? 1 : -1, off = ROADS[type].width / 2 + 2.5;
+      lamps.push([(x + .5) * CELL + dx * CELL / 2 - dy / len * off * side, (y + .5) * CELL + dy * CELL / 2 + dx / len * off * side]);
+    }
+    return (nodesCache = { junctions: [...arms].filter(([, a]) => a.length > 2 && !a.some(q => q[2] === 'highway')), lamps });
+  }
+  function zebras(ctx, x0, y0, x1, y1) {
+    ctx.beginPath();
+    for (const [node, arms] of streetNodes().junctions) {
+      const x = node % City.W, y = node / City.W | 0;
+      if (x < x0 || x > x1 || y < y0 || y > y1) continue;
+      const wide = Math.max(...arms.map(a => ROADS[a[2]].width));
+      for (const [ux, uy, type] of arms) {
+        if (ux && uy) continue;
+        const w = ROADS[type].width, at = wide / 2 + 3.4, cx = (x + .5) * CELL + ux * at, cy = (y + .5) * CELL + uy * at;
+        for (let t = -w / 2 + 1.1; t <= w / 2 - .9; t += 2) { ctx.moveTo(cx - uy * t - ux * 1.5, cy + ux * t - uy * 1.5); ctx.lineTo(cx - uy * t + ux * 1.5, cy + ux * t + uy * 1.5); }
+      }
+    }
+    ctx.lineCap = 'butt'; ctx.lineWidth = 1; ctx.strokeStyle = darkNow > .5 ? 'rgba(215,225,240,.4)' : 'rgba(120,128,140,.55)';
+    ctx.stroke();
+  }
+  function lamps(ctx, x0, y0, x1, y1, z) {
+    ctx.save();
+    if (darkNow > .25) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = .42 * darkNow;
+      for (const [x, y] of streetNodes().lamps) if (x > x0 * CELL && x < (x1 + 1) * CELL && y > y0 * CELL && y < (y1 + 1) * CELL) glow(ctx, x, y, 27, '255,176,84');
+    }
+    ctx.restore();
+    if (z > 1) for (const [x, y] of streetNodes().lamps) if (x > x0 * CELL && x < (x1 + 1) * CELL && y > y0 * CELL && y < (y1 + 1) * CELL) circle(ctx, x, y, 1.1, darkNow > .25 ? '#ffe7b0' : '#7b8490');
+  }
 
   // Terep "marching squares" eljárással: a mezőközepek alapján egyenes és 45°-os partvonal.
-  function terrain(ctx, kind, color, x0, y0, x1, y1) {
-    const is = (x, y) => state.terrain[idx(Math.min(City.W - 1, Math.max(0, x)), Math.min(City.H - 1, Math.max(0, y)))] === kind;
+  function terrain(ctx, kind, color, x0, y0, x1, y1, border = .6, inner = 0) {
+    const at0 = (x, y) => state.terrain[idx(Math.min(City.W - 1, Math.max(0, x)), Math.min(City.H - 1, Math.max(0, y)))] === kind;
+    const is = !inner ? at0 : (x, y) => at0(x, y) && at0(x - 1, y) && at0(x + 1, y) && at0(x, y - 1) && at0(x, y + 1);
     ctx.fillStyle = ctx.strokeStyle = color;
     ctx.beginPath();
     for (let y = y0 - 1; y <= y1; y++)
@@ -752,41 +1011,69 @@ const Renderer = (() => {
         ctx.closePath();
       }
     ctx.fill();
-    ctx.lineWidth = .6; // a szomszédos sokszögek közti hajszálrés eltüntetése
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = border; // a szomszédos sokszögek közti hajszálrés eltüntetése
     ctx.stroke();
   }
 
-  function draw(ctx, view, width, height, dpr, preview, followed, lineDraft) {
-    const z = view.zoom, dark = Sim.darkness();
-    mix(dark);
-    Sim.sync();
+  const range = (view, width, height, z) => {
     const W = City.W, H = City.H;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.fillStyle = C.outside;
-    ctx.fillRect(0, 0, width, height);
-    ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (width / 2 - view.x * z), dpr * (height / 2 - view.y * z));
+    return [
+      Math.max(0, Math.floor((view.x - width / 2 / z) / CELL) - 1), Math.max(0, Math.floor((view.y - height / 2 / z) / CELL) - 1),
+      Math.min(W - 1, Math.ceil((view.x + width / 2 / z) / CELL) + 1), Math.min(H - 1, Math.ceil((view.y + height / 2 / z) / CELL) + 1),
+    ];
+  };
+
+  /* --- alapréteg ---
+     Minden, ami nem mozog. Külön vászonra kerül a képernyőnél nagyobb területtel, és csak változáskor festjük újra. */
+  const base = { canvas: null, back: null, view: null, z: 0, signature: '', version: -1, painted: new Map(), list: [], checked: 0, slow: '', zoomAt: 0, lastZoom: 0, job: null };
+  const levelOf = b => b.structure ? 1 : Develop.levelOf(keyOf(b));
+
+  // Lassan változó, az egész képet érintő állapot (sírok, kátyúk, romok, hó az utakon).
+  function slowState() {
+    let graves = 0;
+    for (const q of state.structures.values()) graves += q.graves || 0;
+    const roads = state.snow > .05 || Seasons.ice() ? Math.floor(performance.now() / 4000) : 0;
+    return [graves, state.potholes.size, Emergency.ruins.length, roads].join();
+  }
+  const visible = ([x0, y0, x1, y1]) => {
+    const out = [];
+    for (const b of Sim.buildings.values()) {
+      const l = b.lot;
+      if (l.x <= x1 && l.y <= y1 && l.x + l.w >= x0 && l.y + l.h >= y0) out.push(b);
+    }
+    return out.sort((a, b) => a.lot.y + a.lot.h - b.lot.y - b.lot.h);
+  };
+
+  function paintBase(ctx, z, x0, y0, x1, y1) {
+    const W = City.W, H = City.H;
     ctx.fillStyle = C.land;
     ctx.fillRect(0, 0, W * CELL, H * CELL);
-
-    const x0 = Math.max(0, Math.floor((view.x - width / 2 / z) / CELL) - 1);
-    const y0 = Math.max(0, Math.floor((view.y - height / 2 / z) / CELL) - 1);
-    const x1 = Math.min(W - 1, Math.ceil((view.x + width / 2 / z) / CELL) + 1);
-    const y1 = Math.min(H - 1, Math.ceil((view.y + height / 2 / z) / CELL) + 1);
-
-    for (const [kind, color] of [[TERRAIN.PARK, C.park], [TERRAIN.WATER, C.water]]) {
-      terrain(ctx, kind, color, x0, y0, x1, y1);
+    // foltos fű: nagy, halvány árnyalatok
+    if (z > .6) {
+      ctx.fillStyle = darkNow > .5 ? 'rgba(120,160,150,.035)' : 'rgba(110,150,70,.06)';
+      ctx.beginPath();
+      for (let y = y0 - y0 % 4; y <= y1; y += 4) for (let x = x0 - x0 % 4; x <= x1; x += 4) {
+        const i = idx(x, y);
+        if (hash(i, 78) > .55) continue;
+        const cx = (x + hash(i, 79) * 4) * CELL, cy = (y + hash(i, 80) * 4) * CELL, r = (1 + hash(i, 81) * 2.2) * CELL;
+        ctx.moveTo(cx + r, cy); ctx.ellipse(cx, cy, r, r * .7, hash(i, 82) * 3, 0, 7);
+      }
+      ctx.fill();
     }
-    if (z > .7) scenery(ctx, x0, y0, x1, y1);
-
+    const seam = Math.max(.6, 1.2 / z);      // kizoomolva is fedje el a sorok közti réseket
+    terrain(ctx, TERRAIN.PARK, C.park, x0, y0, x1, y1, seam);
+    terrain(ctx, TERRAIN.WATER, C.sand, x0, y0, x1, y1, 9);
+    terrain(ctx, TERRAIN.WATER, C.water, x0, y0, x1, y1, seam);
+    terrain(ctx, TERRAIN.WATER, C.deep, x0, y0, x1, y1, seam, 1);
     if (z > 1.4) {
-      ctx.strokeStyle = dark > .5 ? 'rgba(255,255,255,.05)' : 'rgba(95,99,104,.08)';
+      ctx.strokeStyle = darkNow > .5 ? 'rgba(255,255,255,.04)' : 'rgba(95,99,104,.06)';
       ctx.lineWidth = 1 / z;
       ctx.beginPath();
       for (let x = x0; x <= x1 + 1; x++) { ctx.moveTo(x * CELL, y0 * CELL); ctx.lineTo(x * CELL, (y1 + 1) * CELL); }
       for (let y = y0; y <= y1 + 1; y++) { ctx.moveTo(x0 * CELL, y * CELL); ctx.lineTo((x1 + 1) * CELL, y * CELL); }
       ctx.stroke();
     }
-
     // zónaszínezés soronként összevont téglalapokkal
     for (let y = y0; y <= y1; y++)
       for (let x = x0; x <= x1;) {
@@ -796,45 +1083,17 @@ const Renderer = (() => {
         if (type) rect(ctx, x * CELL, y * CELL, n * CELL + .3, CELL + .3, C[type]);
         x += n;
       }
-    const lit = [], far = z < .45, covered = new Set();
-    for (const b of Sim.buildings.values()) {
-      const l = b.lot;
-      if (l.x > x1 || l.y > y1 || l.x + l.w < x0 || l.y + l.h < y0) continue;
-      const p = Sim.progress(b);
-      if (p <= 0) continue;
-      // messziről elég telkenként egyetlen tömb
-      if (far) {
-        for (const c of Lots.cellsOf(l, W)) covered.add(c);
-        rect(ctx, l.x * CELL + 3, l.y * CELL + 3, l.w * CELL - 6, l.h * CELL - 6, C[b.type + 'B']);
-        continue;
-      }
-      for (const c of Lots.cellsOf(l, W)) covered.add(c);
-      if (p >= 1) {
-        building(ctx, b, z > .7);
-        if (b.windows) lit.push(b.windows);
-      } else construction(ctx, b, p);
-    }
-    // még be nem épített zónamezők jelölése
-    if (!far)
-      for (let y = y0; y <= y1; y++)
-        for (let x = x0; x <= x1; x++) {
-          const i = idx(x, y), type = state.zones.get(i);
-          if (type && !covered.has(i)) rect(ctx, x * CELL + 9, y * CELL + 9, 6, 6, C[type + 'Edge']);
-        }
-    if (z > .4) lit.forEach(list => windows(ctx, list));
 
-    ruins(ctx);
     const { roads, paths } = runs();
     stroke(ctx, paths, 7, C.pathEdge);
     stroke(ctx, paths, 5, C.path);
     stroke(ctx, paths, 1.4, C.pathDash, [2, 4], 'butt');
-
     bridges(ctx);
     // előbb minden szegély, utána minden burkolat: így folytonosak a kereszteződések
     for (const t of ROAD_KEYS) stroke(ctx, roads[t], ROADS[t].width + 3, C[t + 'Edge']);
     for (const t of ROAD_KEYS) stroke(ctx, roads[t], ROADS[t].width, C[t]);
-
     if (z > .55) {
+      stroke(ctx, roads.side, .5, C.bigMark, [4, 6], 'butt');
       stroke(ctx, roads.big, .9, C.bigMark, [7, 6], 'butt');
       stroke(ctx, roads.main, 1.2, C.mainMark, null, 'butt');
       stroke(ctx, roads.multilane, 11, C.laneMark, [6, 6], 'butt');
@@ -845,10 +1104,161 @@ const Renderer = (() => {
       stroke(ctx, roads.highway, 2.2, C.green, null, 'butt');
       if (z > 1) roads.highway.forEach(r => arrows(ctx, r));
     }
-
+    if (z > .9) zebras(ctx, x0, y0, x1, y1);
     if (z > .4) roadCondition(ctx, x0, y0, x1, y1);
     railways(ctx, z);
+    if (z > .7) scenery(ctx, x0, y0, x1, y1, z);
+    ruins(ctx);
+
+    const far = z < .45, covered = new Set();
+    const list = visible([x0, y0, x1, y1]);
+    if (far) {
+      // messziről telkenként egy tömb, éjjel fénypontokkal
+      ctx.fillStyle = 'rgba(40,48,72,.2)';
+      for (const { lot: l } of list) ctx.fillRect(l.x * CELL + 7, l.y * CELL + 7, l.w * CELL - 6, l.h * CELL - 6);
+    }
+    for (const b of list) {
+      const l = b.lot, p = Sim.progress(b);
+      if (p > 0) for (const c of Lots.cellsOf(l, W)) covered.add(c);
+      if (far) {
+        if (p <= 0) continue;
+        ctx.fillStyle = b.structure ? partColors(b.type)[0] : tone(solids(b).roof, .85);
+        ctx.fillRect(l.x * CELL + 3, l.y * CELL + 3, l.w * CELL - 6, l.h * CELL - 6);
+        base.painted.set(b, levelOf(b));
+        if (darkNow > .4 && p >= 1 && (b.type !== 'res' || b.occupied) && hash(keyOf(b), 211) < .7) {
+          ctx.globalAlpha = darkNow;
+          rect(ctx, (l.x + l.w * .4) * CELL, (l.y + l.h * .5) * CELL, 7, 7, '#ffd98a');
+          ctx.globalAlpha = 1;
+        }
+      } else if (p >= 1) { building(ctx, b, z > .7); base.painted.set(b, levelOf(b)); }
+    }
+    // még be nem épített zónamezők jelölése
+    if (!far)
+      for (let y = y0; y <= y1; y++)
+        for (let x = x0; x <= x1; x++) {
+          const i = idx(x, y), type = state.zones.get(i);
+          if (type && !covered.has(i)) { ctx.globalAlpha = .55; rect(ctx, x * CELL + 9.5, y * CELL + 9.5, 5, 5, C[type + 'Edge']); ctx.globalAlpha = 1; }
+        }
+    if (z > .45) lamps(ctx, x0, y0, x1, y1, z);
     if (z > .75) labels(ctx, roads);
+    ctx.strokeStyle = C.border;
+    ctx.lineWidth = 2 / z;
+    ctx.strokeRect(0, 0, W * CELL, H * CELL);
+  }
+
+  const MARGIN = .22, SLICES = 8;
+  // A kép egy téglalapját festi újra (eszközpixelben); a ráadás mezők miatt az átlógó tetők is teljesek.
+  function paintRegion(canvas, view, z, dpr, rx, ry, rw, rh) {
+    const q = canvas.getContext('2d', { alpha: false }), k = z * dpr, cw = canvas.width, ch = canvas.height;
+    q.save();
+    q.setTransform(1, 0, 0, 1, 0, 0);
+    q.beginPath(); q.rect(rx, ry, rw, rh); q.clip();
+    q.fillStyle = C.outside;
+    q.fillRect(rx, ry, rw, rh);
+    q.setTransform(k, 0, 0, k, cw / 2 - view.x * k, ch / 2 - view.y * k);
+    const cell = (px, size, center, max) => Math.max(0, Math.min(max - 1, Math.floor(((px - size / 2) / k + center) / CELL)));
+    paintBase(q, z, cell(rx - 2 * CELL * k, cw, view.x, City.W), cell(ry - 2 * CELL * k, ch, view.y, City.H),
+      cell(rx + rw + 2 * CELL * k, cw, view.x, City.W), cell(ry + rh + 3 * CELL * k, ch, view.y, City.H));
+    q.restore();
+  }
+  const surface = (canvas, w, h) => {
+    canvas = canvas || document.createElement('canvas');
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    return canvas;
+  };
+
+  // Igaz, ha a gyorsítótárazott kép még nem végleges (nagyítás vagy szeletelt frissítés közben), tehát kell még képkocka.
+  function layBase(ctx, view, width, height, dpr) {
+    const now = performance.now(), z = view.zoom, k = z * dpr;
+    if (z !== base.lastZoom) { base.lastZoom = z; base.zoomAt = now; }
+    const mw = width * MARGIN, mh = height * MARGIN;
+    const cw = Math.round((width + 2 * mw) * dpr), ch = Math.round((height + 2 * mh) * dpr);
+    const check = now - base.checked > 350;
+    if (check) { base.checked = now; base.slow = slowState(); }
+    const signature = [mixedAt, base.slow].join('|'), ratio = z / (base.z || z);
+    const full = !base.canvas || base.version !== state.version || base.canvas.width !== cw || base.canvas.height !== ch
+      || (ratio !== 1 && (now - base.zoomAt > 130 || ratio > 1.7 || ratio < .8));
+    const area = v => range(v, width + 2 * mw, height + 2 * mh, z);
+    if (full) {
+      base.canvas = surface(base.canvas, cw, ch);
+      Object.assign(base, { version: state.version, signature, z, view: { x: view.x, y: view.y }, job: null });
+      base.painted.clear();
+      paintRegion(base.canvas, base.view, z, dpr, 0, 0, cw, ch);
+      base.list = visible(area(base.view));
+    } else if (ratio === 1) {
+      const dx = (view.x - base.view.x) * z, dy = (view.y - base.view.y) * z;
+      if (Math.abs(dx) > mw * .85 || Math.abs(dy) > mh * .85) {
+        // pásztázás: a meglévő képet eltoljuk, és csak a feltáruló sávokat festjük meg
+        const sx = Math.round(dx * dpr), sy = Math.round(dy * dpr);
+        const moved = { x: base.view.x + sx / k, y: base.view.y + sy / k };
+        const next = surface(base.back, cw, ch), q = next.getContext('2d', { alpha: false });
+        base.job = null;
+        q.setTransform(1, 0, 0, 1, 0, 0);
+        q.drawImage(base.canvas, -sx, -sy);
+        if (Math.abs(sx) >= cw || Math.abs(sy) >= ch) paintRegion(next, moved, z, dpr, 0, 0, cw, ch);
+        else {
+          if (sx) paintRegion(next, moved, z, dpr, sx > 0 ? cw - sx : 0, 0, Math.abs(sx), ch);
+          if (sy) paintRegion(next, moved, z, dpr, 0, sy > 0 ? ch - sy : 0, cw, Math.abs(sy));
+        }
+        base.back = base.canvas;
+        base.canvas = next;
+        base.view = moved;
+        base.list = visible(area(moved));
+      } else if (check && !base.job) {
+        // elkészült vagy szintet lépett épületek: csak a környéküket festjük újra
+        let patches = 0;
+        for (const b of base.list) {
+          if (!b.done || base.painted.get(b) === levelOf(b)) continue;
+          const l = b.lot, px = v => (v * CELL - base.view.x) * k + cw / 2, py = v => (v * CELL - base.view.y) * k + ch / 2;
+          paintRegion(base.canvas, base.view, z, dpr, Math.floor(px(l.x - .8)), Math.floor(py(l.y - .8)), Math.ceil((l.w + 1.6) * CELL * k), Math.ceil((l.h + 1.6) * CELL * k));
+          base.painted.set(b, levelOf(b));
+          if (++patches >= 5) break;
+        }
+      }
+      if (base.signature !== signature && !base.job) base.job = { signature, slice: 0 };
+      if (base.job) {
+        // fényváltozás, hó: a hátsó képet szeletenként festjük meg, és készen cseréljük ki
+        const job = base.job, h = Math.ceil(ch / SLICES);
+        base.back = surface(base.back, cw, ch);
+        paintRegion(base.back, base.view, z, dpr, 0, job.slice * h, cw, h);
+        if (++job.slice >= SLICES) {
+          [base.canvas, base.back] = [base.back, base.canvas];
+          base.signature = job.signature;
+          base.job = null;
+        }
+      }
+    }
+    const f = z / base.z, w = cw * f, h = ch * f;
+    const ox = width * dpr / 2 - w / 2 + (base.view.x - view.x) * k, oy = height * dpr / 2 - h / 2 + (base.view.y - view.y) * k;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (ox > 0 || oy > 0 || ox + w < width * dpr || oy + h < height * dpr) { ctx.fillStyle = C.outside; ctx.fillRect(0, 0, width * dpr, height * dpr); }
+    if (f === 1) ctx.drawImage(base.canvas, Math.round(ox), Math.round(oy)); else ctx.drawImage(base.canvas, ox, oy, w, h);
+    return f !== 1 || !!base.job;
+  }
+
+  let effects = true;
+  // A visszatérési érték igaz, ha szünetben is kell még egy képkocka.
+  function draw(ctx, view, width, height, dpr, preview, followed, lineDraft) {
+    const z = view.zoom, dark = Sim.darkness();
+    Sim.sync();
+    mix(dark);
+    spriteScale = Math.min(6, Math.max(1, Math.ceil(z * dpr)));
+    const unsettled = layBase(ctx, view, width, height, dpr);
+    ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (width / 2 - view.x * z), dpr * (height / 2 - view.y * z));
+    const [x0, y0, x1, y1] = range(view, width, height, z);
+
+    if (z > .7) ripples(ctx, x0, y0, x1, y1);
+    if (z >= .45)
+      for (const b of base.list) {
+        const l = b.lot;
+        if (l.x > x1 || l.y > y1 || l.x + l.w < x0 || l.y + l.h < y0) continue;
+        const p = Sim.progress(b);
+        if (p <= 0) continue;
+        if (p < 1) { construction(ctx, b, p); continue; }
+        if (!base.painted.has(b)) building(ctx, b, z > .7);
+        living(ctx, b, z > .7, dark);
+      }
+    if (z > .5) barriers(ctx);
     if (followed) routeLine(ctx, followed);
     overlay(ctx, layer, x0, y0, x1, y1, z);
     fires(ctx);
@@ -863,13 +1273,51 @@ const Renderer = (() => {
         smoke(ctx, inc.x + 2, inc.y, 2);
       }
     for (const h of Emergency.helicopters) helicopter(ctx, h);
+    if (effects && dark < .5) clouds(ctx, view, width, height, z);
     if (preview) drawPreview(ctx, preview, z);
-
-    ctx.strokeStyle = C.border;
-    ctx.lineWidth = 2 / z;
-    ctx.strokeRect(0, 0, W * CELL, H * CELL);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     sky(ctx, width, height, dark);
+    if (effects) horizon(ctx, width, height, dark);
+    return unsettled;
+  }
+
+  // A felhők lassan vonuló árnyéka a tájon.
+  function clouds(ctx, view, width, height, z) {
+    const weather = Seasons.weather;
+    if (weather === 'fog' || weather === 'heat') return;
+    const size = 900, drift = Sim.now * 9;
+    const c = sprite('cloud', 100, 100, 1.6, q => {
+      for (const [x, y, r] of [[-14, 4, 26], [10, -4, 30], [26, 8, 20], [-30, 10, 16]]) {
+        const g = q.createRadialGradient(x, y, 0, x, y, r);
+        g.addColorStop(0, 'rgba(30,40,70,.5)'); g.addColorStop(1, 'rgba(30,40,70,0)');
+        q.fillStyle = g; q.fillRect(-50, -50, 100, 100);
+      }
+    });
+    ctx.globalAlpha = weather === 'clear' ? .22 : .3;
+    const left = view.x - width / 2 / z, top = view.y - height / 2 / z;
+    for (let gx = Math.floor((left - drift) / size) - 1; gx <= (left + width / z - drift) / size; gx++)
+      for (let gy = Math.floor(top / size) - 1; gy <= (top + height / z) / size; gy++) {
+        const n = gx * 73 + gy * 151;
+        if (hash(n, 220) > .6) continue;
+        const w = 420 + hash(n, 221) * 420;
+        ctx.drawImage(c, gx * size + drift + hash(n, 222) * 400, gy * size + hash(n, 223) * 400, w, w * .7);
+      }
+    ctx.globalAlpha = 1;
+  }
+
+  // Aranyló fény napkeltekor és alkonyatkor, éjjel finom sötétedés a széleken.
+  function horizon(ctx, width, height, dark) {
+    const gold = 1 - Math.abs(dark - .45) / .45;
+    if (gold > 0) {
+      const g = ctx.createLinearGradient(0, 0, width, height);
+      g.addColorStop(0, `rgba(255,150,70,${.26 * gold})`); g.addColorStop(.6, `rgba(255,110,120,${.12 * gold})`); g.addColorStop(1, `rgba(90,70,190,${.18 * gold})`);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, width, height);
+    }
+    if (dark > .5) {
+      const g = ctx.createRadialGradient(width / 2, height / 2, Math.min(width, height) * .35, width / 2, height / 2, Math.hypot(width, height) * .6);
+      g.addColorStop(0, 'rgba(4,8,24,0)'); g.addColorStop(1, `rgba(4,8,24,${.42 * dark})`);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, width, height);
+    }
   }
 
   /* --- hidak és vasút --- */
@@ -898,17 +1346,17 @@ const Renderer = (() => {
     if (!piers.length) return;
     ctx.lineCap = 'butt';
     ctx.lineJoin = 'round';
-    for (const [deck, w] of [[roadDeck, width + 9], [railDeck, 17]]) {
+    for (const [deck, w] of [[roadDeck, width + 7], [railDeck, 17]]) {
       ctx.save();
       ctx.translate(4, 6);
       ctx.strokeStyle = 'rgba(0,30,60,.25)'; ctx.lineWidth = w; ctx.stroke(deck);
       ctx.restore();
-      ctx.strokeStyle = '#8d8f94'; ctx.lineWidth = w; ctx.stroke(deck);
-      ctx.strokeStyle = '#d9dade'; ctx.lineWidth = w - 3; ctx.stroke(deck);
+      ctx.strokeStyle = tone('#8d8f94'); ctx.lineWidth = w; ctx.stroke(deck);
+      ctx.strokeStyle = tone('#cfd2d8', .6); ctx.lineWidth = w - 3; ctx.stroke(deck);
     }
     for (const key of piers) {
       const i = key >> 2;
-      circle(ctx, (i % City.W + .5) * CELL, ((i / City.W | 0) + .5) * CELL, 3.5, '#77797f');
+      circle(ctx, (i % City.W + .5) * CELL, ((i / City.W | 0) + .5) * CELL, 3.5, tone('#77797f'));
     }
   }
 
@@ -923,7 +1371,9 @@ const Renderer = (() => {
     ctx.setLineDash([]);
     ctx.strokeStyle = '#4b4f55'; ctx.lineWidth = z > .5 ? 6 : 4; ctx.stroke(track);
     if (z > .5) { ctx.strokeStyle = '#b9a896'; ctx.lineWidth = 3.4; ctx.stroke(track); }
-    // sorompók a lezárt átjárókban
+  }
+  // Sorompók a lezárt átjárókban.
+  function barriers(ctx) {
     const blink = performance.now() / 350 % 2 < 1;
     for (const n of Rail.closed) {
       const x = (n % City.W + .5) * CELL, y = ((n / City.W | 0) + .5) * CELL;
@@ -1129,5 +1579,5 @@ const Renderer = (() => {
   }
 
   let layer = null;
-  return { draw, vehicle, get layer() { return layer; }, set layer(v) { layer = v; } };
+  return { draw, vehicle: drawVehicle, set effects(v) { effects = v; }, invalidate() { base.version = -1; }, get layer() { return layer; }, set layer(v) { layer = v; } };
 })();

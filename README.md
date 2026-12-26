@@ -17,6 +17,7 @@ Nincs build lépés és külső függőség.
 - **Közművek:** erőművek, vízellátás, szemétszállítás, panaszbuborékok
 - **Hidak, vasút és saját épületek** (cégek, látványosságok)
 - **Célok, mérföldkövek, oktató mód és hang**
+- **Térhatású grafika** éjszakai fényekkel; választható minőség (automatikus, magas, takarékos)
 - **Városfejlődés:** 3 épületszint, elégedettség, térképrétegek, épület adatlap
 - **Gazdaság** (költségek, adók, hitel, kereslet) és **kreatív mód**
 - **Évszakok és időjárás**, hó, jég, útkarbantartás, balesetek

@@ -305,3 +305,42 @@ body.services #tools .tool { flex-basis: 86px; }
 
 #insRename { padding: 6px 12px; border-radius: 999px; background: var(--line); }
 #insRename[hidden] { display: none; }
+
+/* ===== 1.2: telefon, takarékos mód, frissített felület ===== */
+:root { --safe-t: env(safe-area-inset-top, 0px); --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px); }
+#info { top: calc(var(--gap) + var(--safe-t)); left: calc(var(--gap) + var(--safe-l)); }
+#menuWrap { top: calc(var(--gap) + var(--safe-t)); right: calc(var(--gap) + var(--safe-r)); }
+#side { right: calc(var(--gap) + var(--safe-r)); }
+#menu { max-height: calc(100vh - 90px); max-height: calc(100dvh - 90px - var(--safe-t)); overflow-y: auto; overscroll-behavior: contain; }
+#money { flex-wrap: wrap; }
+.card { box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.55); }
+body.night .card { box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.07); }
+.tool[aria-pressed="true"] .art { transform: translateY(-1px) scale(1.08); }
+.tool .art { transition: transform .18s; }
+/* a térkép fölötti elmosás minden képkockában újraszámolódna: érintőkijelzőn és takarékos módban elhagyjuk */
+@media (pointer: coarse) {
+  :root { --glass: rgba(255,255,255,.95); }
+  body.night { --glass: rgba(24,31,46,.95); }
+  .card, dialog::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  #clock button { min-width: 36px; height: 36px; border-radius: 18px; }
+  #money button { height: 30px; }
+  input[type="text"], input:not([type]), textarea, dialog input[name="city"], #bugDialog textarea { font-size: 16px; }  /* kisebb betűnél az iOS ránagyít */
+  .tool:hover { transform: none; background: none; }
+  .tool[aria-pressed="true"]:hover { background: var(--grad); }
+}
+body.lite .card, body.lite dialog::backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; }
+@media (max-width: 600px), (max-height: 500px) {
+  #info { max-width: calc(100vw - 124px - var(--safe-l) - var(--safe-r)); }
+  #money { gap: 4px; font-size: 11px; }
+  #money button { padding: 3px 7px; }
+  #statRoad, #statWalk, #statVisitors { display: none; }
+  #stats span:has(> #statRoad), #stats span:has(> #statWalk), #stats span:has(> #statVisitors) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { button, .tool .art { transition: none; } }
+#budgetDialog td:last-child { white-space: nowrap; }
+@media (max-width: 600px) {
+  /* a teljes rang a célok ablakában olvasható, a kártyán elég a kupa */
+  #statRank { width: 27px; padding-right: 0; overflow: hidden; text-align: left; }
+  #stats span:has(> #statParking) { display: none; }
+  #clock { margin-top: 2px; }
+}

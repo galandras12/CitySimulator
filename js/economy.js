@@ -21,6 +21,10 @@ const Economy = (() => {
     fireSmall: [10000, 300], fireBig: [28000, 800], crematorium: [9000, 150], cemetery: [15000, 200], roadDepot: [14000, 350],
     garden: [3000, 40], school: [16000, 450], university: [60000, 1500],
   };
+  // városi alapszolgáltatások: ennyi lakosig ingyenes, fölötte fejenként ennyibe kerül havonta
+  const FREE_CITIZENS = 200, PER_CITIZEN = 8;
+  // ekkora városban telnek meg teljesen a látványosságok, illetve a saját cégek
+  const SIGHT_CROWD = 1200, SHOP_CROWD = 500;
   const ZONE = 50, STOP = 300, LIGHT = 1500, BUS = 60;
   const DEFAULT_TAX = 9;
 
@@ -91,13 +95,14 @@ const Economy = (() => {
 
   function figures() {
     const e = eco();
-    let population = 0, comJobs = 0, indJobs = 0;
+    let population = 0, coming = 0, comJobs = 0, indJobs = 0;
     for (const [key, b] of Sim.buildings) {
       if (b.structure || (!b.done && b.start > Sim.now)) continue;
       // a kereslethez az épülő házak is számítanak, az adóhoz csak a készek
       if (b.type === 'com') comJobs += City.jobsOf(b);
       else if (b.type === 'ind') indJobs += City.jobsOf(b);
       else if (b.done && b.occupied) population += City.residentsOf(key);
+      else if (b.done || b.begun) coming += City.residentsOf(key);
     }
     let ownJobs = 0, ownIncome = 0, tickets = 0;
     for (const s of state.structures.values()) {
@@ -113,18 +118,19 @@ const Economy = (() => {
     const gap = (wanted, have) => 100 * (wanted - have) / (wanted + 10);
     const demand = {
       // lakás akkor kell, ha van betöltetlen állás és jó itt élni
-      res: clamp(gap(jobs + 40, workforce) + (happiness - 55) * .8 - (e.tax.res - DEFAULT_TAX) * 4),
+      res: clamp(gap(jobs + 40, workforce + coming * .55) + (happiness - 55) * .8 - (e.tax.res - DEFAULT_TAX) * 4),
       com: clamp(gap(population * .4 + 25, comJobs) - (e.tax.com - DEFAULT_TAX) * 5),
       ind: clamp(gap(population * .45 + 30, indJobs) - (e.tax.ind - DEFAULT_TAX) * 5),
     };
 
     const filled = jobs ? Math.min(1, workforce / jobs) : 0;
     const income = {
-      res: population * 16 * e.tax.res / DEFAULT_TAX,
+      // a munkanélküliek alig adóznak
+      res: population * 16 * (1 - .75 * unemployment) * e.tax.res / DEFAULT_TAX,
       com: comJobs * filled * 14 * e.tax.com / DEFAULT_TAX,
       ind: indJobs * filled * 12 * e.tax.ind / DEFAULT_TAX,
-      companies: ownIncome * filled,
-      sights: tickets * Math.min(1, population / 300),
+      companies: ownIncome * filled * Math.min(1, .3 + population / SHOP_CROWD),
+      sights: tickets * Math.min(1, population / SIGHT_CROWD),
       rail: Rail.income(),
     };
     let roads = 0, buildings = 0;
@@ -132,7 +138,7 @@ const Economy = (() => {
     for (const key of state.rails) roads += RAIL[1] * span(key);
     roads += state.paths.size * ROAD.walk[1] + state.lights.size * 20 + state.stops.size * 10;
     for (const s of state.structures.values()) buildings += BUILD[s.kind][1];
-    const expense = { roads, buildings, buses: state.lines.reduce((n, l) => n + l.buses, 0) * BUS, interest: e.loan * INTEREST };
+    const expense = { roads, buildings, city: Math.max(0, population - FREE_CITIZENS) * PER_CITIZEN, buses: state.lines.reduce((n, l) => n + l.buses, 0) * BUS, interest: e.loan * INTEREST };
     const sum = o => Object.values(o).reduce((a, v) => a + v, 0);
     return { population, jobs, workforce, happiness, demand, income, expense, net: sum(income) - sum(expense) };
   }

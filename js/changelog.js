@@ -2,6 +2,29 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '1.2',
+    hu: [
+      'Új látványvilág: térhatású épületek homlokzattal, változatos tetőkkel és árnyékkal.',
+      'Homokos vízpart, mélyülő és hullámzó víz, dúsabb fák, zebrák, felhőárnyékok.',
+      'Éjjel utcai lámpák, fénycsóvák és kivilágított homlokzatok; hajnalban és alkonyatkor aranyló fény.',
+      'Telefonos optimalizálás: gyorsabb rajzolás, a lassú eszközhöz igazodó felbontás, kijelzőkivágás kezelése, tisztább információs kártya.',
+      'Grafika a menüben (✨): automatikus, magas vagy takarékos.',
+      'Egyensúly: a munkanélküliek alig adóznak, 200 lakos fölött a városi alapszolgáltatás is pénzbe kerül.',
+      'A saját cégek és a látványosságok bevétele a város méretével nő, ezért kis városban kevesebbet hoznak.',
+      'A lakossági kereslet a már épülő házakat is beszámítja, így nem épül túl sok lakás egyszerre.',
+    ],
+    en: [
+      'New look: buildings with depth, facades, varied roofs and shadows.',
+      'Sandy shores, deeper rippling water, fuller trees, zebra crossings and cloud shadows.',
+      'Street lamps, headlight beams and lit facades at night; golden light at dawn and dusk.',
+      'Phone optimisation: faster drawing, resolution that adapts to slow devices, notch support, a tidier info card.',
+      'Graphics setting in the menu (✨): automatic, high or battery saver.',
+      'Balance: unemployed people pay very little tax, and city services cost money above 200 residents.',
+      'Income from own businesses and sights grows with the city, so they earn less in a small town.',
+      'Housing demand counts homes still being built, so fewer surplus homes appear at once.',
+    ],
+  },
+  {
     version: '1.1',
     hu: [
       'Hidak: a víz fölött vezetett út és sín híddá válik (ötszörös ár). Hídról nem nyílik telek.',

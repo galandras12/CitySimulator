@@ -90,11 +90,37 @@
   let dirty = true;
   function redraw() { dirty = true; }
 
+  /* --- grafikai minőség ---
+     Automatikus módban a tartósan lassú eszközön fokozatosan csökken a felbontás, végül az effektek is kikapcsolnak. */
+  const QUALITY_KEY = 'citysimulator-quality', QUALITIES = ['auto', 'high', 'low'];
+  const TIERS = [[2, true], [1.5, true], [1.5, false], [1.1, false]];   // [legnagyobb képpontsűrűség, effektek]
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  let quality = 'auto', tier = 0, slowTime = 0;
+  try { const q = localStorage.getItem(QUALITY_KEY); if (QUALITIES.includes(q)) quality = q; } catch (e) { /* privát mód */ }
+  const limits = () => quality === 'high' ? [3, true] : quality === 'low' ? TIERS[3] : TIERS[tier];
+  function applyQuality() {
+    Renderer.effects = limits()[1] && !calm.matches;
+    document.body.classList.toggle('lite', !limits()[1]);
+    setText('qualityState', t('q_' + quality));
+    resize();
+  }
+  calm.addEventListener?.('change', applyQuality);
+  function watchSpeed(ms) {
+    if (quality !== 'auto' || tier >= TIERS.length - 1 || ms > 400) return;
+    slowTime = ms > 30 ? slowTime + ms : Math.max(0, slowTime - ms * 2);
+    if (slowTime < 3000) return;
+    slowTime = 0;
+    tier++;
+    Report.log('quality lowered', `tier ${tier}, ${frameAvg.toFixed(0)} ms`);
+    applyQuality();
+  }
+
   let last = null, hudTimer = 0, saveTimer = 0, frameAvg = 16, frameMax = 16;
   function frame(t) {
     requestAnimationFrame(frame);
+    if (last !== null && t - last < 12) return;      // 90–120 Hz-es kijelzőn is elég a 60 képkocka
     const dt = last === null ? 0 : Math.min(.1, (t - last) / 1000);
-    if (dt > 0) { frameAvg += ((t - last) - frameAvg) * .05; frameMax = Math.max(t - last, frameMax * .995); }
+    if (dt > 0) { frameAvg += ((t - last) - frameAvg) * .05; frameMax = Math.max(t - last, frameMax * .995); if (hasCity && !document.querySelector('dialog[open]')) watchSpeed(t - last); }
     last = t;
     if (!paused) Sim.update(dt * speed);
     state.time = Sim.minutes;
@@ -106,7 +132,7 @@
     let preview = null;
     if (drag && drag.kind === 'line') preview = { kind: 'line', a: drag.a, b: drag.b, width: ROADS[tool.id]?.width ?? (tool.id === 'walk' ? 6 : 9) };
     else preview = ghostPreview();
-    Renderer.draw(ctx, view, width, height, dpr, preview, followed, lineDraft);
+    if (Renderer.draw(ctx, view, width, height, dpr, preview, followed, lineDraft)) dirty = true;
     updateScale();
   }
 
@@ -231,7 +257,10 @@
     redraw();
   });
 
+  let scaleZoom = 0;
   function updateScale() {
+    if (scaleZoom === view.zoom) return;
+    scaleZoom = view.zoom;
     const perMeter = CELL * view.zoom / City.METERS_PER_CELL;
     const meters = [20, 50, 100, 200, 500, 1000].find(m => m * perMeter >= 50) || 1000;
     const span = $('scale').firstElementChild;
@@ -622,7 +651,7 @@
   }
 
   function resize() {
-    dpr = window.devicePixelRatio || 1;
+    dpr = Math.min(window.devicePixelRatio || 1, limits()[0]);
     width = window.innerWidth; height = window.innerHeight;
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
@@ -786,6 +815,13 @@
     if (action === 'goals') openGoals();
     if (action === 'tutorial') Tutorial.start();
     if (action === 'sound' || action === 'music') { const k = action === 'sound' ? 'effects' : 'music'; Sound.unlock(); Sound[k] = !Sound[k]; renderSound(); }
+    if (action === 'quality') {
+      quality = QUALITIES[(QUALITIES.indexOf(quality) + 1) % 3];
+      tier = slowTime = 0;
+      try { localStorage.setItem(QUALITY_KEY, quality); } catch (e) { /* privát mód */ }
+      Report.log('quality', quality);
+      applyQuality();
+    }
     if (action === 'budget') openBudget();
     if (action === 'creative') askCreative();
     if (action === 'help') $('helpDialog').showModal();
@@ -828,7 +864,7 @@
     setText('budNet', creative ? '—' : signed(r.net));
     for (const k of ['companies', 'sights', 'rail']) setText('inc-' + k, '+' + money(r.income[k]));
     for (const k of ['res', 'com', 'ind']) { setText('inc-' + k, '+' + money(r.income[k])); setText('taxv-' + k, Economy.tax[k] + '%'); setText('dem-' + k, (r.demand[k] > 0 ? '+' : '') + r.demand[k]); }
-    for (const k of ['roads', 'buildings', 'buses', 'interest']) setText('exp-' + k, '−' + money(r.expense[k]));
+    for (const k of ['roads', 'buildings', 'city', 'buses', 'interest']) setText('exp-' + k, '−' + money(r.expense[k]));
     setText('budWork', t('workLine', { w: r.workforce, j: r.jobs, h: r.happiness }));
     setText('budLoan', money(Economy.loan));
     $('loanTake').disabled = creative || Economy.loan + Economy.LOAN_STEP > Economy.LOAN_MAX;
@@ -1001,6 +1037,7 @@
   function renderSound() {
     setText('soundState', t(Sound.effects ? 'on' : 'off'));
     setText('musicState', t(Sound.music ? 'on' : 'off'));
+    setText('qualityState', t('q_' + quality));
   }
   // gombnyomásokra halk kattanás
   document.addEventListener('click', e => { if (e.target.closest('button')) Sound.play('click'); });
@@ -1203,6 +1240,7 @@
         goals: [...state.goals || []].join(' ') || 'none',
         'tutorial step': Tutorial.step,
         sound: `${Sound.effects ? 'on' : 'off'} / music ${Sound.music ? 'on' : 'off'} (${Sound.state})`,
+        graphics: `${quality}, tier ${tier}, drawn @${dpr}x of ${window.devicePixelRatio}x`,
         'map layer': Renderer.layer || 'none',
         season: `${Seasons.season()} (month ${state.month}), ${Seasons.weather}, ${Seasons.temperature()} C, snow ${state.snow.toFixed(2)}, potholes ${state.potholes.size}`,
         'preview open': !!pending,
@@ -1265,6 +1303,11 @@
   window.addEventListener('keyup', e => { if (e.key === ' ') spaceDown = false; });
   window.addEventListener('blur', () => { spaceDown = false; });
   window.addEventListener('pagehide', autosave);
+  // telefonon a háttérbe tett lapot a rendszer figyelmeztetés nélkül bezárhatja
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) autosave();
+    else { last = null; Renderer.invalidate(); redraw(); }
+  });
   window.addEventListener('resize', resize);
 
   /* --- indulás: nyelv → változásnapló → (ha kell) új játék --- */
@@ -1285,7 +1328,7 @@
   if (!restored) City.reset('', 'river');
   $('cityName').value = state.name;
   Sim.reset();
-  resize();
+  applyQuality();
   select(tool);
   const browser = (navigator.language || '').toLowerCase().startsWith('hu') ? 'hu' : 'en';
   setLanguage(I18N.has(stored) ? stored : browser);
