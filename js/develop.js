@@ -11,15 +11,18 @@ const Develop = (() => {
     school: { school: 18 },
     highSchool: { highSchool: 26 },
     university: { university: 40 },
-    green: { garden: 9, playground: 6, fountain: 7, zoo: 10 },
+    green: { garden: 9, playground: 6, fountain: 7, zoo: 10, grove: 26, boatPark: 14, camping: 8 },
     rail: { trainStation: 16, metro: 14, ferry: 10 },
     social: { socialCentre: 24 },
     post: { postOffice: 20, parcelHub: 40 },
-    culture: { museum: 18, church: 14, stadium: 30, zoo: 24, library: 12, townHall: 16 },
+    culture: { museum: 18, church: 14, stadium: 30, zoo: 24, library: 12, townHall: 16, opera: 28, concertPark: 18 },
+    sport: { tennis: 12, gridiron: 20, soccer: 22, baseball: 20, athletics: 24, runTrack: 14, pool: 12, rollerPark: 12, bmx: 12, motocross: 14, ridingCamp: 14, stadium: 22 },
+    fun: { funfair: 28, lido: 24, pool: 12, riverBeach: 18, restaurant: 9, nightclub: 12, fishingPier: 9, boatPark: 16, camping: 10 },
   };
   // szennyező és zajos források: fajta -> [erősség, sugár]
   const DIRTY = { coal: [30, 30], gas: [14, 10], landfill: [22, 12], recycling: [8, 6], crematorium: [8, 5], depot: [6, 5], parcelHub: [5, 6], cargoTerminal: [14, 9], fuel: [6, 4], stadium: [10, 8], airportSmall: [14, 11], airport: [26, 19], port: [6, 6], cargoPort: [15, 10],
-    mine: [14, 9], foodPlant: [5, 5], sawmill: [6, 5], steelworks: [18, 11], furnitureFactory: [5, 5], machineFactory: [9, 7], warehouse: [4, 4] };
+    mine: [14, 9], foodPlant: [5, 5], sawmill: [6, 5], steelworks: [18, 11], furnitureFactory: [5, 5], machineFactory: [9, 7], warehouse: [4, 4],
+    nightclub: [7, 5], funfair: [6, 7], concertPark: [6, 7], motocross: [10, 9], gridiron: [4, 6], soccer: [4, 6], baseball: [4, 6] };
   const DENSE_DIRT = [0, .6, 1, 1.5];
   const HAPPY_FOR = [0, 58, 72];          // ennyi elégedettség kell a 2. és 3. szinthez
   const VALUE_FOR = [0, 20, 45];          // és ennyi telekérték
@@ -84,7 +87,7 @@ const Develop = (() => {
   // Telekérték 0..100 egy mezőn.
   function value(i, type) {
     const g = fields();
-    let v = 12 * (g.police[i] + g.fire[i] + g.health[i]) + 14 * g.school[i] + 6 * g.highSchool[i] + 10 * g.university[i] + 25 * g.green[i] + 8 * g.rail[i] + 10 * g.culture[i] + (nearWater(i) ? 10 : 0) + Math.min(8, 2 * state.height[i]);   // a domboldal kilátása
+    let v = 12 * (g.police[i] + g.fire[i] + g.health[i]) + 14 * g.school[i] + 6 * g.highSchool[i] + 10 * g.university[i] + 25 * g.green[i] + 8 * g.rail[i] + 10 * g.culture[i] + 5 * g.sport[i] + 6 * g.fun[i] + (nearWater(i) ? 10 : 0) + Math.min(8, 2 * state.height[i]);   // a domboldal kilátása
     if (type !== 'ind') v -= g.pollution[i];
     return Math.round(Math.max(0, Math.min(100, v)));
   }
@@ -102,6 +105,8 @@ const Develop = (() => {
     else { push('university', (type === 'ind' ? 8 : 4) * g.university[i]); push('garden', 3 * g.green[i]); }
     push('fRail', (type === 'res' ? 5 : 3) * g.rail[i]);
     push('fCulture', (type === 'res' ? 6 : 3) * g.culture[i]);
+    push('fSport', (type === 'res' ? 5 : 2) * g.sport[i]);
+    push('fFun', (type === 'res' ? 5 : 2) * g.fun[i]);
     if (type !== 'ind') push('fPollution', -Math.min(25, g.pollution[i]));
     push('fTax', -3 * (Council.tax(type, key) - 9));
     if (state.bikeways.size && type !== 'ind') { const n = Sim.accessNode(key); if (n !== null && City.armsAt(n).some(a => state.bikeways.has(a.key))) push('fBike', 3); }

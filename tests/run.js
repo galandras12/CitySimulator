@@ -186,6 +186,36 @@ const TESTS = {
     assert.deepStrictEqual(r, { piers: [true, true], boats: 1, went: true, at: 'shop', there: true, carried: true, trouble: [null, null] });
     return errors;
   },
+  async 'szabadidő: a lakók eljárnak a pályákra, a strand télen zárva van'(b) {
+    const { p, errors } = await open(b);
+    await town(p);
+    const r = await p.evaluate(() => {
+      const cx = City.W / 2 | 0, cy = City.H / 2 | 0, put = (kind, y) => { for (let x = cx - 14; x < cx + 14; x++) if (City.placeStructure(kind, { x, y }) === true) return City.idx(City.structureAt?.(x, y)?.x ?? x, City.structureAt?.(x, y)?.y ?? y); return null; };
+      City.begin();
+      const built = [put('soccer', cy - 9), put('pool', cy - 8), put('restaurant', cy + 7), put('grove', cy + 9)];
+      City.commit();
+      Emergency.enabled = false;
+      const state = City.state;
+      state.month = 5;
+      let most = 0, trips = 0, summer = 0;
+      const seen = new Set(), run = n => { for (let i = 0; i < n; i++) { Sim.update(.1); if (i % 10) continue; for (const m of Sim.movers) if (m.label?.[1] === 'toleisure' && !seen.has(m)) { seen.add(m); trips++; } most = Math.max(most, ...Leisure.venues.map(v => Leisure.guests(v.key))); } };
+      run(4800);
+      summer = Economy.refresh().income.sights;
+      state.month = 0;
+      while (Math.abs(Sim.minutes - 720) > 2) Sim.update(.1);
+      state.month = 0;
+      Seasons.weather = 'clear'; state.snow = 0;
+      const pool = [...Sim.buildings.values()].find(q => q.type === 'pool'), winter = Economy.refresh().income.sights;
+      const closed = Leisure.closedAt(pool);
+      while (Math.abs(Sim.minutes - 1420) > 2) Sim.update(.1);
+      const late = Sim.homes.flatMap(([, h]) => h.residents).filter(q => q.at === 'leisure' && !q.busy).length;
+      const kinds = () => [...City.state.structures.values()].map(q => q.kind).sort().join(), before = kinds();
+      City.load(JSON.parse(City.saveText())); Sim.reset();
+      return { built: built.every(q => q !== null), trips: trips > 10, guests: most > 0, closed, seasonal: summer > winter, same: before === kinds(), late };
+    });
+    assert.deepStrictEqual(r, { built: true, trips: true, guests: true, closed: 'leisureSeason', seasonal: true, same: true, late: 0 });
+    return errors;
+  },
   async 'posta: a küldemény az elosztón és az automatán át célba ér, és semmi nem vész el'(b) {
     const { p, errors } = await open(b);
     await town(p);

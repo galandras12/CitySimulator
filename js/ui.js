@@ -33,6 +33,7 @@
   const EMOJI = {
     rail: '🛤️', trainStation: '🚉', cargoTerminal: '📦',
     bakery: '🥐', cafe: '☕', market: '🛒', fuel: '⛽', hotel: '🏨', office: '🏢',
+    tennis: '🎾', gridiron: '🏈', soccer: '⚽', baseball: '⚾', athletics: '🏃', runTrack: '👟', pool: '🏊', lido: '🏄', riverBeach: '🏖️', funfair: '🎡', rollerPark: '🛼', bmx: '🚵', motocross: '🏍️', grove: '🌳', ridingCamp: '🐎', camping: '⛺', concertPark: '🎤', opera: '🎭', restaurant: '🍽️', boatPark: '🚣', fishingPier: '🎣', nightclub: '🪩', leisure: '🎡',
     playground: '🛝', fountain: '⛲', museum: '🏛️', church: '⛪', stadium: '🏟️', zoo: '🦒',
     light: '🚦', parkSmall: '🅿️', parkMedium: '🚘', parkLarge: '🚗', garage: '🏢', underground: '⬇️',
     solar: '☀️', wind: '🌬️', gas: '🔥', coal: '⛏️', hydro: '🌊', nuclear: '☢️',
@@ -89,6 +90,10 @@
     ...placed('own', 'plantGroup', ['foodPlant', 'sawmill', 'steelworks', 'furnitureFactory', 'machineFactory', 'warehouse']),
     ...placed('own', 'sightsGroup', ['playground', 'fountain', 'museum', 'church', 'stadium', 'zoo']),
     ...placed('transit', 'parkingGroup', ['parkSmall', 'parkMedium', 'parkLarge', 'garage', 'underground']),
+    ...placed('leisure', 'sportGroup', ['soccer', 'gridiron', 'baseball', 'tennis', 'athletics', 'runTrack', 'rollerPark', 'bmx', 'motocross']),
+    ...placed('leisure', 'beachGroup', ['pool', 'lido', 'riverBeach', 'boatPark', 'fishingPier']),
+    ...placed('leisure', 'natureGroup', ['grove', 'ridingCamp', 'camping']),
+    ...placed('leisure', 'funGroup', ['funfair', 'concertPark', 'opera', 'restaurant', 'nightclub']),
     ...placed('services', 'powerGroup', ['solar', 'wind', 'gas', 'coal', 'hydro', 'nuclear']),
     ...placed('services', 'waterGroup', ['pumpGround', 'pumpRiver', 'tower', 'treatment', 'treatmentRiver']),
     ...placed('services', 'wasteGroup', ['wasteDepot', 'landfill', 'recycling']),
@@ -104,7 +109,7 @@
     ...placed('services', 'cityGroup', ['townHall']),
   ];
   const SERVICE_GROUPS = ['cityGroup', 'powerGroup', 'waterGroup', 'wasteGroup', 'postGroup', 'healthGroup', 'orderGroup', 'disasterGroup', 'deathGroup', 'roadGroup', 'eduGroup', 'socialGroup', 'gardenGroup'];
-  const CATEGORIES = ['roads', 'zones', 'transit', 'services', 'own', 'land'];
+  const CATEGORIES = ['roads', 'zones', 'transit', 'services', 'leisure', 'own', 'land'];
 
   const view = { x: City.W * CELL / 2, y: City.H * CELL / 2, zoom: 1.2 };
   let width = 0, height = 0, dpr = 1;
@@ -550,6 +555,15 @@
     return `${problem ? '⚠️ ' + t(problem) + ' · ' : ''}${t(air ? 'airInfo' : 'seaInfo', { n: Ports.present(key), m: Ports.served(key) })}`;
   }
 
+  function leisureStatus(key, b, company, sight) {
+    const why = Leisure.closedAt(b), event = Leisure.event, k = Leisure.KINDS[b.type];
+    const hour = m => `${m / 60 % 24 | 0}:${String(m % 60).padStart(2, '0')}`;
+    const parts = [why ? `🔒 ${t(why)}` : `👥 ${t('leisureGuests', { n: Leisure.guests(key), m: k.cap })}`, `🕐 ${hour(k.hours[0])}–${hour(k.hours[1])}`];
+    if (event?.key === key) parts.unshift(`🎉 ${t(event.name)}`);
+    if (k.months) parts.push(`📅 ${k.months.map(m => I18N.list('months')[m]).join('–')}`);
+    parts.push(company ? t('companyInfo', { jobs: company.jobs, income: money(company.income) }) : t('sightInfo', { draw: Math.round(sight.draw * 100), ticket: money(sight.ticket) }));
+    return parts.join(' · ');
+  }
   function postStatus(key) {
     const p = Post.info(key), parts = [];
     if (!p) return '';
@@ -804,7 +818,7 @@
       const plan = City.planStructure(tool.id, a);
       g = { ...plan.spot, icon: EMOJI[tool.id], status: plan.reason ? 'bad' : plan.occupied ? 'warn' : 'ok',
         label: plan.reason ? t(plan.reason + 'Short') : plan.occupied ? t('wouldDemolish', { n: plan.occupied }) : t(tool.id) };
-      if (!plan.reason && City.PLACEMENT[tool.id] === 'shore' && tool.id !== 'ferry' && !Ports.reaches(plan.spot)) Object.assign(g, { status: 'warn', label: t('portNoSeaShort') });
+      if (!plan.reason && City.PLACEMENT[tool.id] === 'shore' && Ports.KINDS.has(tool.id) && tool.id !== 'ferry' && !Ports.reaches(plan.spot)) Object.assign(g, { status: 'warn', label: t('portNoSeaShort') });
     } else {
       const junctions = tool.light ? City.junctions() : null;
       const roads = new Set();
@@ -1342,7 +1356,7 @@
 
   /* --- térképrétegek --- */
   const LAYERS = [['', '🗺️'], ['happiness', '😊'], ['level', '🏙️'], ['value', '💎'], ['pollution', '🏭'], ['traffic', '🚦'], ['district', '📍'], ['density', '🏘️'], ['height', '⛰️'], ['flood', '🌊'], ['resources', '⛏️'],
-    ['power', '⚡'], ['water', '💧'], ['trash', '🗑️'], ['post', '📮'], ['police', '🚓'], ['fire', '🚒'], ['health', '🏥'], ['education', '🎓'], ['age', '🎂'], ['green', '🌳'], ['metro', '🚇']];
+    ['power', '⚡'], ['water', '💧'], ['trash', '🗑️'], ['post', '📮'], ['police', '🚓'], ['fire', '🚒'], ['health', '🏥'], ['education', '🎓'], ['age', '🎂'], ['green', '🌳'], ['leisure', '🎡'], ['metro', '🚇']];
   const layersButton = el('button');
   layersButton.id = 'layersBtn';
   layersButton.textContent = '🗺️';
@@ -1470,7 +1484,7 @@
       setText('insMain', `${t('upkeep')}: ${money(Economy.upkeep(b.type))} / ${t('perMonth')}`);
       const plant = Goods.info(inspected);
       if (plant) renderPlant(plant, company, factors);
-      else setText('insNext', company ? t('companyInfo', { jobs: company.jobs, income: money(company.income) })
+      else setText('insNext', Leisure.KINDS[b.type] ? leisureStatus(inspected, b, company, sight) : company ? t('companyInfo', { jobs: company.jobs, income: money(company.income) })
         : Education.LEVELS[b.type] ? t('schoolInfo', { n: Education.seats(inspected).used, m: Education.seats(inspected).total })
         : People.CARE[b.type] ? t(b.type === 'creche' ? 'crecheInfo' : 'elderInfo', { n: People.seats(inspected).used, m: People.seats(inspected).total }) : b.type === 'socialCentre' ? t('socialInfo') : b.type === 'townHall' ? t('hallInfo')
         : b.type === 'ferry' ? ferryStatus(inspected)
@@ -1800,6 +1814,11 @@
     Report.log('open goals');
   }
   $('statRank').addEventListener('click', openGoals);
+  Leisure.onEvent = (phase, e) => {
+    const place = state.structures.get(e.key)?.name || t(e.kind);
+    hint(`🎉 ${t(phase === 'start' ? 'eventStart' : 'eventEnd', { event: t(e.name), place })}${e.paid ? ` · +${money(e.paid)}` : ''}`, 6000);
+    Report.log('leisure event ' + phase, `${e.kind} ${e.name}`);
+  };
   Goals.onReach = reached => {
     Sound.play('goal');
     const names = reached.map(r => t(r.id)).join(', '), reward = reached.reduce((a, r) => a + r.reward, 0);
@@ -2095,6 +2114,7 @@
         'one-way edges / buildings cut off': `${state.oneway.size} / ${Sim.cutOff()}`,
         overpasses: state.overpasses.size,
         interchanges: state.interchanges.size,
+        'leisure venues / guests / event': `${Leisure.venues.length} / ${Leisure.venues.reduce((n, v) => n + Leisure.guests(v.key), 0)} / ${Leisure.event ? Leisure.event.kind : 'none'}`,
         'post stations / couriers / waiting / late / delivered': (m => `${m.sites} / ${m.busy} of ${m.units} / ${m.waiting} / ${m.late} / ${m.delivered}`)(Post.stats()),
         'ferry piers / boats / carried': `${Ferry.piers.size} / ${Ferry.boats.length} / ${Ferry.carried}`,
         'parking fee / traffic flow': `${Council.parking} / ${Sim.fluency().share}% of ${Sim.fluency().n}`,

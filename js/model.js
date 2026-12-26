@@ -45,11 +45,15 @@ const City = (() => {
     farm: [6, 5], forestry: [4, 4], mine: [4, 4], foodPlant: [4, 3], sawmill: [4, 3], steelworks: [5, 4], furnitureFactory: [4, 3], machineFactory: [5, 4], warehouse: [4, 3],
     stormCentre: [4, 3], floodPump: [3, 2], battery: [3, 2], ferry: [3, 2],
     postOffice: [3, 2], parcelHub: [5, 4], parcelLocker: [1, 1],
+    // sport és szórakozás
+    tennis: [3, 3], gridiron: [7, 5], soccer: [6, 5], baseball: [6, 6], athletics: [9, 6], runTrack: [5, 4], pool: [3, 3], lido: [6, 5], riverBeach: [5, 3], funfair: [7, 6], rollerPark: [3, 3],
+    bmx: [4, 4], motocross: [8, 6], grove: [10, 8], ridingCamp: [6, 5], camping: [6, 5], concertPark: [6, 6], opera: [5, 4], restaurant: [2, 2], boatPark: [6, 5], fishingPier: [2, 3], nightclub: [2, 2],
   };
   // Saját céges épületek: munkahely, havi bevétel (teli állománynál), üzlet-e
   const COMPANIES = {
     bakery: { jobs: 6, income: 520, shop: true }, cafe: { jobs: 5, income: 430, shop: true }, market: { jobs: 22, income: 1900, shop: true },
     fuel: { jobs: 6, income: 700, shop: true }, hotel: { jobs: 18, income: 1600 }, office: { jobs: 45, income: 3000 },
+    restaurant: { jobs: 10, income: 900, shop: true }, nightclub: { jobs: 12, income: 1300, shop: true },
     // termelő üzemek: a bevételük az eladott áruból jön (goods.js)
     farm: { jobs: 10, income: 0 }, forestry: { jobs: 8, income: 0 }, mine: { jobs: 16, income: 0 }, foodPlant: { jobs: 18, income: 0 }, sawmill: { jobs: 14, income: 0 },
     steelworks: { jobs: 30, income: 0 }, furnitureFactory: { jobs: 24, income: 0 }, machineFactory: { jobs: 40, income: 0 }, warehouse: { jobs: 6, income: 0 },
@@ -58,8 +62,12 @@ const City = (() => {
   const SIGHTS = {
     playground: { draw: .03, ticket: 0 }, fountain: { draw: .05, ticket: 0 }, museum: { draw: .18, ticket: 900 },
     church: { draw: .08, ticket: 0 }, stadium: { draw: .35, ticket: 3500 }, zoo: { draw: .3, ticket: 2800 },
+    tennis: { draw: .03, ticket: 350 }, gridiron: { draw: .15, ticket: 1500 }, soccer: { draw: .16, ticket: 1500 }, baseball: { draw: .14, ticket: 1400 }, athletics: { draw: .15, ticket: 1300 },
+    runTrack: { draw: .02, ticket: 0 }, pool: { draw: .04, ticket: 900 }, lido: { draw: .25, ticket: 4200 }, riverBeach: { draw: .2, ticket: 1500 }, funfair: { draw: .4, ticket: 5200 },
+    rollerPark: { draw: .04, ticket: 350 }, bmx: { draw: .05, ticket: 250 }, motocross: { draw: .15, ticket: 1700 }, grove: { draw: .12, ticket: 0 }, ridingCamp: { draw: .1, ticket: 1400 },
+    camping: { draw: .2, ticket: 1600 }, concertPark: { draw: .25, ticket: 2300 }, opera: { draw: .25, ticket: 2600 }, boatPark: { draw: .12, ticket: 1200 }, fishingPier: { draw: .04, ticket: 150 },
   };
-  const PLACEMENT = { hydro: 'river', pumpRiver: 'bank', treatmentRiver: 'bank', trainStation: 'rail', cargoTerminal: 'rail', tramDepot: 'tram', port: 'shore', cargoPort: 'shore', ferry: 'shore', farm: 'soil', forestry: 'forest', mine: 'ore' };
+  const PLACEMENT = { hydro: 'river', pumpRiver: 'bank', treatmentRiver: 'bank', trainStation: 'rail', cargoTerminal: 'rail', tramDepot: 'tram', port: 'shore', cargoPort: 'shore', ferry: 'shore', riverBeach: 'shore', fishingPier: 'shore', farm: 'soil', forestry: 'forest', mine: 'ore' };
   const NATURAL = { soil: 'needSoil', forest: 'needForest', ore: 'needOre' };   // természeti kincsre települő épületek
   // Zónák sűrűsége: 1 kertvárosi, 2 normál, 3 sűrű
   const DENSITY = { size: [0, .7, 1, 1.8], cap: [0, 2, 3, 3] };

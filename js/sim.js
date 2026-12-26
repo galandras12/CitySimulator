@@ -741,7 +741,7 @@ const Sim = (() => {
       kind, person, dest, toType: type, fromType: person.at,
       from: accessNode(person.place), to: accessNode(dest),
       startPos: src.mouth, endPos: dst.mouth, color: person.car?.color || COLORS[person.home % COLORS.length],
-      label: ['from' + person.at, type === 'home' ? 'tohome' : type === 'school' ? 'toschool' : dst.type === 'ind' ? 'tofactory' : type === 'shop' ? 'toshopping' : 'tostore'],
+      label: ['from' + person.at, type === 'home' ? 'tohome' : type === 'school' ? 'toschool' : dst.type === 'ind' ? 'tofactory' : type === 'shop' ? 'toshopping' : type === 'leisure' ? 'toleisure' : 'tostore'],
       ...extra,
     });
   }
@@ -772,7 +772,7 @@ const Sim = (() => {
     const src = buildings.get(person.place), spot = findParking(dest);
     if (!src || !spot) return false;          // minden parkoló tele van
     const lot = buildings.get(spot.key), slot = spot.slot;
-    const mover = trip(person, spot.key, type, 'car', { body: person.car.body, label: ['from' + person.at, type === 'home' ? 'tohome' : buildings.get(dest)?.type === 'ind' ? 'tofactory' : type === 'shop' ? 'toshopping' : 'tostore'] });
+    const mover = trip(person, spot.key, type, 'car', { body: person.car.body, label: ['from' + person.at, type === 'home' ? 'tohome' : buildings.get(dest)?.type === 'ind' ? 'tofactory' : type === 'shop' ? 'toshopping' : type === 'leisure' ? 'toleisure' : 'tostore'] });
     if (!mover) return false;
     const from = person.slot;
     if (from) mover.pts.unshift({ x: from.x, y: from.y, v: 1.2 });
@@ -903,16 +903,26 @@ const Sim = (() => {
     return clock >= start && clock < start + 80;
   }
   function desired(p) {
-    if (p.student) return Education.attends(p) ? 'school' : 'home';
+    if (p.student) return Education.attends(p) ? 'school' : wantsFun(p) ? 'leisure' : 'home';
     if (!People.works(p.home, (p.salt - 30) / 10)) {      // nyugdíjas: napközben legfeljebb vásárolni megy
       const at = 540 + hash(p.home, p.salt + 12) * 300;
-      return minutes >= at && minutes < at + 75 ? 'shop' : 'home';
+      return minutes >= at && minutes < at + 75 ? 'shop' : wantsFun(p) ? 'leisure' : 'home';
     }
     if (p.night) return minutes >= p.out || minutes < p.back ? 'work' : 'home';
     if (nightOut(p)) return 'shop';
+    if (wantsFun(p)) return 'leisure';
     if (p.errand !== null && minutes >= p.errand && minutes < p.errand + 75) return 'shop';
     if (!p.stays && minutes >= p.out && minutes < p.back) return 'work';
     return 'home';
+  }
+  // Szabadidő: néhány naponta délután vagy este, a dolgozók munka után; szép időben többen.
+  function wantsFun(p) {
+    if (p.night || !Leisure.any) return false;
+    const key = p.home * 37 + day * 11 + p.salt;
+    if (hash(key, 141) >= (Seasons.season() === 'summer' ? .4 : Seasons.season() === 'winter' ? .16 : .28)) return false;
+    const free = p.student || p.stays ? 600 + hash(key, 142) * 420 : Math.max(p.back + 20, 960) + hash(key, 142) * 60;
+    const start = p.student && !p.stays ? Math.max(free, p.back + 15) : free;
+    return minutes >= start && minutes < start + 130;
   }
   const awake = p => p.night ? minutes >= 840 && minutes < p.out
     : (minutes >= p.wake && minutes < p.bed) || minutes + 1440 < p.bed;
@@ -921,12 +931,19 @@ const Sim = (() => {
   function chooseDestination(person, want, workplaces, shops) {
     if (want === 'home') return person.home;
     if (want === 'school') return Education.schoolOf(person);
+    if (want === 'leisure') {
+      const to = Leisure.choose(person), a = accessNode(person.place), b = to === null ? null : accessNode(to);
+      return a !== null && b !== null && reachable(a, b) ? to : null;
+    }
+    const clubs = want === 'shop' && isNight() ? Leisure.clubs() : [];
+    if (clubs.length && Math.random() < .5) shops = clubs.map(v => v.key);        // esti kimozdulás: gyakran szórakozóhely
     if (want === 'work' && person.job !== null && usable(person.job)) return person.job;
     const open = i => buildings.get(i).type === 'ind' || buildings.get(i).allNight;
     const list = want === 'shop' ? (isNight() ? shops.filter(open) : shops) : person.night ? workplaces.filter(open) : workplaces;
     const from = accessNode(person.place);
     for (let n = 0; n < 6 && list.length && from !== null; n++) {
       const i = pick(list), to = accessNode(i);
+      if (want === 'shop' && buildings.get(i).type === 'nightclub' && !Leisure.openAt(i)) continue;
       if (to !== null && reachable(from, to)) {
         if (want === 'work') person.job = i;
         return i;
@@ -1041,7 +1058,7 @@ const Sim = (() => {
     let draw = 1;
     for (const s of City.state.structures.values()) {
       const sight = City.SIGHTS[s.kind];
-      if (sight) draw += sight.draw * (sight.ticket ? Council.appeal('sights') : 1);
+      if (sight && Leisure.season(s.kind) !== 0) draw += sight.draw * (sight.ticket ? Council.appeal('sights') : 1);
     }
     return Math.min(3, draw);
   }
@@ -1050,9 +1067,10 @@ const Sim = (() => {
   function visit(gate, start = null, from = 'fromOutside', to = 'toVisit', back = 'toOutside') {
     const { shops, sights } = lists;
     const daytime = minutes > 480 && minutes < 1200;
-    const targets = daytime ? shops.concat(sights) : Math.random() < (start ? 1 : .35) ? shops.filter(i => buildings.get(i)?.allNight) : [];
+    const targets = daytime ? shops.concat(sights).filter(i => buildings.get(i)?.type !== 'nightclub') : Math.random() < (start ? 1 : .35) ? shops.filter(i => buildings.get(i)?.allNight) : [];
     if (!targets.length || visitors.length >= MAX_VISITORS || vehiclesFull()) return false;
-    const spot = findParking(pick(targets));
+    const show = Leisure.event;                       // a rendezvényre messziről is jönnek
+    const spot = findParking(show && Math.random() < .6 && buildings.has(show.key) ? show.key : pick(targets));
     if (!spot) return false;
     const b = buildings.get(spot.key), slot = spot.slot, car = { body: pick(BODIES), color: pick(COLORS) };
     const mover = launch({ kind: 'car', ...car, from: gate, to: accessNode(spot.key), startPos: start, endPos: b.mouth, label: [from, to], dest: spot.key });
@@ -1139,7 +1157,7 @@ const Sim = (() => {
   function markNonStop(shops) {
     let first = null;
     for (const i of shops) {
-      buildings.get(i).allNight = hash(i, 97) < .25;
+      buildings.get(i).allNight = buildings.get(i).type === 'nightclub' || hash(i, 97) < .25;
       if (first === null || hash(i, 97) < hash(first, 97)) first = i;
     }
     if (first !== null) buildings.get(first).allNight = true;
@@ -1182,7 +1200,7 @@ const Sim = (() => {
       if (b.structure) {
         const company = City.COMPANIES[b.type];
         if (company) { workplaces.push(i); if (company.shop) shops.push(i); }
-        else if (City.SIGHTS[b.type]) sights.push(i);
+        else if (City.SIGHTS[b.type] && !Leisure.closedAt(b)) sights.push(i);
         continue;
       }
       workplaces.push(i);
@@ -1232,6 +1250,8 @@ const Sim = (() => {
     remove: mover => { mover.done = true; movers = movers.filter(m => m !== mover); },
     get minutes() { return minutes; },
     get movers() { return movers; },
+    get homes() { return lists.homes; },
+    get guests() { return visitors; },
     get now() { return now; },
     get gateways() { return gateways; },
     get lightNodes() { return lightAxis; },

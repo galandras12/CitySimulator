@@ -2,6 +2,27 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '2.3',
+    hu: [
+      'Új Szabadidő fül 22 sport- és szórakozóhellyel: foci-, amerikaifoci-, baseball-, tenisz- és atlétikai pálya, futópálya, görkorcsolya-, BMX- és terepmotorpálya.',
+      'Vízparton: közösségi medence, strandfürdő csúszdákkal, homokos folyóparti strand, csónakázópark és horgászstég.',
+      'Kikapcsolódáshoz: nagy liget, lovas tábor, kemping, vidámpark óriáskerékkel és hullámvasúttal, koncertpark, operaház, étterem és éjszakai klub.',
+      'A lakók szabadidejükben valóban elmennek ezekre a helyekre, és mozgó alakok mutatják, mennyire vannak tele.',
+      'Nyitvatartás évszak, napszak és időjárás szerint: a strand nyári, a görkorcsolyapark télen jégpálya, a klub éjjel nyit.',
+      'Rendezvények: meccs, verseny, koncert, fesztivál és díszelőadás, látogatókkal és bevétellel.',
+      'A sport ritkítja a betegséget és a bűnözést, a zajos helyek viszont zavarják a szomszédokat. Új Szabadidő térképréteg, három új cél.',
+    ],
+    en: [
+      'New Leisure tab with 22 sports and entertainment venues: football, American football, baseball, tennis and athletics, plus running, roller, BMX and motocross tracks.',
+      'By the water: community pool, lido with slides, sandy river beach, boating park and fishing pier.',
+      'For days and nights out: great park, riding camp, campsite, amusement park with a big wheel and roller coaster, concert park, opera house, restaurant and nightclub.',
+      'Residents really visit these places in their free time, and moving figures show how busy they are.',
+      'Opening depends on season, time and weather: beaches open in summer, the roller park is an ice rink in winter, and the club opens at night.',
+      'Events: matches, races, concerts, festivals and gala nights, with visitors and extra income.',
+      'Sport reduces illness and crime, while noisy venues disturb the neighbours. New Leisure map layer and three new goals.',
+    ],
+  },
+  {
     version: '2.2',
     hu: [
       'Posta és csomagszállítás (Közszolgáltatás → Posta): postahivatal, csomagelosztó és csomagautomata.',

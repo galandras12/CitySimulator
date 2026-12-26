@@ -305,6 +305,7 @@ const Lots = (() => {
       }
     };
     const trees = list => { for (const [u, v] of list) deco('tree', u, v, { r: 5 }); };
+    if (Venues.plan(kind, { l, L, D, back, front, part, deco, flat, trees, bays })) return true;
     const dock = () => { p.dock = { u: L / 2 - 11, v: front - 14, a: -Math.PI / 2 }; };
     switch (kind) {
       case 'trainStation':

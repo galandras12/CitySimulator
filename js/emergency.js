@@ -299,7 +299,7 @@ const Emergency = (() => {
       if (!incidents.some(i => i.type === 'accident' && !i.over)) crash();
     }
     for (const type of Object.keys(timers)) {
-      if ((timers[type] -= dt * Seasons.risk(type) * (type === 'crime' ? Education.crime() : type === 'patient' ? People.sickness() : 1)) > 0 || type === 'death') continue;
+      if ((timers[type] -= dt * Seasons.risk(type) * (type === 'crime' ? Education.crime() * Leisure.crime() : type === 'patient' ? People.sickness() * Leisure.sickness() : 1)) > 0 || type === 'death') continue;
       const [key, b] = Sim.pick(list);
       if (b.alert) continue;
       if (type === 'fire') { timers.fire = every(9000, 60, 400); if (!Council.spares('fireCheck', key)) ignite(key, b); }

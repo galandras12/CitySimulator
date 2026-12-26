@@ -28,6 +28,7 @@ Nincs build lépés és külső függőség.
 - **Íves utak**, **útátépítés** egy húzással, **buszsáv** és **kerékpárút**
 - **Körforgalom** elsőbbségadással, **egyirányú utak**, **felüljárók** (út és vasút fölött), **autópálya-csomópont** rámpákkal
 - **Forgalmi réteg** menetirányonkénti torlódással, **parkolási díj** és **komp** a kikötők között
+- **Sport és szórakozás:** 22 hely a focipályától a strandon és a vidámparkon át az operáig, valódi vendégekkel, évszakfüggő nyitvatartással és rendezvényekkel
 - **Posta és csomagszállítás:** postahivatal, csomagelosztó, csomagautomata, furgonos és kerékpáros futárok
 - **Termelési láncok:** farm, erdészet, bánya, feldolgozó üzemek, raktár; természeti kincsek, import és kivitel
 - **Sűrűségi zónák:** kertvárosi, normál, sűrű

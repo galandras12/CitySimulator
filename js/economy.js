@@ -27,6 +27,9 @@ const Economy = (() => {
     furnitureFactory: [22000, 320], machineFactory: [45000, 600], warehouse: [9000, 120],
     airportSmall: [90000, 1900], airport: [260000, 5600], port: [60000, 1000], cargoPort: [95000, 1700], ferry: [14000, 180],
     postOffice: [9000, 160], parcelHub: [42000, 750], parcelLocker: [1200, 15],
+    tennis: [6000, 90], gridiron: [38000, 480], soccer: [36000, 460], baseball: [36000, 460], athletics: [42000, 520], runTrack: [5000, 60], pool: [14000, 260], lido: [55000, 900], riverBeach: [16000, 260],
+    funfair: [85000, 1500], rollerPark: [7000, 90], bmx: [8000, 80], motocross: [24000, 320], grove: [18000, 260], ridingCamp: [22000, 380], camping: [15000, 240], concertPark: [32000, 480],
+    opera: [65000, 950], restaurant: [9000, 110], boatPark: [17000, 260], fishingPier: [2500, 25], nightclub: [14000, 170],
   };
   // városi alapszolgáltatások: ennyi lakosig ingyenes, fölötte fejenként ennyibe kerül havonta
   const FREE_CITIZENS = 200, PER_CITIZEN = 8;
@@ -154,7 +157,7 @@ const Economy = (() => {
     for (const s of state.structures.values()) {
       const company = City.COMPANIES[s.kind];
       if (company) { ownJobs += company.jobs; ownIncome += company.income; }
-      tickets += City.SIGHTS[s.kind]?.ticket || 0;
+      tickets += (City.SIGHTS[s.kind]?.ticket || 0) * (Leisure.KINDS[s.kind] ? Leisure.season(s.kind) : 1);   // a strand télen nem hoz bevételt
     }
     total.population = population;
     const jobs = comJobs + indJobs + ownJobs, workforce = Math.round(adults * .9);

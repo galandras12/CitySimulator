@@ -344,6 +344,7 @@ const Renderer = (() => {
 
   const PINS = [['#4285f4', '€'], ['#f29900', '☕'], ['#1e8e3e', '✚'], ['#4285f4', 'P']];
   const STRUCTURE_PINS = {
+    tennis: ['#65a30d', '🎾'], gridiron: ['#9a3412', '🏈'], soccer: ['#15803d', '⚽'], baseball: ['#b45309', '⚾'], athletics: ['#be123c', '🏃'], runTrack: ['#c2410c', '👟'], pool: ['#0284c7', '🏊'], lido: ['#0284c7', '🌊'], riverBeach: ['#ca8a04', '🏖'], funfair: ['#db2777', '🎡'], rollerPark: ['#7c3aed', '🛼'], bmx: ['#ea580c', '🚲'], motocross: ['#7c2d12', '🏍'], grove: ['#166534', '🌳'], ridingCamp: ['#854d0e', '🐎'], camping: ['#3f6212', '⛺'], concertPark: ['#7e22ce', '🎵'], opera: ['#9f1239', '🎭'], restaurant: ['#b91c1c', '🍽'], boatPark: ['#0e7490', '🚣'], fishingPier: ['#155e75', '🎣'], nightclub: ['#a21caf', '🪩'],
     taxi: ['#f29900', '🚕'], depot: ['#1a73e8', '🚌'], station: ['#1a73e8', '🚏'],
     parkSmall: ['#4285f4', 'P'], parkMedium: ['#4285f4', 'P'], parkLarge: ['#4285f4', 'P'], garage: ['#3949ab', 'P'], underground: ['#3949ab', 'P'],
     solar: ['#f9ab00', '⚡'], wind: ['#f9ab00', '⚡'], gas: ['#e8710a', '⚡'], coal: ['#5f6368', '⚡'], hydro: ['#f9ab00', '⚡'], nuclear: ['#188038', '☢'],
@@ -364,7 +365,8 @@ const Renderer = (() => {
   };
   const circle = (ctx, x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
 
-  const LOOKS = { postOffice: 'fire', parcelHub: 'depot', parcelLocker: 'com', stormCentre: 'station', floodPump: 'station', battery: 'depot', farm: 'fire', forestry: 'com', mine: 'ind', foodPlant: 'com', sawmill: 'com', steelworks: 'ind', furnitureFactory: 'depot', machineFactory: 'ind', warehouse: 'depot', townHall: 'station', creche: 'com', dayClub: 'res', elderHome: 'station', socialCentre: 'depot', airportSmall: 'depot', airport: 'station', port: 'station', cargoPort: 'ind', ferry: 'station', tramDepot: 'ind', metro: 'station', kindergarten: 'com', highSchool: 'station', library: 'com', trainStation: 'station', cargoTerminal: 'ind', bakery: 'com', cafe: 'com', market: 'com', fuel: 'com', hotel: 'depot', office: 'depot',
+  const LOOKS = { tennis: 'station', gridiron: 'depot', soccer: 'depot', baseball: 'depot', athletics: 'depot', pool: 'station', lido: 'station', riverBeach: 'com', funfair: 'com', motocross: 'depot', ridingCamp: 'fire', camping: 'com', concertPark: 'depot', opera: 'com', restaurant: 'com', boatPark: 'com', fishingPier: 'com', nightclub: 'ind',
+    postOffice: 'fire', parcelHub: 'depot', parcelLocker: 'com', stormCentre: 'station', floodPump: 'station', battery: 'depot', farm: 'fire', forestry: 'com', mine: 'ind', foodPlant: 'com', sawmill: 'com', steelworks: 'ind', furnitureFactory: 'depot', machineFactory: 'ind', warehouse: 'depot', townHall: 'station', creche: 'com', dayClub: 'res', elderHome: 'station', socialCentre: 'depot', airportSmall: 'depot', airport: 'station', port: 'station', cargoPort: 'ind', ferry: 'station', tramDepot: 'ind', metro: 'station', kindergarten: 'com', highSchool: 'station', library: 'com', trainStation: 'station', cargoTerminal: 'ind', bakery: 'com', cafe: 'com', market: 'com', fuel: 'com', hotel: 'depot', office: 'depot',
     playground: 'res', fountain: 'station', museum: 'station', church: 'res', stadium: 'depot', zoo: 'res', solar: 'depot', wind: 'station', gas: 'ind', coal: 'ind', nuclear: 'depot', hydro: 'ind', pumpGround: 'station', pumpRiver: 'station',
     tower: 'station', treatment: 'station', wasteDepot: 'ind', landfill: 'ind', recycling: 'station', garage: 'depot', underground: 'depot',
     parkSmall: 'depot', parkMedium: 'depot', parkLarge: 'depot', clinic: 'station', hospitalSmall: 'station', hospitalBig: 'station',
@@ -460,11 +462,17 @@ const Renderer = (() => {
     ctx.fillStyle = '#fff';
     ctx.fillText(text, x, y + .5);
   }
+  function leisureTag(b) {
+    const key = b.lot.y * City.W + b.lot.x, event = Leisure.event;
+    if (event?.key === key) return `🎉 ${I18N.t(event.name)} · 👥 ${Leisure.guests(key)}`;
+    return Leisure.closedAt(b) ? `🔒 ${I18N.t('leisureClosed')}` : `👥 ${Leisure.guests(key)}/${Leisure.KINDS[b.type].cap}`;
+  }
   function structureLabel(ctx, b) {
     const x = (b.lot.x + b.lot.w / 2) * CELL, y = (b.lot.y + b.lot.h) * CELL - 7;
     if (b.lot.name) tag(ctx, x, y, b.lot.name);
     else if (Education.LEVELS[b.type]) { const q = Education.seats(b.lot.y * City.W + b.lot.x); tag(ctx, x, y, `🎓 ${q.used}/${q.total}`); }
     else if (People.CARE[b.type]) { const q = People.seats(b.lot.y * City.W + b.lot.x); tag(ctx, x, y, `${b.type === 'creche' ? '👶' : '👵'} ${q.used}/${q.total}`); }
+    else if (Leisure.KINDS[b.type]) tag(ctx, x, y, leisureTag(b));
     else if (Goods.KINDS[b.type]) tag(ctx, x, y, Goods.label(b.lot.y * City.W + b.lot.x));
     else if (b.type in Utility.POWER) tag(ctx, x, y, `${Utility.output(b.type)} kW`);
     else if (b.type === 'garage' || b.type === 'underground' || b.type.startsWith('park'))
@@ -538,7 +546,8 @@ const Renderer = (() => {
   /* --- térhatású épületek ---
      A tető a magasság arányában feljebb tolódik, alatta látszik a déli homlokzat az ablakokkal. */
   const HEIGHTS = { res: [6, 11, 17], com: [7, 12, 18], ind: [8, 10, 13] };
-  const TALL = { postOffice: 8, parcelHub: 10, parcelLocker: 3, stormCentre: 11, floodPump: 7, battery: 5, farm: 8, forestry: 6, mine: 9, foodPlant: 9, sawmill: 7, steelworks: 13, furnitureFactory: 9, machineFactory: 11, warehouse: 9, townHall: 13, creche: 6, dayClub: 6, elderHome: 11, socialCentre: 8, airportSmall: 7, airport: 12, port: 8, cargoPort: 9, ferry: 6, tramDepot: 8, metro: 6, kindergarten: 6, highSchool: 11, library: 9, garage: 14, underground: 4, office: 18, hotel: 14, church: 12, stadium: 9, museum: 9, hospitalSmall: 11, hospitalBig: 15, policeBig: 11, policeSmall: 8,
+  const TALL = { tennis: 4, gridiron: 8, soccer: 8, baseball: 6, athletics: 8, pool: 5, lido: 6, riverBeach: 4, funfair: 5, motocross: 6, ridingCamp: 6, camping: 5, concertPark: 9, opera: 15, restaurant: 7, boatPark: 5, fishingPier: 4, nightclub: 8,
+    postOffice: 8, parcelHub: 10, parcelLocker: 3, stormCentre: 11, floodPump: 7, battery: 5, farm: 8, forestry: 6, mine: 9, foodPlant: 9, sawmill: 7, steelworks: 13, furnitureFactory: 9, machineFactory: 11, warehouse: 9, townHall: 13, creche: 6, dayClub: 6, elderHome: 11, socialCentre: 8, airportSmall: 7, airport: 12, port: 8, cargoPort: 9, ferry: 6, tramDepot: 8, metro: 6, kindergarten: 6, highSchool: 11, library: 9, garage: 14, underground: 4, office: 18, hotel: 14, church: 12, stadium: 9, museum: 9, hospitalSmall: 11, hospitalBig: 15, policeBig: 11, policeSmall: 8,
     fireBig: 11, university: 11, school: 9, nuclear: 12, coal: 12, gas: 10, trainStation: 9, bakery: 6, cafe: 6, fuel: 5, zoo: 5 };
   const WALLS = {
     res: [['#f6ead6', '#f3dcc3', '#ece8e1', '#f8e2cd', '#dfe9ea', '#f2e3a9'], ['#cf9775', '#dfbd95', '#b9c6cc', '#d9a99a'], ['#7ea9c9', '#8cb7b2', '#a2aecb']],
@@ -775,6 +784,7 @@ const Renderer = (() => {
     else if (layer === 'level') lots(k => ['rgba(148,163,184,.7)', 'rgba(245,158,11,.75)', 'rgba(124,58,237,.8)'][Develop.levelOf(k) - 1]);
     else if (layer === 'power' || layer === 'water' || layer === 'trash') lots((k, b) => b.problems?.includes(layer) ? 'rgba(220,38,38,.75)' : 'rgba(34,197,94,.55)');
     else if (layer === 'post') { cells(i => g.post[i] ? 'rgba(245,158,11,.16)' : null); lots((k, b) => !g.post[Develop.centre(b.lot)] ? 'rgba(148,163,184,.6)' : Post.late(b) ? 'rgba(220,38,38,.75)' : b.mail >= 1 ? 'rgba(245,158,11,.75)' : 'rgba(34,197,94,.55)'); }
+    else if (layer === 'leisure') cells(i => { const n = g.sport[i] + g.fun[i] + g.culture[i]; return n ? ['', 'rgba(250,204,21,.32)', 'rgba(132,204,22,.38)', 'rgba(22,163,74,.45)'][n] : null; });
     else if (layer === 'density') cells(i => state.zones.has(i) ? ['', 'rgba(132,204,22,.5)', 'rgba(148,163,184,.55)', 'rgba(124,58,237,.6)'][City.densityOf(i)] : null);
     else if (layer === 'resources') {
       const m = Goods.fields();
@@ -834,7 +844,8 @@ const Renderer = (() => {
   }
 
   // Élő díszek: ezek minden képkockában mozognak, ezért nem kerülnek az alaprétegbe.
-  const alive = d => d.kind === 'turbine' || d.kind === 'cooling' || (d.kind === 'chimney' && d.smoke);
+  const look = { get C() { return C; }, tone };
+  const alive = d => d.kind === 'act' || d.kind === 'turbine' || d.kind === 'cooling' || (d.kind === 'chimney' && d.smoke);
 
   // Egy dísz kirajzolása; ami tetőn van, a tetővel együtt feljebb kerül.
   function decoration(ctx, b, d) {
@@ -843,10 +854,11 @@ const Renderer = (() => {
       const w = d.w || 0, h = d.h || 0, m = d.r || 1;
       if ([[0, 0], [w, 0], [0, h], [w, h]].some(([p, q]) => cutOff(b, ...Lots.toWorld(lot, d.u + p, d.v + q), m + 1))) return;
     }
-    const roof = d.kind === 'awning' ? null : solids(b).find(({ q }) => d.u >= q.u && d.u <= q.u + q.w && d.v >= q.v && d.v <= q.v + q.h);
+    const roof = d.kind === 'awning' || (d.kind === 'act' && !d.up) ? null : solids(b).find(({ q }) => d.u >= q.u && d.u <= q.u + q.w && d.v >= q.v && d.v <= q.v + q.h);
     ctx.save();
     if (roof) ctx.translate(-roof.H * Math.sin(a), -roof.H * Math.cos(a));
     if (d.kind === 'tree') tree(ctx, d.u, d.v, d.r, d.u * 7 + d.v + lot.x * 31 + lot.y);
+    else if (d.kind === 'act') Venues.perform(ctx, d, b, a, darkNow);
     else if (d.kind === 'awning') rect(ctx, d.u, d.v - .5, d.w, 2.4, d.color);
     else if (d.kind === 'roof') rect(ctx, d.u, d.v, d.w, 2.5, C.indRoof);
     else if (d.kind === 'silo') { circle(ctx, d.u + 2.5, d.v + 2, d.r, 'rgba(20,24,48,.2)'); circle(ctx, d.u, d.v, d.r, C.indB); circle(ctx, d.u - d.r * .25, d.v - d.r * .25, d.r * .5, 'rgba(255,255,255,.35)'); ctx.strokeStyle = C.chimney; ctx.lineWidth = .8; ctx.beginPath(); ctx.arc(d.u, d.v, d.r, 0, 7); ctx.stroke(); }
@@ -866,6 +878,7 @@ const Renderer = (() => {
     inLot(ctx, lot, () => {
       // a medencét csak nyáron töltik fel
       for (const g of plan.ground) rect(ctx, g.u, g.v, g.w, g.h, g.k === 'pool' && Seasons.season() !== 'summer' ? C.walk : C[g.k]);
+      if (b.structure) for (const d of plan.deco) if (d.kind === 'venue') Venues.draw(ctx, d, look, detail);
       if (detail) for (const d of plan.deco) if (d.kind === 'stall') rect(ctx, d.u, d.v, .7, d.h, C.stall);
       if (!detail) for (const d of plan.deco) if (d.kind === 'runway' || d.kind === 'field') utilityDeco(ctx, d);
     });
@@ -875,7 +888,7 @@ const Renderer = (() => {
     if (!detail) return;
     inLot(ctx, lot, () => {
       if (plan.door && !b.cuts) rect(ctx, plan.door.u - 1.8, plan.door.v - 1.6, 3.6, 1.8, C.door);
-      for (const d of plan.deco) if (!alive(d)) decoration(ctx, b, d);
+      for (const d of plan.deco) if (d.kind !== 'venue' && !alive(d)) decoration(ctx, b, d);
     });
     if (b.structure) pin(ctx, (lot.x + lot.w / 2) * CELL, lot.y * CELL + 8, ...STRUCTURE_PINS[b.type]);
     if (plan.pin) {
@@ -896,7 +909,7 @@ const Renderer = (() => {
     if (b.upgrade) scaffold(ctx, b);
     if (dark > .15) windows(ctx, b, dark, detail);
     if (!detail) return;
-    if (b.allNight) tag(ctx, (lot.x + lot.w / 2) * CELL, (lot.y + lot.h) * CELL - 7, I18N.t('nonstop'));
+    if (b.allNight && !b.structure) tag(ctx, (lot.x + lot.w / 2) * CELL, (lot.y + lot.h) * CELL - 7, I18N.t('nonstop'));
     if (b.structure) structureLabel(ctx, b);
   }
 
