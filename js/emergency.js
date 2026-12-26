@@ -51,7 +51,10 @@ const Emergency = (() => {
 
   // A jármű által utoljára érintett kereszteződés: innen lehet átirányítani.
   function passed(mover) {
-    for (let i = mover.seg; i > 0; i--) if (mover.pts[i].node !== undefined) return mover.pts[i].node;
+    for (let i = mover.seg; i > 0; i--) {
+      const node = mover.pts[i].node;
+      if (node !== undefined && !state.overpasses.has(node)) return node;   // felüljárón nem lehet irányt váltani
+    }
     return mover.start;
   }
 

@@ -25,6 +25,7 @@ const Goals = (() => {
     ['gBridge', 4000, () => [...state.roads.keys()].some(k => !state.fixed.has(k) && City.wet(k))],
     ['gRail', 8000, () => Rail.running],
     ['gRound', 2000, () => state.roundabouts.size > 0],
+    ['gOverpass', 4000, () => state.overpasses.size > 0],
     ['gTram', 6000, () => Lines.trams.length > 0],
     ['gMetro', 15000, () => Lines.metros.length > 0],
     ['gPort', 12000, () => [...Ports.harbours.values()].some(h => h.served > 0)],

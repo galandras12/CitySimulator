@@ -18,7 +18,8 @@ Nincs build lépés és külső függőség.
 - **Oktatás:** óvoda, általános és középiskola, egyetem, könyvtár; férőhelyek, iskolázottság, iskolába járó tanulók
 - **Villamos** (utakon futó pálya, megállók, kocsiszín) és **metró** (állomások, alagutak, felszín alatti nézet)
 - **Repülőtér** (kis és nemzetközi) le- és felszálló gépekkel, **kikötő** (személy- és teherkikötő) a folyón közlekedő hajókkal
-- **Körforgalom** elsőbbségadással
+- **Körforgalom** elsőbbségadással, **egyirányú utak**, **felüljárók** (út és vasút fölött)
+- **Utcanevek:** több száz magyar és angol név, minden utca egyedi
 - **Hidak, vasút és saját épületek** (cégek, látványosságok)
 - **Célok, mérföldkövek, oktató mód és hang**
 - **Térhatású grafika** éjszakai fényekkel; választható minőség (automatikus, magas, takarékos)
@@ -34,7 +35,7 @@ Nincs build lépés és külső függőség.
 - Szünet, 2× / 4× sebesség, ugrás estére vagy reggelre
 - **Bontás**, visszavonás / mégis, nagyítás, mozgatás (egér, érintés, billentyűzet)
 - **Menü (jobb felül):** új játék, mentés fájlba, mentés betöltése, súgó
-- Automatikus mentés a böngészőben (`localStorage`)
+- Automatikus mentés a böngészőben (`localStorage`), és 12 **mentési hely** (`IndexedDB`)
 - Változásnapló felugró ablakban (verziónként egyszer); a mentés tárolja a verziószámot
 - **Hibabejelentés** (🐞): előre kitöltött GitHub Issue verzióadatokkal, játékállapottal és az utolsó lépésekkel
 - Reszponzív HUD, az eszköztár mindig a képernyő alján

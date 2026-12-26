@@ -27,7 +27,7 @@ const Rail = (() => {
       roadNodes.add(a);
       roadNodes.add(a + dx + dy * W);
     }
-    crossings = new Set([...graph.keys()].filter(n => roadNodes.has(n)));
+    crossings = new Set([...graph.keys()].filter(n => roadNodes.has(n) && !state.overpasses.has(n)));
   }
   // Legrövidebb útvonal mezőről mezőre (szélességi keresés).
   function path(from, to) {

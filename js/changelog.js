@@ -2,6 +2,25 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '1.5',
+    hu: [
+      'Egyirányú utak: húzd végig az eszközt egy utcán a menetirányba. Az autók csak arra mehetnek, gyalog és kerékpárral mindkét irányba járható.',
+      'A játék szól, ha egy egyirányú út miatt épületek válnak autóval elérhetetlenné.',
+      'Felüljáró: egyenes útkereszteződésben vagy vasúti átjáróban a két út külön szinten halad, várakozás és kanyarodás nélkül.',
+      'Mentési helyek: legfeljebb 12 város a böngészőben, betöltéssel, felülírással és törléssel; látszik az automatikus mentés ideje is.',
+      'Jóval több utcanév: 580 magyar és 600 angol. A régebbi, nagy városok számozott utcái („1. utca”) is rendes nevet kapnak.',
+      'Új cél: felüljáró.',
+    ],
+    en: [
+      'One-way streets: drag the tool along a street in the direction of travel. Cars obey it; people on foot and bikes can go both ways.',
+      'The game warns you if a one-way street leaves buildings unreachable by car.',
+      'Overpasses: at a straight crossroads or level crossing the two routes run on separate levels, with no waiting and no turning.',
+      'Save slots: up to 12 cities in the browser, with load, overwrite and delete; the time of the last autosave is shown too.',
+      'Far more street names: 600 English and 580 Hungarian. Numbered streets in large older cities ("1st Street") get proper names as well.',
+      'New goal: an overpass.',
+    ],
+  },
+  {
     version: '1.4.1',
     hu: [
       'Javítás: minden utca saját, egyedi nevet kap, és azt bővítés, visszavonás és mentés után is megtartja.',

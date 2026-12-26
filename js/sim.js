@@ -229,21 +229,30 @@ const Sim = (() => {
   }
 
   /* --- úthálózat és útvonalkeresés --- */
+  /* A felüljárón a felső út a mezőtől különböző, saját csomópontot kap (a mezők száma fölötti sorszámmal),
+     így a két szint között nem lehet átkanyarodni. */
+  let upperNode = new Map(), upperCell = [];
+  const cellOf = node => node < City.W * City.H ? node : upperCell[node - City.W * City.H];
+  const levelNode = (cell, d) => state.overpasses.get(cell) === d ? upperNode.get(cell) : cell;
   function rebuildGraph() {
     graph = new Map();
+    upperCell = [...state.overpasses.keys()];
+    upperNode = new Map(upperCell.map((cell, n) => [cell, City.W * City.H + n]));
     routes = new Map();
     access = new Map();
     const W = City.W, H = City.H, edgeNodes = new Set();
-    const add = (a, b, type, len) => {
+    // foot: egyirányú úton szemben csak gyalog és kerékpárral lehet haladni
+    const add = (a, b, type, len, foot) => {
       if (!graph.has(a)) graph.set(a, []);
-      graph.get(a).push({ to: b, type, len });
+      graph.get(a).push({ to: b, type, len, foot });
     };
     for (const [key, type] of state.roads) {
-      const a = key >> 2, [dx, dy] = DIRS[key & 3], b = a + dx + dy * W, len = Math.hypot(dx, dy);
-      add(a, b, type, len);
-      add(b, a, type, len);
+      const d = key & 3, [dx, dy] = DIRS[d], len = Math.hypot(dx, dy), i = key >> 2, j = i + dx + dy * W;
+      const a = levelNode(i, d), b = levelNode(j, d);
+      add(a, b, type, len, !City.allows(key, i));
+      add(b, a, type, len, !City.allows(key, j));
       if (type === 'highway')
-        for (const n of [a, b]) {
+        for (const n of [i, j]) {
           const x = n % W, y = n / W | 0;
           if (x === 0 || y === 0 || x === W - 1 || y === H - 1) edgeNodes.add(n);
         }
@@ -279,25 +288,27 @@ const Sim = (() => {
   }
 
   /* Tömbökbe rendezett úthálózat az útkereséshez: head[csomópont]..head[csomópont+1] az induló élek tartománya.
+     footOnly: egyirányú út a menetiránnyal szemben.
      zone: melyik összefüggő hálózathoz tartozik a csomópont (0 = kocsival, 1 = gyalog, autópálya nélkül). */
   const TYPES = Object.keys(SPEED), HIGHWAY = TYPES.indexOf('highway');
-  let head = new Int32Array(1), edgeTo = new Int32Array(0), edgeType = new Uint8Array(0), edgeLen = new Float64Array(0), zone = [], topSpeed = 1;
+  let head = new Int32Array(1), edgeTo = new Int32Array(0), edgeType = new Uint8Array(0), edgeLen = new Float64Array(0), footOnly = new Uint8Array(0), zone = [], topSpeed = 1;
   function indexGraph() {
-    const n = City.W * City.H;
+    const n = City.W * City.H + upperCell.length;
     let edges = 0;
     head = new Int32Array(n + 1);
     for (const [node, list] of graph) { head[node + 1] = list.length; edges += list.length; }
     for (let i = 0; i < n; i++) head[i + 1] += head[i];
-    edgeTo = new Int32Array(edges); edgeType = new Uint8Array(edges); edgeLen = new Float64Array(edges);
+    edgeTo = new Int32Array(edges); edgeType = new Uint8Array(edges); edgeLen = new Float64Array(edges); footOnly = new Uint8Array(edges);
     topSpeed = SPEED.street;
     for (const [node, list] of graph) {
       let k = head[node];
       for (const e of list) {
-        edgeTo[k] = e.to; edgeType[k] = TYPES.indexOf(e.type); edgeLen[k++] = e.len;
+        footOnly[k] = e.foot ? 1 : 0; edgeTo[k] = e.to; edgeType[k] = TYPES.indexOf(e.type); edgeLen[k++] = e.len;
         if (SPEED[e.type] > topSpeed) topSpeed = SPEED[e.type];
       }
     }
     zone = [false, true].map(foot => {
+      if (!foot && state.oneway.size) return loops(n);
       const out = new Int32Array(n), stack = [];
       let id = 0;
       for (const start of graph.keys()) {
@@ -315,6 +326,53 @@ const Sim = (() => {
       }
       return out;
     });
+  }
+  /* Egyirányú utakkal: két hely akkor tartozik össze, ha oda és vissza is el lehet jutni közöttük
+     (erősen összefüggő komponensek, Tarjan-algoritmus saját veremmel). Így senki sem ragad zsákutcában. */
+  function loops(n) {
+    const out = new Int32Array(n), order = new Int32Array(n), low = new Int32Array(n), next = new Int32Array(n), open = [], stack = [];
+    let time = 0, id = 0;
+    for (const start of graph.keys()) {
+      if (order[start]) continue;
+      stack.push(start);
+      while (stack.length) {
+        const node = stack[stack.length - 1];
+        if (!order[node]) { order[node] = low[node] = ++time; next[node] = head[node]; open.push(node); }
+        let deeper = false;
+        while (next[node] < head[node + 1]) {
+          const k = next[node], to = edgeTo[k];
+          if (!footOnly[k]) {
+            if (!order[to]) { stack.push(to); deeper = true; break; }
+            if (!out[to] && low[to] < low[node]) low[node] = low[to];
+          }
+          next[node]++;
+        }
+        if (deeper) continue;
+        stack.pop();
+        if (low[node] !== order[node]) continue;
+        id++;
+        for (let m; m !== node;) { m = open.pop(); out[m] = id; }
+      }
+    }
+    return out;
+  }
+  // Hány épület esik ki az egyirányú utak miatt az autós forgalomból? (oda vagy vissza nem lehet eljutni)
+  function cutOff() {
+    if (!state.oneway.size) return 0;
+    const sizes = new Map(), nodes = [];
+    for (const key of buildings.keys()) {
+      const node = accessNode(key);
+      if (node === null) continue;
+      nodes.push(node);
+      sizes.set(zone[0][node], (sizes.get(zone[0][node]) || 0) + 1);
+    }
+    // gyalog összefüggő városrészenként a legnagyobb autós hálózat számít elérhetőnek
+    const best = new Map();
+    for (const node of nodes) {
+      const part = zone[1][node], id = zone[0][node];
+      if (!best.has(part) || sizes.get(id) > sizes.get(best.get(part))) best.set(part, id);
+    }
+    return nodes.filter(node => zone[0][node] !== best.get(zone[1][node])).length;
   }
   // Van-e egyáltalán út a két csomópont között? (útkeresés nélkül eldönthető)
   const reachable = (from, to, foot = false) => from === to || (zone[+foot][from] > 0 && zone[+foot][from] === zone[+foot][to]);
@@ -352,7 +410,7 @@ const Sim = (() => {
   function findRoute(from, to, foot = false) {
     if (from === to) return [];
     if (!reachable(from, to, foot)) return null;
-    const W = City.W, n = W * City.H, cacheKey = (from * n + to) * 2 + (foot ? 1 : 0);
+    const W = City.W, n = W * City.H + upperCell.length, cacheKey = (from * n + to) * 2 + (foot ? 1 : 0);
     const known = routes.get(cacheKey);
     if (known) return known;
     if (cost.length !== n) {
@@ -361,7 +419,7 @@ const Sim = (() => {
       stamp = 0;
     }
     stamp++;
-    const tx = to % W, ty = to / W | 0, scale = 1 / (foot ? 1 : topSpeed), pace = TYPES.map(t => foot ? 1 : 1 / SPEED[t]);
+    const tx = cellOf(to) % W, ty = cellOf(to) / W | 0, scale = 1 / (foot ? 1 : topSpeed), pace = TYPES.map(t => foot ? 1 : 1 / SPEED[t]);
     heapKey.length = heapNode.length = 0;
     cost[from] = 0;
     mark[from] = stamp;
@@ -373,19 +431,19 @@ const Sim = (() => {
       closed[node] = stamp;
       for (let k = head[node], end = head[node + 1]; k < end; k++) {
         const type = edgeType[k], next = edgeTo[k];
-        if ((foot && type === HIGHWAY) || closed[next] === stamp) continue;
+        if ((foot ? type === HIGHWAY : footOnly[k]) || closed[next] === stamp) continue;
         const d = cost[node] + edgeLen[k] * pace[type];
         if (mark[next] === stamp && d >= cost[next]) continue;
         mark[next] = stamp;
         cost[next] = d;
         cameNode[next] = node;
         cameEdge[next] = k;
-        const dx = next % W - tx, dy = (next / W | 0) - ty;
+        const cell = cellOf(next), dx = cell % W - tx, dy = (cell / W | 0) - ty;
         heapPush(d + Math.sqrt(dx * dx + dy * dy) * scale, next);
       }
     }
     const route = [];
-    for (let k = to; k !== from; k = cameNode[k]) route.push({ node: k, type: TYPES[edgeType[cameEdge[k]]], len: edgeLen[cameEdge[k]] });
+    for (let k = to; k !== from; k = cameNode[k]) route.push({ node: cellOf(k), type: TYPES[edgeType[cameEdge[k]]], len: edgeLen[cameEdge[k]] });
     route.reverse();
     if (routes.size > 6000) routes.clear();   // a memória ne nőjön korlátlanul
     routes.set(cacheKey, route);
@@ -415,10 +473,12 @@ const Sim = (() => {
     route.forEach((step, n) => {
       const [ax, ay] = center(node), [bx, by] = center(step.node);
       const len = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / len, uy = (by - ay) / len;
-      const offs = LANES[step.type];
+      // egyirányú úton az autók a teljes szélességet használják (villamospálya mellett maradnak a jobb oldalon)
+      const edge = City.edgeBetween(node % City.W, node / City.W | 0, step.node % City.W, step.node / City.W | 0);
+      const wide = (kind === 'car' || kind === 'truck') && state.oneway.has(edge) && !state.trams.has(edge);
+      const offs = wide ? LANES[step.type].flatMap(o => [o, -o]) : LANES[step.type];
       const off = foot ? ROADS[step.type].width / 2 + (kind === 'bike' ? -.5 : 1.8) : kind === 'tram' ? offs[0] : offs[lane % offs.length];
       const v = foot ? FOOT_SPEED[kind] : SPEED[step.type], trim = Math.min(7, len / 3);
-      const edge = City.edgeBetween(node % City.W, node / City.W | 0, step.node % City.W, step.node / City.W | 0);
       // körforgalom a szakasz végén: hamarabb ér véget, és körív köti össze a következővel (a villamos átvág a szigeten)
       const gate = Math.min(foot ? FOOT_RING : RING_GATE, len * .6);
       const next = kind !== 'tram' && n < route.length - 1 && state.roundabouts.has(step.node);
@@ -440,7 +500,7 @@ const Sim = (() => {
     const foot = kind === 'walk' || kind === 'bike';
     const route = given || findRoute(from, to, foot);
     if (!route) return null;
-    const lane = Math.random() * 2 | 0;
+    const lane = Math.random() * 4 | 0;
     const mover = {
       kind, ...rest, route, start: from, end: to, lane,
       pts: path(startPos || center(from), from, route, endPos || center(to), kind, lane),
@@ -910,10 +970,14 @@ const Sim = (() => {
   /* --- fő ciklus --- */
   // Megszűnt-e a mozgó útvonalának valamelyik szakasza?
   function intact(mover) {
-    let node = mover.start;
+    const foot = mover.kind === 'walk' || mover.kind === 'bike' || mover.kind === 'tram', W = City.W;
+    let node = mover.start, before = null;
     return mover.route.every(step => {
-      const ok = (graph.get(node) || []).some(e => e.to === step.node && e.type === step.type);
+      const key = City.edgeBetween(node % W, node / W | 0, step.node % W, step.node / W | 0);
+      // felüljárón nem lehet egyik szintről a másikra fordulni
+      const ok = state.roads.get(key) === step.type && (foot || City.allows(key, node)) && !(before !== null && state.overpasses.has(node) && (before & 3) !== (key & 3));
       node = step.node;
+      before = key;
       return ok;
     });
   }
@@ -1017,7 +1081,7 @@ const Sim = (() => {
   }
 
   return {
-    ship, visit, LANES,
+    ship, visit, LANES, cutOff,
     buildings, moveOut, progress, update, reset, sync, stats, darkness, setTime, parkingUsage,
     // a közlekedési szolgáltatások (transit.js) számára
     extensions, greenGroup, groupOf, launch, accessNode, findRoute, reachable, routeLength, center, settle, rnd, pick,

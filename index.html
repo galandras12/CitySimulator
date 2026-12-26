@@ -54,6 +54,7 @@
       <button data-action="new">🗺️ <span data-i18n="newGame"></span></button>
       <button data-action="save">💾 <span data-i18n="save"></span></button>
       <button data-action="load">📂 <span data-i18n="load"></span></button>
+      <button data-action="slots">🗂️ <span data-i18n="slots"></span></button>
       <hr>
       <button data-action="budget">💰 <span data-i18n="budget"></span></button>
       <button id="creativeButton" data-action="creative">🎨 <span data-i18n="creative"></span>: <b id="creativeState"></b></button>
@@ -250,6 +251,18 @@
     </form>
   </dialog>
 
+  <dialog id="slotsDialog" aria-labelledby="slotsTitle">
+    <form method="dialog">
+      <h2 id="slotsTitle" data-i18n="slots"></h2>
+      <p class="note" data-i18n="slotsNote"></p>
+      <p><button type="button" id="slotNew" class="primary">➕ <span data-i18n="slotNew"></span></button> <span id="slotCount" class="note"></span></p>
+      <p id="slotStatus" class="note" role="status"></p>
+      <ul id="slotList"></ul>
+      <p id="slotAuto" class="note"></p>
+      <menu><button value="ok" data-i18n="ok"></button></menu>
+    </form>
+  </dialog>
+
   <dialog id="versionDialog" aria-labelledby="versionTitle">
     <form method="dialog">
       <h2 id="versionTitle" data-i18n="versionTitle"></h2>
@@ -313,6 +326,7 @@
   <script src="js/sound.js"></script>
   <script src="js/tutorial.js"></script>
   <script src="js/render.js"></script>
+  <script src="js/slots.js"></script>
   <script src="js/ui.js"></script>
 </body>
 </html>

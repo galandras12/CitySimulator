@@ -37,7 +37,7 @@
     solar: '☀️', wind: '🌬️', gas: '🔥', coal: '⛏️', hydro: '🌊', nuclear: '☢️',
     pumpGround: '⛲', pumpRiver: '🚰', tower: '🗼', treatment: '🧪', wasteDepot: '🚛', landfill: '🗑️', recycling: '♻️',
     airportSmall: '🛩️', airport: '✈️', port: '⛴️', cargoPort: '🚢',
-    roundabout: '🔄', tram: '🚋', tramStop: '🚏', tramDepot: '🏭', tunnel: '🚇', metro: 'Ⓜ️', kindergarten: '🧸', highSchool: '📐', library: '📚',
+    roundabout: '🔄', oneway: '➡️', overpass: '🌉', tram: '🚋', tramStop: '🚏', tramDepot: '🏭', tunnel: '🚇', metro: 'Ⓜ️', kindergarten: '🧸', highSchool: '📐', library: '📚',
     roadDepot: '🚜', treatmentRiver: '🏞️', garden: '🌳', school: '🏫', university: '🎓',
     clinic: '🩺', hospitalSmall: '🏥', hospitalBig: '🚁', policeSmall: '🚓', policeBig: '👮', fireSmall: '🚒', fireBig: '🧯', crematorium: '⚱️', cemetery: '🪦',
   };
@@ -49,6 +49,8 @@
     ...['street', 'side', 'big', 'main', 'multilane', 'highway', 'walk'].map((id, n) => ({ id, key: String(n + 1), cat: 'roads', road: true, hint: 'roadHint' })),
     { id: 'light', key: 'l', cat: 'roads', light: true, hint: 'lightHint' },
     { id: 'roundabout', cat: 'roads', light: true, round: true, hint: 'roundaboutHint' },
+    { id: 'overpass', cat: 'roads', light: true, over: true, hint: 'overpassHint' },
+    { id: 'oneway', key: 'o', cat: 'roads', oneway: true, hint: 'onewayHint' },
     { id: 'res', key: '8', cat: 'zones', zone: true, hint: 'zoneHint' },
     { id: 'com', key: '9', cat: 'zones', zone: true, hint: 'zoneHint' },
     { id: 'ind', key: 'r', cat: 'zones', zone: true, hint: 'zoneHint' },
@@ -141,7 +143,8 @@
     if (paused && !dirty && !followed) return;
     dirty = false;
     let preview = null;
-    if (drag && drag.kind === 'line') preview = { kind: 'line', a: drag.a, b: drag.b, width: ROADS[tool.id]?.width ?? (tool.id === 'walk' ? 6 : 9) };
+    if (drag && drag.kind === 'line' && tool.oneway) preview = { kind: 'line', points: onewayPath(drag.a, drag.b), width: 7 };
+    else if (drag && drag.kind === 'line') preview = { kind: 'line', a: drag.a, b: drag.b, width: ROADS[tool.id]?.width ?? (tool.id === 'walk' ? 6 : 9) };
     else preview = ghostPreview();
     if (Renderer.draw(ctx, view, width, height, dpr, preview, followed, lineDraft)) dirty = true;
     updateScale();
@@ -285,7 +288,7 @@
     span.textContent = meters >= 1000 ? meters / 1000 + ' km' : meters + ' m';
   }
 
-  let autosaveTimer = null;
+  let autosaveTimer = null, autosaved = null;     // autosaved: az utolsó sikeres automatikus mentés ideje
   function changed() {
     $('undo').disabled = !City.canUndo();
     $('redo').disabled = !City.canRedo();
@@ -296,7 +299,7 @@
   }
   function autosave() {
     if (!hasCity) return;
-    try { localStorage.setItem(AUTOSAVE_KEY, City.saveText()); } catch (e) { /* privát mód / betelt tár */ }
+    try { localStorage.setItem(AUTOSAVE_KEY, City.saveText()); autosaved = new Date(); } catch (e) { autosaved = null; /* privát mód / betelt tár */ }
   }
 
   let hintTimer = null;
@@ -551,6 +554,29 @@
     return !refused(result);
   }
 
+  /* --- egyirányúsítás ---
+     A húzás két vége közötti legrövidebb utat követi a meglévő utcákon, így kanyargós utcán is egy mozdulat. */
+  function onewayPath(a, b) {
+    Sim.sync();
+    const near = c => {
+      for (const p of nearby(c)) if (City.armsAt(City.idx(p.x, p.y)).some(r => r.type !== 'rail' && r.type !== 'highway')) return City.idx(p.x, p.y);
+      return null;
+    };
+    const from = near(a), to = near(b), route = from !== null && to !== null && from !== to && Sim.findRoute(from, to, true);
+    return route ? [from, ...route.map(s => s.node)].map(n => [n % City.W, n / City.W | 0]) : [];
+  }
+  function applyOneway(a, b) {
+    const points = onewayPath(a, b);
+    if (points.length < 2) { hint(t('onewayNoRoad'), 4000); return; }
+    let result = null;
+    const paid = build(() => { result = City.setOneway(points); });
+    Report.log('draw oneway', `${cellText(a)} → ${cellText(b)} ${result}`);
+    if (!paid) return;
+    Sim.sync();
+    const lost = Sim.cutOff();
+    hint(lost ? t('onewayCut', { n: lost }) : t(result === 'removed' ? 'onewayOff' : 'onewayOn'), lost ? 7000 : 3000);
+  }
+
   /* --- előnézet és megerősítés --- */
   const nearby = c => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy })).filter(p => City.inside(p.x, p.y));
   let ghostCache = null, ghostKey = '';
@@ -582,11 +608,11 @@
       const roads = new Set();
       for (const [k, type] of state.roads) if (type !== 'highway') { const i = k >> 2, [dx, dy] = City.DIRS[k & 3]; roads.add(i); roads.add(i + dx + dy * City.W); }
       const rails = tool.id === 'tramStop' ? City.nodesOf(state.trams) : null;
-      const ring = tool.round ? City.roundaboutSpot(a) : null;
+      const ring = tool.round ? City.roundaboutSpot(a) : tool.over ? City.overpassSpot(a) : null;
       const spot = ring ? ring.node !== undefined && { x: ring.node % City.W, y: ring.node / City.W | 0 } : nearby(a).find(p => (junctions || rails || roads).has(City.idx(p.x, p.y)));
       const p = spot || a;
-      g = { x: p.x, y: p.y, w: 1, h: 1, status: spot ? 'ok' : 'bad', label: spot ? t(ring && state.roundabouts.has(ring.node) ? 'removeRound' : tool.id) : t(ring ? ring.reason : tool.light ? 'needJunction' : rails ? 'needTramStop' : 'needRoadStop') };
-      if (ring && state.roundabouts.has(ring.node)) return (ghostCache = { ...g, kind: 'box' });
+      g = { x: p.x, y: p.y, w: 1, h: 1, status: spot ? 'ok' : 'bad', label: spot ? t(tool.over ? { build: 'overpass', flip: 'overFlip', remove: 'overRemove' }[ring.step] : ring && state.roundabouts.has(ring.node) ? 'removeRound' : tool.id) : t(ring ? ring.reason : tool.light ? 'needJunction' : rails ? 'needTramStop' : 'needRoadStop') };
+      if (ring && (tool.over ? spot && ring.step !== 'build' : state.roundabouts.has(ring.node))) return (ghostCache = { ...g, kind: 'box' });
     }
     if (tool.place || tool.stop || tool.light) g.cost = Economy.itemPrice(tool.id);
     if (!Economy.creative && g.cost && g.status !== 'bad') {
@@ -646,6 +672,7 @@
     City.begin();
     let ok;
     if (tool.round) ok = City.toggleRoundabout(c);
+    else if (tool.over) ok = City.toggleOverpass(c);
     else if (tool.light) ok = City.toggleLight(c);
     else if (tool.stop) {
       const near = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy })).filter(p => City.inside(p.x, p.y));
@@ -655,7 +682,7 @@
     if (refused(result)) return;
     Report.log('place ' + tool.id, `${cellText(c)} ${ok ? 'ok' : 'refused'}`);
     if (ok) { changed(); updateHud(); }
-    else hint(t(tool.round ? City.roundaboutSpot(c).reason : tool.light ? 'needJunction' : tool.id === 'tramStop' ? 'needTramStop' : 'needRoadStop'), 3500);
+    else hint(t(tool.round ? City.roundaboutSpot(c).reason : tool.over ? City.overpassSpot(c).reason : tool.light ? 'needJunction' : tool.id === 'tramStop' ? 'needTramStop' : 'needRoadStop'), 3500);
   }
 
   function placeAt(item, c, demolish) {
@@ -723,7 +750,7 @@
     }
     if (pointers.size > 2) return;
     // Mozgatás módban azonnal követi a járművet; vonalrajzoláskor csak koppintásra, húzva rajzol
-    const hit = (tool.id === 'pan' || tool.road || tool.id === 'tram' || tool.id === 'rail') && e.button === 0 && !spaceDown ? moverAt(e.clientX, e.clientY) : null;
+    const hit = (tool.id === 'pan' || tool.road || tool.oneway || tool.id === 'tram' || tool.id === 'rail') && e.button === 0 && !spaceDown ? moverAt(e.clientX, e.clientY) : null;
     if (hit && tool.id === 'pan') { follow(hit); return; }
     if (e.button === 1 || e.button === 2 || spaceDown || tool.id === 'pan') {
       Report.log('pan', '', true);
@@ -793,7 +820,7 @@
       } else if (drag.kind === 'rect') pending = { a: drag.a, b: c };
       if (pending && drag.kind !== 'erase') updateConfirm();
       drag.b = drag.kind === 'move' ? drag.b : c;
-      if (drag.kind === 'line' && !Economy.creative) {
+      if (drag.kind === 'line' && !Economy.creative && !tool.oneway) {
         const cost = Economy.roadPrice(City.line(drag.a, drag.b), tool.id);
         hint(t(Economy.afford(cost) ? 'priceTag' : 'noMoney', { cost: money(cost), money: money(Economy.money) }), 2500);
       }
@@ -814,6 +841,7 @@
     else if (d.kind === 'line') {
       const item = tool, points = City.line(d.a, d.b);
       if (points.length < 2 && d.hit && !d.hit.done) { follow(d.hit); return; }
+      if (item.oneway) { applyOneway(d.a, d.b); return; }
       const draw = () => {
         const before = state.version, paid = build(() => City.addPath(points, item.id));
         Sim.sync();
@@ -861,6 +889,7 @@
     if (action === 'new') openNewGame();
     if (action === 'save') save();
     if (action === 'load') $('fileInput').click();
+    if (action === 'slots') openSlots();
     if (action === 'events') setEvents(!Emergency.enabled);
     if (action === 'goals') openGoals();
     if (action === 'tutorial') Tutorial.start();
@@ -1231,20 +1260,94 @@
     if (!file) return;
     try {
       if (file.size > 2e7) throw new Error('errBig');
-      const data = JSON.parse(await file.text());
-      City.load(data);
-      Tutorial.stop();
-      if (!state.name) state.name = t('unnamed');
-      hasCity = true;
-      Report.log('load file', `version ${String(data.appVersion || '0.1').slice(0, 20)}, ${City.W}×${City.H}, lots ${state.lots.size}, roads ${state.roads.size}`);
-      afterReplace(t('loaded', { name: state.name }));
-      warnIfOtherVersion(data.appVersion);
-    } catch (err) {
-      const known = ['errApp', 'errFormat', 'errSize', 'errBig'].includes(err.message) ? err.message : 'errData';
-      Report.log('load failed', err instanceof SyntaxError ? 'invalid JSON' : `${err.name}: ${err.message}`.slice(0, 200));
-      hint(t('loadFailed') + t(err instanceof SyntaxError ? 'errJson' : known), 5000);
-    }
+      loadCity(await file.text(), 'file');
+    } catch (err) { hint(loadError(err), 5000); }
   });
+  function loadCity(text, source) {
+    const data = JSON.parse(text);
+    City.load(data);
+    Tutorial.stop();
+    if (!state.name) state.name = t('unnamed');
+    hasCity = true;
+    Report.log('load ' + source, `version ${String(data.appVersion || '0.1').slice(0, 20)}, ${City.W}×${City.H}, lots ${state.lots.size}, roads ${state.roads.size}`);
+    afterReplace(t('loaded', { name: state.name }));
+    warnIfOtherVersion(data.appVersion);
+  }
+  function loadError(err) {
+    const known = ['errApp', 'errFormat', 'errSize', 'errBig'].includes(err.message) ? err.message : 'errData';
+    Report.log('load failed', err instanceof SyntaxError ? 'invalid JSON' : `${err.name}: ${err.message}`.slice(0, 200));
+    return t('loadFailed') + t(err instanceof SyntaxError ? 'errJson' : known);
+  }
+
+  /* --- mentési helyek --- */
+  const slotInfo = () => ({ name: state.name, savedAt: Date.now(), size: `${City.W}×${City.H}`, population: Sim.stats().population, version: APP_VERSION, creative: Economy.creative });
+  const slotStatus = text => { $('slotStatus').textContent = text; };
+  let slotBusy = false;
+  // Egyszerre egy művelet fut; a hiba az ablakban jelenik meg, a játék megy tovább.
+  async function slotAction(name, run) {
+    if (slotBusy) return;
+    slotBusy = true;
+    try {
+      const message = await run();
+      Report.log('save slot', name);
+      if (message) slotStatus(message);
+    } catch (err) {
+      Report.log('save slot failed', `${name}: ${err?.name}: ${err?.message}`.slice(0, 200));
+      slotStatus(t(err?.message === 'slotsFull' ? 'slotsFull' : err?.name === 'QuotaExceededError' ? 'slotNoSpace' : 'slotError', { n: Slots.MAX }));
+    }
+    slotBusy = false;
+    if ($('slotsDialog').open) await renderSlots();
+  }
+  async function renderSlots() {
+    let list = [];
+    try { list = await Slots.list(); } catch (err) {
+      Report.log('save slots unavailable', `${err?.name}: ${err?.message}`.slice(0, 200));
+      slotStatus(t('slotUnavailable'));
+      $('slotNew').disabled = true;
+      $('slotCount').textContent = '';
+      $('slotList').replaceChildren();
+      return;
+    }
+    $('slotNew').disabled = !hasCity || list.length >= Slots.MAX;
+    $('slotCount').textContent = `${list.length}/${Slots.MAX}`;
+    $('slotList').replaceChildren(...list.map(slot => {
+      const row = el('li'), when = new Date(slot.savedAt).toLocaleString(t('locale'), { dateStyle: 'medium', timeStyle: 'short' });
+      // a felülíró, betöltő és törlő gomb második koppintásra hajtja végre a műveletet
+      const button = (icon, key, run) => {
+        const b = el('button', 'mini', { type: 'button', textContent: icon, title: t(key) });
+        b.setAttribute('aria-label', `${t(key)}: ${slot.name}`);
+        let armed = null;
+        b.addEventListener('click', () => {
+          if (armed) { clearTimeout(armed); armed = null; slotAction(key, run); return; }
+          slotStatus(t(key + 'Ask', { name: slot.name }));
+          b.classList.add('armed');
+          b.textContent = t('slotSure');
+          armed = setTimeout(() => { armed = null; b.classList.remove('armed'); b.textContent = icon; }, 5000);
+        });
+        return b;
+      };
+      const text = el('div', 'slotText');
+      text.append(el('b', '', { textContent: slot.name }), el('small', '', { textContent: `${when} · 👥 ${slot.population.toLocaleString(t('locale'))} · ${slot.size} · v${slot.version}${slot.creative ? ' · 🎨' : ''}` }));
+      row.append(text,
+        button('📂', 'slotLoad', async () => {
+          const saved = await Slots.read(slot.id);
+          try { loadCity(saved, 'slot'); } catch (err) { return loadError(err); }
+          $('slotsDialog').close();
+        }),
+        button('💾', 'slotOverwrite', async () => { await Slots.save(slotInfo(), City.saveText(), slot.id); return t('slotSaved'); }),
+        button('🗑️', 'slotDelete', async () => { await Slots.remove(slot.id); return t('slotDeleted'); }));
+      row.children[2].disabled = !hasCity;
+      return row;
+    }));
+    $('slotAuto').textContent = autosaved ? t('slotAuto', { time: autosaved.toLocaleTimeString(t('locale'), { hour: '2-digit', minute: '2-digit' }) }) : hasCity ? t('slotAutoFail') : '';
+  }
+  function openSlots() {
+    slotStatus('');
+    autosave();
+    $('slotsDialog').showModal();
+    renderSlots();
+  }
+  $('slotNew').addEventListener('click', () => slotAction('new', async () => { await Slots.save(slotInfo(), City.saveText()); return t('slotSaved'); }));
 
   $('cityName').addEventListener('input', e => {
     if (!e.target.value.trim()) return; // a városnév nem lehet üres
@@ -1284,6 +1387,8 @@
         'airports / planes': `${Ports.airports.size} / ${Ports.planes.length}`,
         'harbours / ships': `${Ports.harbours.size} / ${Ports.ships.length}, problems: ${[...Ports.airports.keys(), ...Ports.harbours.keys()].map(k => Ports.trouble(k)).filter(Boolean).join(', ') || 'none'}`,
         roundabouts: state.roundabouts.size,
+        'one-way edges / buildings cut off': `${state.oneway.size} / ${Sim.cutOff()}`,
+        overpasses: state.overpasses.size,
         'education index / taken seats': `${Education.index()} / ${Education.stats().map(s => `${s.kind} ${s.taken}/${s.seats}`).join(', ')}`,
         'bridge edges': [...state.roads.keys(), ...state.rails].filter(City.wet).length,
         'zoned squares': count(state.zones.values()),

@@ -443,7 +443,7 @@ const Renderer = (() => {
           const [dx, dy] = DIRS[d], ox = side > 0 ? x : x - dx, oy = side > 0 ? y : y - dy;
           if (!inside(ox, oy) || !inside(ox + dx, oy + dy)) continue;
           const type = state.roads.get(edgeKey(ox, oy, d));
-          if (!type) continue;
+          if (!type || !City.allows(edgeKey(ox, oy, d), side > 0 ? idx(ox + dx, oy + dy) : idx(ox, oy))) continue;   // innen nem érkezhet jármű
           const len = Math.hypot(dx, dy), ux = dx * side / len, uy = dy * side / len, off = ROADS[type].width / 2 + 2;
           // a jelzőfej az érkezők jobb oldalán, a megállási vonalnál áll
           const px = cx + ux * 9 + uy * off, py = cy + uy * 9 - ux * off;
@@ -832,8 +832,10 @@ const Renderer = (() => {
     ctx.globalAlpha = 1;
   }
 
-  function movers(ctx, dark, followed, z, x0, y0, x1, y1) {
+  // pick: melyik mozgók kerüljenek sorra (felüljárónál előbb az alsó, majd a felső szint)
+  function movers(ctx, dark, followed, z, x0, y0, x1, y1, pick) {
     for (const m of Sim.movers) {
+      if (pick && !pick(m)) continue;
       const cx = m.x / CELL, cy = m.y / CELL;
       if (cx < x0 - 2 || cx > x1 + 2 || cy < y0 - 2 || cy > y1 + 2) continue;
       if (m.kind === 'walk' || m.kind === 'bike') {
@@ -870,7 +872,9 @@ const Renderer = (() => {
         ctx.beginPath(); ctx.arc(m.x, m.y, m.kind === 'tram' ? 20 : 12 + Math.sin(performance.now() / 200), 0, Math.PI * 2); ctx.stroke();
       }
     }
-    // helyszínen álló szolgálati járművek
+  }
+  // helyszínen álló szolgálati járművek
+  function parkedUnits(ctx) {
     for (const u of Emergency.onScene()) {
       vehicle(ctx, u.x, u.y, u.angle, u.body, u.color);
       siren(ctx, u.x, u.y, u.angle, u.siren);
@@ -1007,7 +1011,7 @@ const Renderer = (() => {
       const side = (x + y) % 2 ? 1 : -1, off = ROADS[type].width / 2 + 2.5;
       lamps.push([(x + .5) * CELL + dx * CELL / 2 - dy / len * off * side, (y + .5) * CELL + dy * CELL / 2 + dx / len * off * side]);
     }
-    return (nodesCache = { arms, junctions: [...arms].filter(([, a]) => a.length > 2 && !a.some(q => q[2] === 'highway')), lamps });
+    return (nodesCache = { arms, junctions: [...arms].filter(([n, a]) => a.length > 2 && !state.overpasses.has(n) && !a.some(q => q[2] === 'highway')), lamps });
   }
   function zebras(ctx, x0, y0, x1, y1) {
     ctx.beginPath();
@@ -1181,11 +1185,13 @@ const Renderer = (() => {
       stroke(ctx, roads.highway, 2.2, C.green, null, 'butt');
       if (z > 1) roads.highway.forEach(r => arrows(ctx, r));
     }
+    if (z > .55) oneWays(ctx, z, x0, y0, x1, y1);
     if (z > .9) zebras(ctx, x0, y0, x1, y1);
     if (z > .4) roadCondition(ctx, x0, y0, x1, y1);
     roundabouts(ctx, z);
     tramTracks(ctx, z);
     railways(ctx, z);
+    for (const node of state.overpasses.keys()) { const x = node % W, y = node / W | 0; if (x >= x0 - 1 && x <= x1 + 1 && y >= y0 - 1 && y <= y1 + 1) overpass(ctx, z, node); }
     if (z > .7) scenery(ctx, x0, y0, x1, y1, z);
     ruins(ctx);
 
@@ -1345,10 +1351,22 @@ const Renderer = (() => {
     if (followed) routeLine(ctx, followed);
     overlay(ctx, layer, x0, y0, x1, y1, z);
     fires(ctx);
-    if (z > .4) movers(ctx, dark, followed, z, x0, y0, x1, y1);
+    const decks = state.overpasses.size && z > .4 ? decksIn(x0, y0, x1, y1) : [];
+    if (decks.length) {
+      const upper = m => isUpper(m, decks), lower = m => !upper(m);
+      movers(ctx, dark, followed, z, x0, y0, x1, y1, lower);
+      trams(ctx, z, dark, x0, y0, x1, y1, lower);
+      trains(ctx, z, dark);
+      coverDecks(ctx, decks, followed);
+      movers(ctx, dark, followed, z, x0, y0, x1, y1, upper);
+      trams(ctx, z, dark, x0, y0, x1, y1, upper);
+    } else if (z > .4) movers(ctx, dark, followed, z, x0, y0, x1, y1);
+    if (z > .4) parkedUnits(ctx);
     if (z > .55) lights(ctx, z, x0, y0, x1, y1);
-    trams(ctx, z, dark, x0, y0, x1, y1);
-    trains(ctx, z, dark);
+    if (!decks.length) {
+      trams(ctx, z, dark, x0, y0, x1, y1);
+      trains(ctx, z, dark);
+    }
     if (z > .3) tramStops(ctx);
     transit(ctx, z, lineDraft, !!lineDraft);
     if (layer === 'metro' || deep) underground(ctx, z, x0, y0, x1, y1);
@@ -1436,6 +1454,111 @@ const Renderer = (() => {
     }
   }
 
+  /* --- egyirányú utak --- */
+  // A középvonal eltűnik, helyette minden második mezőn nyíl mutatja a menetirányt.
+  function oneWays(ctx, z, x0, y0, x1, y1) {
+    if (!state.oneway.size) return;
+    const covers = new Map(), head = new Path2D();
+    for (const [key, way] of state.oneway) {
+      const i = key >> 2, x = i % City.W, y = i / City.W | 0;
+      if (x < x0 - 1 || x > x1 + 1 || y < y0 - 1 || y > y1 + 1) continue;
+      const [dx, dy] = DIRS[key & 3], len = Math.hypot(dx, dy), ux = dx / len, uy = dy / len, type = state.roads.get(key);
+      const ax = (x + .5) * CELL, ay = (y + .5) * CELL, l = len * CELL;
+      if (type !== 'street') {
+        if (!covers.has(type)) covers.set(type, new Path2D());
+        covers.get(type).moveTo(ax, ay); covers.get(type).lineTo(ax + ux * l, ay + uy * l);
+      }
+      if (((key & 3) === 2 ? y : x) % 2) continue;
+      const s = way ? -1 : 1, mx = ax + ux * l / 2, my = ay + uy * l / 2, vx = ux * s, vy = uy * s;
+      head.moveTo(mx - vx * 4.5, my - vy * 4.5); head.lineTo(mx + vx * 3.5, my + vy * 3.5);
+      head.moveTo(mx + vx * .8 - vy * 2.4, my + vy * .8 + vx * 2.4); head.lineTo(mx + vx * 3.6, my + vy * 3.6); head.lineTo(mx + vx * .8 + vy * 2.4, my + vy * .8 - vx * 2.4);
+    }
+    ctx.lineCap = 'butt'; ctx.lineJoin = 'round'; ctx.lineWidth = 3;
+    for (const [type, path] of covers) { ctx.strokeStyle = C[type]; ctx.stroke(path); }
+    if (z < .8) return;
+    ctx.lineCap = 'round'; ctx.lineWidth = 1.25; ctx.strokeStyle = darkNow > .5 ? '#c9d2e0' : '#64748b';
+    ctx.stroke(head);
+  }
+
+  /* --- felüljárók --- */
+  // A felső út iránya, a két oldali szakasza és a pályalemez fél hossza.
+  function deckOf(node) {
+    const axis = state.overpasses.get(node), arms = City.armsAt(node), upper = arms.filter(a => a.d === axis), widthOf = a => a.type === 'rail' ? 11 : ROADS[a.type].width;
+    const under = Math.max(...arms.filter(a => a.d !== axis).map(widthOf)), [x, y] = Sim.center(node);
+    return { x, y, axis, upper, half: under / 2 + 6, width: Math.max(...upper.map(widthOf)) };
+  }
+  const seesDeck = (m, d) => Math.abs(m.x - d.x) < 40 && Math.abs(m.y - d.y) < 40;
+  function overpass(ctx, z, node) {
+    const d = deckOf(node), { half, width } = d, w = width / 2;
+    ctx.save();
+    ctx.translate(d.x, d.y);
+    if (d.axis === 2) ctx.rotate(Math.PI / 2);             // innentől a felső út vízszintes (+x)
+    // árnyék az alsó úton
+    ctx.save();
+    if (d.axis === 2) ctx.translate(3, -3.5); else ctx.translate(3, 3.5);
+    ctx.fillStyle = 'rgba(15,23,42,.3)'; ctx.fillRect(-half, -w - 2.4, half * 2, width + 4.8);
+    ctx.restore();
+    rect(ctx, -half, -w - 2.4, half * 2, width + 4.8, tone('#9aa0aa'));
+    d.upper.sort((a, b) => a.key - b.key).forEach((arm, n) => {     // a két oldal eltérő típusú is lehet
+      const t = arm.type, from = n ? 0 : -half, full = ROADS[t].width, way = state.oneway.get(arm.key);
+      rect(ctx, from - n * .5, -full / 2, half + n * .5, full, C[t]);   // kis átfedés, hogy ne látsszon illesztés
+      if (state.snow > .05) rect(ctx, from, -full / 2, half, full, `rgba(245,249,255,${.5 * state.snow})`);
+      const line = (v, lw, color, dash) => { ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.lineCap = 'butt'; ctx.setLineDash(dash || []); ctx.beginPath(); ctx.moveTo(from, v); ctx.lineTo(from + half, v); ctx.stroke(); ctx.setLineDash([]); };
+      if (z > .55) {
+        if (t === 'highway') { line(0, 5, C.median); line(0, 2.2, C.green); }
+        if (t === 'multilane') for (const v of [-5, 5]) line(v, 1, C.laneMark, [6, 6]);
+        if (way === undefined) {
+          if (t === 'multilane') line(0, 1.8, C.laneLine);
+          if (t === 'main') line(0, 1.2, C.mainMark);
+          if (t === 'big') line(0, .9, C.bigMark, [7, 6]);
+          if (t === 'side') line(0, .5, C.bigMark, [4, 6]);
+        }
+      }
+      if (state.trams.has(arm.key)) for (const v of [Sim.LANES[t][0], -Sim.LANES[t][0]]) {
+        line(v, 2.6, darkNow > .5 ? 'rgba(170,184,204,.55)' : 'rgba(84,94,110,.75)');
+        line(v, 1.5, darkNow > .5 ? '#3a4454' : '#dfe3e8');
+      }
+    });
+    // korlát és hídfők
+    for (const s of [-1, 1]) {
+      rect(ctx, -half, s * (w + 1.7) - .7, half * 2, 1.4, tone('#e2e5ea'));
+      if (z > .8) for (let u = -half + 1; u < half; u += 4) rect(ctx, u, s * (w + 1.7) - .7, .7, 1.4, tone('#6b7280'));
+      rect(ctx, s * half - .8, -w - 2.4, 1.6, width + 4.8, 'rgba(30,41,59,.28)');
+    }
+    ctx.restore();
+  }
+  // Felül halad-e a mozgó egy felüljárón? (ott nem lehet kanyarodni, az iránya elárulja a szintet)
+  function decksIn(x0, y0, x1, y1) {
+    const out = [];
+    for (const node of state.overpasses.keys()) {
+      const x = node % City.W, y = node / City.W | 0;
+      if (x >= x0 - 2 && x <= x1 + 2 && y >= y0 - 2 && y <= y1 + 2) out.push(deckOf(node));
+    }
+    return out;
+  }
+  const isUpper = (m, decks) => decks.some(d => seesDeck(m, d) && (Math.abs(Math.cos(m.angle)) > .7) === (d.axis === 0));
+  // Az alsó forgalom fölé visszakerül a pályalemezek alaprétegbe festett képe.
+  function coverDecks(ctx, decks, followed) {
+    if (!base.blit) return;
+    const clip = new Path2D();
+    for (const d of decks) {
+      const u = d.half + .8, v = d.width / 2 + 2.4;
+      if (d.axis === 0) clip.rect(d.x - u, d.y - v, u * 2, v * 2); else clip.rect(d.x - v, d.y - u, v * 2, u * 2);
+    }
+    ctx.save();
+    ctx.clip(clip);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(base.canvas, ...base.blit);
+    ctx.restore();
+    const over = followed && followed.pts.some((p, n) => {
+      const q = followed.pts[n + 1];
+      return q && decks.some(d => Math.hypot(q.x - d.x, q.y - d.y) < 26 && Math.hypot(p.x - d.x, p.y - d.y) < 30 && (Math.abs(q.x - p.x) > Math.abs(q.y - p.y)) === (d.axis === 0));
+    });
+    if (over) routeLine(ctx, followed);
+    ctx.restore();
+  }
+
   /* --- villamos és metró --- */
   let tramCache = null, tramVersion = -1;
   function tramPaths() {
@@ -1468,9 +1591,9 @@ const Renderer = (() => {
     if (z <= .8) return;
     ctx.strokeStyle = darkNow > .5 ? '#3a4454' : '#dfe3e8'; ctx.lineWidth = 1.5; ctx.stroke(path);
   }
-  function trams(ctx, z, dark, x0, y0, x1, y1) {
+  function trams(ctx, z, dark, x0, y0, x1, y1, pick) {
     for (const v of Lines.trams) {
-      if (v.inDepot) continue;
+      if (v.inDepot || (pick && !pick(v.mover || v))) continue;
       const p = v.mover || v, cx = p.x / CELL, cy = p.y / CELL;
       if (cx < x0 - 2 || cx > x1 + 2 || cy < y0 - 2 || cy > y1 + 2) continue;
       if (z < .4) { circle(ctx, p.x, p.y, 7, v.color); continue; }
@@ -1781,8 +1904,8 @@ const Renderer = (() => {
         let free = true;
         for (let k = Math.ceil(t - half - .4); k <= Math.floor(t + half + .4) && free; k++)
           free = !crossed(x + dx * k, y + dy * k, r.d);
-        // a körforgalom szélesebb, a felirat azt is kerülje el
-        if (state.roundabouts.size) for (let k = Math.ceil(t - half - 1); k <= Math.floor(t + half + 1) && free; k++) free = !state.roundabouts.has(idx(x + dx * k, y + dy * k));
+        // a körforgalom és a felüljáró szélesebb, a felirat azt is kerülje el
+        if (state.roundabouts.size || state.overpasses.size) for (let k = Math.ceil(t - half - 1); k <= Math.floor(t + half + 1) && free; k++) { const n = idx(x + dx * k, y + dy * k); free = !state.roundabouts.has(n) && !state.overpasses.has(n); }
         if (free) return t / r.n;
       }
     return null;
@@ -1916,13 +2039,23 @@ const Renderer = (() => {
     ctx.save();
     ctx.globalAlpha = .65;
     if (p.kind === 'line') {
+      const pts = p.points || City.line(p.a, p.b);
       ctx.beginPath();
-      ctx.moveTo((p.a.x + .5) * CELL, (p.a.y + .5) * CELL);
-      for (const [x, y] of City.line(p.a, p.b)) ctx.lineTo((x + .5) * CELL, (y + .5) * CELL);
+      for (const [x, y] of pts) ctx.lineTo((x + .5) * CELL, (y + .5) * CELL);
       ctx.lineCap = ctx.lineJoin = 'round';
       ctx.lineWidth = p.width;
       ctx.strokeStyle = '#1a73e8';
       ctx.stroke();
+      if (p.points && pts.length > 1) {                 // egyirányúsítás: fehér nyilak a húzás irányába
+        ctx.globalAlpha = 1; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (let n = 1; n < pts.length; n++) {
+          const [ax, ay] = pts[n - 1], [bx, by] = pts[n], len = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / len, uy = (by - ay) / len;
+          const mx = ((ax + bx) / 2 + .5) * CELL, my = ((ay + by) / 2 + .5) * CELL;
+          ctx.moveTo(mx - ux * 2 - uy * 3, my - uy * 2 + ux * 3); ctx.lineTo(mx + ux * 2, my + uy * 2); ctx.lineTo(mx - ux * 2 + uy * 3, my - uy * 2 - ux * 3);
+        }
+        ctx.stroke();
+      }
     } else {
       const x = Math.min(p.a.x, p.b.x) * CELL, y = Math.min(p.a.y, p.b.y) * CELL;
       const w = (Math.abs(p.a.x - p.b.x) + 1) * CELL, h = (Math.abs(p.a.y - p.b.y) + 1) * CELL;

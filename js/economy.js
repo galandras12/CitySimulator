@@ -27,7 +27,7 @@ const Economy = (() => {
   const FREE_CITIZENS = 200, PER_CITIZEN = 8;
   // ekkora városban telnek meg teljesen a látványosságok, illetve a saját cégek
   const SIGHT_CROWD = 1200, SHOP_CROWD = 500, FARE_CROWD = 800, PORT_CROWD = 1500;
-  const ZONE = 50, STOP = 300, LIGHT = 1500, BUS = 60, ROUNDABOUT = 5000;
+  const ZONE = 50, STOP = 300, LIGHT = 1500, BUS = 60, ROUNDABOUT = 5000, OVERPASS = 8000, ONEWAY = 20;
   const DEFAULT_TAX = 9;
 
   const fresh = () => ({ creative: false, money: START, loan: 0, tax: { res: DEFAULT_TAX, com: DEFAULT_TAX, ind: DEFAULT_TAX } });
@@ -64,6 +64,8 @@ const Economy = (() => {
     for (const key of state.tunnels) if (!before.tunnels.has(key)) cost += TUNNEL[0];
     for (const i of state.tramStops) if (!before.tramStops.has(i)) cost += TRAM_STOP;
     for (const i of state.roundabouts) if (!before.roundabouts.has(i)) cost += ROUNDABOUT;
+    for (const i of state.overpasses.keys()) if (!before.overpasses.has(i)) cost += OVERPASS;
+    for (const [key, way] of state.oneway) if (before.oneway.get(key) !== way) cost += ONEWAY;
     for (const [i, type] of state.zones) if (before.zones.get(i) !== type) cost += ZONE;
     for (const [i, s] of state.structures) if (before.structures.get(i) !== s) cost += BUILD[s.kind][0];
     for (const i of state.stops) if (!before.stops.has(i)) cost += STOP;
@@ -88,7 +90,7 @@ const Economy = (() => {
   }
   const zonePrice = cells => cells * ZONE;
   const upkeep = id => BUILD[id]?.[1] ?? 0;
-  const itemPrice = id => BUILD[id]?.[0] ?? { stop: STOP, tramStop: TRAM_STOP, roundabout: ROUNDABOUT }[id] ?? LIGHT;
+  const itemPrice = id => BUILD[id]?.[0] ?? { stop: STOP, tramStop: TRAM_STOP, roundabout: ROUNDABOUT, overpass: OVERPASS }[id] ?? LIGHT;
 
   const afford = cost => creative() || cost <= 0 || eco().money >= cost;
   // false, ha nincs rá pénz; egyébként levonja.
@@ -149,7 +151,7 @@ const Economy = (() => {
     for (const [key, type] of state.roads) if (!state.fixed.has(key)) roads += ROAD[type][1] * span(key);
     for (const key of state.rails) roads += RAIL[1] * span(key);
     for (const key of state.trams) roads += TRAM[1] * span(key);
-    roads += state.tunnels.size * TUNNEL[1] + state.tramStops.size * 12 + state.roundabouts.size * 30;
+    roads += state.tunnels.size * TUNNEL[1] + state.tramStops.size * 12 + state.roundabouts.size * 30 + state.overpasses.size * 60;
     roads += state.paths.size * ROAD.walk[1] + state.lights.size * 20 + state.stops.size * 10;
     for (const s of state.structures.values()) buildings += BUILD[s.kind][1];
     const expense = { roads, buildings, city: Math.max(0, population - FREE_CITIZENS) * PER_CITIZEN, buses: state.lines.reduce((n, l) => n + l.buses, 0) * BUS, interest: e.loan * INTEREST };
