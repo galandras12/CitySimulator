@@ -39,6 +39,7 @@ const City = (() => {
     bakery: [2, 2], cafe: [2, 2], market: [4, 3], fuel: [3, 2], hotel: [3, 3], office: [3, 3],
     playground: [2, 2], fountain: [2, 2], museum: [4, 3], church: [3, 4], stadium: [6, 5], zoo: [6, 5],
     tramDepot: [4, 3], metro: [2, 2], kindergarten: [2, 2], highSchool: [4, 3], library: [2, 2],
+    airportSmall: [8, 4], airport: [12, 7], port: [5, 3], cargoPort: [6, 4],
   };
   // Saját céges épületek: munkahely, havi bevétel (teli állománynál), üzlet-e
   const COMPANIES = {
@@ -50,7 +51,7 @@ const City = (() => {
     playground: { draw: .03, ticket: 0 }, fountain: { draw: .05, ticket: 0 }, museum: { draw: .18, ticket: 900 },
     church: { draw: .08, ticket: 0 }, stadium: { draw: .35, ticket: 3500 }, zoo: { draw: .3, ticket: 2800 },
   };
-  const PLACEMENT = { hydro: 'river', pumpRiver: 'bank', treatmentRiver: 'bank', trainStation: 'rail', cargoTerminal: 'rail', tramDepot: 'tram' };
+  const PLACEMENT = { hydro: 'river', pumpRiver: 'bank', treatmentRiver: 'bank', trainStation: 'rail', cargoTerminal: 'rail', tramDepot: 'tram', port: 'shore', cargoPort: 'shore' };
   const STRUCTURE_KEYS = Object.keys(STRUCTURES);
 
   const state = {
@@ -381,21 +382,54 @@ const City = (() => {
         if (inside(x + dx, y + dy) && state.terrain[idx(x + dx, y + dy)] === TERRAIN.WATER) return true;
     return false;
   };
+  // Mezőnkénti foglaltság bájttömbökben; csak a térkép változásakor számolódik újra.
+  let maskCache = null, maskVersion = -1;
+  function masks() {
+    if (maskVersion === state.version && maskCache.n === W * H) return maskCache;
+    const n = W * H, road = new Uint8Array(n), taken = new Uint8Array(n), rail = new Uint8Array(n), tram = new Uint8Array(n), struct = new Uint8Array(n);
+    const paint = (keys, ...targets) => {
+      for (const key of keys) {
+        const i = key >> 2, [dx, dy] = DIRS[key & 3], j = i + dx + dy * W;
+        for (const m of targets) m[i] = m[j] = 1;
+      }
+    };
+    paint(state.roads.keys(), taken);
+    paint(state.paths, taken);
+    paint(state.rails, taken, rail);
+    paint(state.trams, tram);
+    // road: az a (száraz) mező, amelyre épület nézhet; autópálya nem
+    for (const [key, type] of state.roads) if (type !== 'highway') paint([key], road);
+    for (let i = 0; i < n; i++) if (road[i] && state.terrain[i] === TERRAIN.WATER) road[i] = 0;
+    for (const s of state.structures.values()) for (const i of Lots.cellsOf(s, W)) struct[i] = 1;
+    maskVersion = state.version;
+    return (maskCache = { n, road, taken, rail, tram, struct });
+  }
   const hasWater = () => state.terrain.includes(TERRAIN.WATER);
 
   // Épület elhelyezése a kattintott mezőnél; false, ha nincs hozzá megfelelő hely.
+  // shore: utca mellé, hátoldalával a vízre nézve; a hátsó része a víz fölé nyúlhat (rakpart).
   // road: utca mellé; bank: utca mellé, vízpartra (ha van víz a térképen); river: a folyó fölé.
   // Hova férne el az épület a kattintott mező körül? { spot, occupied, reason }
+  // Az utcai sor száraz, a hátsó fal mögötti mezők többsége és középen a mélyebb víz is szabad.
+  function fitsShore(s, wet, total) {
+    if (wet > total * .6) return false;
+    const [fx, fy] = Lots.FRONT[s.dir], { struct } = masks();
+    const water = (x, y) => inside(x, y) && state.terrain[idx(x, y)] === TERRAIN.WATER && !struct[idx(x, y)];
+    if (Lots.frontCells(s).some(([x, y]) => state.terrain[idx(x, y)] === TERRAIN.WATER)) return false;
+    const deep = s.dir < 2 ? s.h : s.w, behind = Lots.frontCells(s).map(([x, y]) => [x - fx * deep, y - fy * deep]), n = behind.length;
+    const mid = behind.slice((n - 1) >> 1, (n >> 1) + 1);
+    return behind.filter(([x, y]) => water(x, y)).length >= Math.ceil(n * .6) && mid.every(([x, y]) => water(x, y) && water(x - fx, y - fy));
+  }
+  let built = new Map(), builtVersion = -1;
   function planStructure(kind, cell) {
     const [along, deep] = STRUCTURES[kind], rule = PLACEMENT[kind] || 'road';
-    const roadCells = nodesOf(state.roads.keys(), k => state.roads.get(k) !== 'highway');
-    for (const i of roadCells) if (state.terrain[i] === TERRAIN.WATER) roadCells.delete(i);
-    const railCells = nodesOf(state.rails), tramCells = rule === 'tram' ? nodesOf(state.trams) : null;
-    const taken = nodesOf(state.roads.keys());
-    for (const i of nodesOf(state.paths)) taken.add(i); for (const i of nodesOf(state.rails)) taken.add(i);
+    const { road, taken, rail, tram, struct } = masks();
     derived();
-    const built = new Map();
-    for (const l of state.lots.values()) for (const i of Lots.cellsOf(l, W)) built.set(i, l);
+    if (builtVersion !== state.version) {
+      builtVersion = state.version;
+      built = new Map();
+      for (const l of state.lots.values()) for (const i of Lots.cellsOf(l, W)) built.set(i, l);
+    }
     let best = null, bestCount = Infinity;
     for (let dir = 0; dir < (rule === 'river' ? 2 : 4); dir++) {
       const [fx, fy] = Lots.FRONT[dir];
@@ -407,15 +441,15 @@ const City = (() => {
           const s = { kind, x: cell.x - ox, y: cell.y - oy, w, h, dir: rule === 'river' ? (dir ? 2 : 0) : dir };
           if (s.x < 0 || s.y < 0 || s.x + w > W || s.y + h > H) continue;
           const cells = Lots.cellsOf(s, W);
-          if (!cells.every(i => !taken.has(i) && structureAt(i % W, (i / W) | 0) === null)) continue;
+          if (!cells.every(i => !taken[i] && !struct[i])) continue;
           const wet = cells.filter(i => state.terrain[i] === TERRAIN.WATER).length;
           if (rule === 'river') {
             if (wet < cells.length / 2) continue;
           } else {
-            if (wet) continue;
-            if (!Lots.frontCells(s).every(([x, y]) => inside(x + fx, y + fy) && roadCells.has(idx(x + fx, y + fy)))) continue;
-            if (rule === 'tram' && !Lots.frontCells(s).every(([x, y]) => tramCells.has(idx(x + fx, y + fy)))) continue;
-            if (rule === 'rail' && !cells.some(i => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => inside(i % W + dx, (i / W | 0) + dy) && railCells.has(idx(i % W + dx, (i / W | 0) + dy))))) continue;
+            if (rule === 'shore' ? !fitsShore(s, wet, cells.length) : wet) continue;
+            if (!Lots.frontCells(s).every(([x, y]) => inside(x + fx, y + fy) && road[idx(x + fx, y + fy)])) continue;
+            if (rule === 'tram' && !Lots.frontCells(s).every(([x, y]) => tram[idx(x + fx, y + fy)])) continue;
+            if (rule === 'rail' && !cells.some(i => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => inside(i % W + dx, (i / W | 0) + dy) && rail[idx(i % W + dx, (i / W | 0) + dy)]))) continue;
             if (rule === 'bank' && hasWater() && !cells.some(i => nearWater(i % W, (i / W) | 0, 3))) continue;
           }
           // a szabad hely az első; különben az, amelyik a legkevesebb épületet érinti
@@ -423,7 +457,7 @@ const City = (() => {
           if (count < bestCount) { best = s; bestCount = count; }
         }
     }
-    const reason = rule === 'river' ? 'needRiver' : rule === 'bank' ? 'needBank' : rule === 'rail' ? 'needRail' : rule === 'tram' ? 'needTram' : 'needRoom';
+    const reason = rule === 'river' ? 'needRiver' : rule === 'bank' ? 'needBank' : rule === 'rail' ? 'needRail' : rule === 'tram' ? 'needTram' : rule === 'shore' ? (hasWater() ? 'needShore' : 'needSea') : 'needRoom';
     if (best) return { spot: best, occupied: bestCount, reason: null };
     // nem fér el: a kattintott mező köré rajzolt, piros körvonalhoz
     const x = Math.max(0, Math.min(W - along, cell.x - (along >> 1))), y = Math.max(0, Math.min(H - deep, cell.y - (deep >> 1)));
@@ -504,12 +538,9 @@ const City = (() => {
   function derived() {
     if (cacheVersion === state.version) return cache;
     // Telek csak közvetlenül utcára nézve jöhet létre (autópálya nem számít).
-    const roadCells = nodesOf(state.roads.keys(), k => state.roads.get(k) !== 'highway');
-    for (const i of roadCells) if (state.terrain[i] === TERRAIN.WATER) roadCells.delete(i);
-    const blocked = nodesOf(state.roads.keys());
-    for (const i of nodesOf(state.paths)) blocked.add(i); for (const i of nodesOf(state.rails)) blocked.add(i);
-    for (const s of state.structures.values()) for (const i of Lots.cellsOf(s, W)) blocked.add(i);
-    Lots.update({ W, H, lots: state.lots, zones: state.zones, roadCells, blocked });
+    const { road, taken, struct } = masks(), blocked = taken.slice();
+    for (let i = 0; i < blocked.length; i++) blocked[i] |= struct[i];
+    Lots.update({ W, H, lots: state.lots, zones: state.zones, roadCells: road, blocked });
     let meters = 0;
     for (const key of state.roads.keys()) meters += METERS_PER_CELL * (key & 1 ? Math.SQRT2 : 1);
     cache = { meters };
@@ -567,11 +598,11 @@ const City = (() => {
     blob(W * 0.25, H * 0.28, 7, TERRAIN.WATER);
   }
 
-  function serialize() {
+  // A térkép: csak építéskor változik.
+  function layout() {
     derived();
     return {
-      app: 'CitySimulator', format: 1, appVersion: APP_VERSION, savedAt: new Date().toISOString(),
-      name: state.name, streetLang: state.streetLang, width: W, height: H, time: Math.round(state.time),
+      width: W, height: H,
       terrain: rle(state.terrain),
       zones: [...state.zones].map(([i, t]) => [i, ZONE_KEYS.indexOf(t)]),
       lots: [...state.lots.values()].map(l => [l.x, l.y, l.w, l.h, l.dir]),
@@ -579,17 +610,32 @@ const City = (() => {
       paths: [...state.paths],
       rails: [...state.rails],
       trams: [...state.trams], tramStops: [...state.tramStops], tunnels: [...state.tunnels], roundabouts: [...state.roundabouts],
-      education: [...state.education].filter(([k]) => state.lots.has(k)).map(([k, v]) => [k, Math.round(v)]),
       fixed: [...state.fixed],
-      structures: [...state.structures.values()].map(s => [STRUCTURE_KEYS.indexOf(s.kind), s.x, s.y, s.w, s.h, s.dir, s.graves || 0, s.name || '']),
       stops: [...state.stops],
       lights: [...state.lights],
+    };
+  }
+  // A folyamatosan változó adatok.
+  function progress() {
+    return {
+      app: 'CitySimulator', format: 1, appVersion: APP_VERSION, savedAt: new Date().toISOString(),
+      name: state.name, streetLang: state.streetLang, time: Math.round(state.time),
+      education: [...state.education].filter(([k]) => state.lots.has(k)).map(([k, v]) => [k, Math.round(v)]),
+      structures: [...state.structures.values()].map(s => [STRUCTURE_KEYS.indexOf(s.kind), s.x, s.y, s.w, s.h, s.dir, s.graves || 0, s.name || '']),
       month: state.month, snow: Math.round(state.snow * 100) / 100, potholes: [...state.potholes],
       lines: state.lines.map(l => [l.buses, ...l.stops]),
       economy: state.economy,
       levels: [...state.levels].filter(([k]) => state.lots.has(k)),
       goals: state.goals ? [...state.goals] : undefined,
     };
+  }
+
+  const serialize = () => ({ ...progress(), ...layout() });
+  // A mentés szövege; a térkép részét megjegyzi, így az automatikus mentés nagy városban sem akaszt meg.
+  let layoutText = '', layoutVersion = -1;
+  function saveText() {
+    if (layoutVersion !== state.version) { layoutText = JSON.stringify(layout()); layoutVersion = state.version; }
+    return JSON.stringify(progress()).slice(0, -1) + ',' + layoutText.slice(1);
   }
 
   function rle(arr) {
@@ -646,7 +692,7 @@ const City = (() => {
     const fixed = new Set(list(data.fixed).map(validEdge));
     const structures = new Map(list(data.structures).map(([k, x, y, sw, sh, dir, graves, name]) => {
       const kind = STRUCTURE_KEYS[k];
-      const ok = kind && [x, y, sw, sh, dir].every(Number.isInteger) && x >= 0 && y >= 0 && sw >= 1 && sh >= 1 && sw <= 6 && sh <= 6 &&
+      const ok = kind && [x, y, sw, sh, dir].every(Number.isInteger) && x >= 0 && y >= 0 && sw >= 1 && sh >= 1 && sw <= 12 && sh <= 12 &&
         x + sw <= w && y + sh <= h && dir >= 0 && dir <= 3;
       if (!ok) fail('errData');
       const s = { kind, x, y, w: sw, h: sh, dir, graves: Math.max(0, Math.min(999, graves | 0)) };
@@ -700,10 +746,10 @@ const City = (() => {
 
   return {
     get W() { return W; }, get H() { return H; }, SIZES, CELL, METERS_PER_CELL, DIRS, ROADS, ROAD_KEYS, ZONES, TERRAIN, state,
-    inside, idx, edgeKey, line, addPath, addZone, residentsOf, jobsOf, nearWater, lotsOn, areaCells, pathCells, zoneInfo, planStructure, edgeBetween, erase, hash, derived,
+    inside, idx, edgeKey, line, addPath, addZone, residentsOf, jobsOf, nearWater, lotsOn, areaCells, pathCells, zoneInfo, planStructure, structureMask: () => masks().struct, edgeBetween, erase, hash, derived,
     STRUCTURES, PLACEMENT, COMPANIES, SIGHTS, wet, structureAt, placeStructure, toggleLight, roundaboutSpot, toggleRoundabout, calmShare, eraseTunnel, addTramStop, junctions, addStop, addLine, changeLine,
     begin, commit, cancel, undo, redo, nodesOf,
     canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0,
-    reset, serialize, load,
+    reset, serialize, saveText, load,
   };
 })();

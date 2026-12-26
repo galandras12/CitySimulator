@@ -25,13 +25,13 @@ const Transit = (() => {
   // A legközelebbi szabad taxi érte megy az utasnak, majd elviszi a céljához.
   function taxi(person, dest, type) {
     const from = Sim.accessNode(person.place), to = Sim.accessNode(dest);
-    if (from === null || to === null || !Sim.findRoute(from, to)) return false;
+    if (from === null || to === null || !Sim.reachable(from, to)) return false;
     const stands = [...state.structures].filter(([k, s]) => s.kind === 'taxi' && Sim.accessNode(k) !== null)
       .sort(([a], [b]) => dist(Sim.accessNode(a), from) - dist(Sim.accessNode(b), from));
     for (const [key] of stands) {
       const cab = fleet(key).find(c => !c.busy);
       const home = Sim.accessNode(key);
-      if (!cab || !Sim.findRoute(home, from)) continue;
+      if (!cab || !Sim.reachable(home, from)) continue;
       const stand = Sim.buildings.get(key), pickup = Sim.buildings.get(person.place), drop = Sim.buildings.get(dest);
       const back = () => {
         const mover = Sim.launch({ kind: 'taxi', body: 'taxi', color: '#ffca28', from: to, to: home, endPos: stand.mouth, label: ['fromFare', 'toStand'] });

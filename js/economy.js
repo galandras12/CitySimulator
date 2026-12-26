@@ -21,11 +21,12 @@ const Economy = (() => {
     fireSmall: [10000, 300], fireBig: [28000, 800], crematorium: [9000, 150], cemetery: [15000, 200], roadDepot: [14000, 350],
     garden: [3000, 40], school: [16000, 450], university: [60000, 1500],
     kindergarten: [7000, 180], highSchool: [26000, 700], library: [9000, 160], tramDepot: [22000, 400], metro: [45000, 550],
+    airportSmall: [90000, 1900], airport: [260000, 5600], port: [60000, 1000], cargoPort: [95000, 1700],
   };
   // városi alapszolgáltatások: ennyi lakosig ingyenes, fölötte fejenként ennyibe kerül havonta
   const FREE_CITIZENS = 200, PER_CITIZEN = 8;
   // ekkora városban telnek meg teljesen a látványosságok, illetve a saját cégek
-  const SIGHT_CROWD = 1200, SHOP_CROWD = 500, FARE_CROWD = 800;
+  const SIGHT_CROWD = 1200, SHOP_CROWD = 500, FARE_CROWD = 800, PORT_CROWD = 1500;
   const ZONE = 50, STOP = 300, LIGHT = 1500, BUS = 60, ROUNDABOUT = 5000;
   const DEFAULT_TAX = 9;
 
@@ -142,6 +143,7 @@ const Economy = (() => {
       sights: tickets * Math.min(1, population / SIGHT_CROWD),
       rail: Rail.income(),
       fares: Lines.income() * Math.min(1, population / FARE_CROWD),
+      ports: Ports.income() * Math.min(1, population / PORT_CROWD),
     };
     let roads = 0, buildings = 0;
     for (const [key, type] of state.roads) if (!state.fixed.has(key)) roads += ROAD[type][1] * span(key);

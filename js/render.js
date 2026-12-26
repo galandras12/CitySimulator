@@ -28,6 +28,7 @@ const Renderer = (() => {
     multilane: ['#fde293', '#6c5f3f'], multilaneEdge: ['#e8a317', '#2a2822'], laneMark: ['#ffffff', '#b9b29c'], laneLine: ['#d18e0b', '#c49a45'],
     highway: ['#f8a85c', '#8a6143'], highwayEdge: ['#d9731f', '#2b221d'], median: ['#fff4e5', '#b8ab9b'], green: ['#5f9e6e', '#3f6b52'], arrow: ['#8a4310', '#f0d3b0'],
     drive: ['#cfd3d8', '#3d4a5c'], walk: ['#e6dfd1', '#43506a'], parking: ['#e4e6ea', '#333e50'], stall: ['#ffffff', '#6b7890'],
+    apron: ['#c9ced6', '#3a4353'], quay: ['#cfcabf', '#3f4552'],
     yard: ['#dcd9e3', '#35354a'], pool: ['#81d4fa', '#1f5673'], tree: ['#a5cf9c', '#2f5443'], door: ['#8d6e63', '#c59a7a'],
     stationB: ['#cfe0fb', '#34466a'], stationBE: ['#8fb0e8', '#5674a8'], depotB: ['#c9d6e8', '#38445a'], depotBE: ['#96a9c6', '#56688a'],
     fireB: ['#f5b7b1', '#6e3a3a'], fireBE: ['#d9776d', '#9a5552'],
@@ -340,6 +341,7 @@ const Renderer = (() => {
     pumpGround: ['#039be5', '💧'], pumpRiver: ['#039be5', '💧'], tower: ['#039be5', '💧'], treatment: ['#0277bd', '💧'],
     roadDepot: ['#ef6c00', '🚜'], garden: ['#2e7d32', '🌳'], school: ['#8d6e63', '🎓'], university: ['#5e35b1', '🎓'], treatmentRiver: ['#0277bd', '💧'],
     tramDepot: ['#be123c', '🚋'], metro: ['#1d4ed8', 'M'], kindergarten: ['#f59e0b', '🧸'], highSchool: ['#0f766e', '🎓'], library: ['#6d4c41', '📚'],
+    airportSmall: ['#0369a1', '✈'], airport: ['#0369a1', '✈'], port: ['#0e7490', '⚓'], cargoPort: ['#0e7490', '⚓'],
     trainStation: ['#37474f', '🚉'], cargoTerminal: ['#5d4037', '📦'],
     bakery: ['#c77700', '🥐'], cafe: ['#795548', '☕'], market: ['#1a73e8', '🛒'], fuel: ['#d32f2f', '⛽'], hotel: ['#6a1b9a', '🏨'], office: ['#455a64', '🏢'],
     playground: ['#f9a825', '🛝'], fountain: ['#0288d1', '⛲'], museum: ['#6d4c41', '🏛'], church: ['#5e35b1', '⛪'], stadium: ['#2e7d32', '🏟'], zoo: ['#558b2f', '🦒'],
@@ -349,7 +351,7 @@ const Renderer = (() => {
   };
   const circle = (ctx, x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
 
-  const LOOKS = { tramDepot: 'ind', metro: 'station', kindergarten: 'com', highSchool: 'station', library: 'com', trainStation: 'station', cargoTerminal: 'ind', bakery: 'com', cafe: 'com', market: 'com', fuel: 'com', hotel: 'depot', office: 'depot',
+  const LOOKS = { airportSmall: 'depot', airport: 'station', port: 'station', cargoPort: 'ind', tramDepot: 'ind', metro: 'station', kindergarten: 'com', highSchool: 'station', library: 'com', trainStation: 'station', cargoTerminal: 'ind', bakery: 'com', cafe: 'com', market: 'com', fuel: 'com', hotel: 'depot', office: 'depot',
     playground: 'res', fountain: 'station', museum: 'station', church: 'res', stadium: 'depot', zoo: 'res', solar: 'depot', wind: 'station', gas: 'ind', coal: 'ind', nuclear: 'depot', hydro: 'ind', pumpGround: 'station', pumpRiver: 'station',
     tower: 'station', treatment: 'station', wasteDepot: 'ind', landfill: 'ind', recycling: 'station', garage: 'depot', underground: 'depot',
     parkSmall: 'depot', parkMedium: 'depot', parkLarge: 'depot', clinic: 'station', hospitalSmall: 'station', hospitalBig: 'station',
@@ -403,6 +405,23 @@ const Renderer = (() => {
       circle(ctx, d.u, d.v, d.r, '#1a3fa0');
       circle(ctx, d.u, d.v, d.r * .45, '#ffd54f');
     } else if (d.kind === 'gate') rect(ctx, d.u, d.v, 14, 3, '#7f1d1d', '#fecaca');
+    else if (d.kind === 'runway') {
+      rect(ctx, d.u, d.v, d.w, d.h, '#4b5563');
+      const mid = d.v + d.h / 2;
+      for (let u = d.u + 30; u < d.u + d.w - 34; u += 14) rect(ctx, u, mid - .6, 8, 1.2, '#f8fafc');
+      for (const u of [d.u + 4, d.u + d.w - 16]) for (let v = d.v + 2.5; v < d.v + d.h - 2; v += 3.4) rect(ctx, u, v, 12, 1.7, '#f8fafc');
+      for (const v of [d.v + .8, d.v + d.h - 1.6]) rect(ctx, d.u + 2, v, d.w - 4, .8, '#e5e7eb');
+      if (darkNow > .3) for (let u = d.u + 6; u < d.u + d.w; u += 16) for (const v of [d.v - .5, d.v + d.h + .5]) circle(ctx, u, v, 1.1, '#fde68a');
+    } else if (d.kind === 'taxiway') {
+      rect(ctx, d.u, d.v - .4, d.w, .8, '#facc15');
+      for (const u of d.stands) rect(ctx, u - .4, d.v, .8, d.to - d.v + 12, '#facc15');
+    } else if (d.kind === 'box') { rect(ctx, d.u + 1.5, d.v + 2, d.w, d.h, 'rgba(20,24,48,.22)'); rect(ctx, d.u, d.v, d.w, d.h, d.color, 'rgba(0,0,0,.3)'); for (let u = 2.5; u < d.w; u += 2.5) rect(ctx, d.u + u, d.v + .8, .5, d.h - 1.6, 'rgba(255,255,255,.28)'); }
+    else if (d.kind === 'crane') {
+      rect(ctx, d.u - 9, d.v - 1, 22, 16, 'rgba(20,24,48,.16)');
+      for (const u of [-10, 8]) rect(ctx, d.u + u, d.v - 5, 2.4, 18, '#f59e0b', 'rgba(0,0,0,.35)');
+      rect(ctx, d.u - 2, d.v - 26, 4, 40, '#fbbf24', 'rgba(0,0,0,.4)');      // a gém a víz fölé nyúlik
+      rect(ctx, d.u - 3.5, d.v - 14, 7, 5, '#b45309');
+    }
     else if (d.kind === 'bin') rect(ctx, d.u, d.v, 11, 13, d.color, 'rgba(0,0,0,.35)');
   }
 
@@ -492,7 +511,7 @@ const Renderer = (() => {
   /* --- térhatású épületek ---
      A tető a magasság arányában feljebb tolódik, alatta látszik a déli homlokzat az ablakokkal. */
   const HEIGHTS = { res: [6, 11, 17], com: [7, 12, 18], ind: [8, 10, 13] };
-  const TALL = { tramDepot: 8, metro: 6, kindergarten: 6, highSchool: 11, library: 9, garage: 14, underground: 4, office: 18, hotel: 14, church: 12, stadium: 9, museum: 9, hospitalSmall: 11, hospitalBig: 15, policeBig: 11, policeSmall: 8,
+  const TALL = { airportSmall: 7, airport: 12, port: 8, cargoPort: 9, tramDepot: 8, metro: 6, kindergarten: 6, highSchool: 11, library: 9, garage: 14, underground: 4, office: 18, hotel: 14, church: 12, stadium: 9, museum: 9, hospitalSmall: 11, hospitalBig: 15, policeBig: 11, policeSmall: 8,
     fireBig: 11, university: 11, school: 9, nuclear: 12, coal: 12, gas: 10, trainStation: 9, bakery: 6, cafe: 6, fuel: 5, zoo: 5 };
   const WALLS = {
     res: [['#f6ead6', '#f3dcc3', '#ece8e1', '#f8e2cd', '#dfe9ea', '#f2e3a9'], ['#cf9775', '#dfbd95', '#b9c6cc', '#d9a99a'], ['#7ea9c9', '#8cb7b2', '#a2aecb']],
@@ -704,6 +723,7 @@ const Renderer = (() => {
       // a medencét csak nyáron töltik fel
       for (const g of plan.ground) rect(ctx, g.u, g.v, g.w, g.h, g.k === 'pool' && Seasons.season() !== 'summer' ? C.walk : C[g.k]);
       if (detail) for (const d of plan.deco) if (d.kind === 'stall') rect(ctx, d.u, d.v, .7, d.h, C.stall);
+      if (!detail) for (const d of plan.deco) if (d.kind === 'runway') utilityDeco(ctx, d);
     });
     castShadow(ctx, list);
     for (const o of list) solid(ctx, b, list, o, detail);
@@ -935,10 +955,11 @@ const Renderer = (() => {
   function ripples(ctx, x0, y0, x1, y1) {
     ctx.strokeStyle = `rgba(255,255,255,${darkNow > .5 ? .16 : .42})`; ctx.lineWidth = .9; ctx.lineCap = 'round';
     ctx.beginPath();
+    const covered = City.structureMask();
     for (let y = y0; y <= y1; y++)
       for (let x = x0; x <= x1; x++) {
         const i = idx(x, y);
-        if (state.terrain[i] !== TERRAIN.WATER || hash(i, 74) > .2) continue;
+        if (state.terrain[i] !== TERRAIN.WATER || covered[i] || hash(i, 74) > .2) continue;
         const cx = (x + hash(i, 75) * .5) * CELL + Math.sin(Sim.now * .8 + i) * 3, cy = (y + .5) * CELL;
         ctx.moveTo(cx, cy); ctx.quadraticCurveTo(cx + 2.5, cy - 1.8, cx + 5, cy); ctx.quadraticCurveTo(cx + 7.5, cy + 1.8, cx + 10, cy);
       }
@@ -990,26 +1011,56 @@ const Renderer = (() => {
     if (z > 1) for (const [x, y] of streetNodes().lamps) if (x > x0 * CELL && x < (x1 + 1) * CELL && y > y0 * CELL && y < (y1 + 1) * CELL) circle(ctx, x, y, 1.1, darkNow > .25 ? '#ffe7b0' : '#7b8490');
   }
 
+  // Terepmaszk egy mezőnyi kerettel (a térkép széle ismétlődik); inner: csak a parttól beljebb eső mezők.
+  const terrainMasks = new Map();
+  let maskedTerrain = null, maskedVersion = -1;
+  function terrainMask(kind, inner) {
+    if (maskedTerrain !== state.terrain || maskedVersion !== state.version) { terrainMasks.clear(); maskedTerrain = state.terrain; maskedVersion = state.version; }
+    const id = kind * 2 + (inner ? 1 : 0);
+    if (terrainMasks.has(id)) return terrainMasks.get(id);
+    const W = City.W, H = City.H, S = W + 2, src = state.terrain;
+    let mask = new Uint8Array(S * (H + 2)), any = false;
+    for (let y = -1; y <= H; y++) for (let x = -1; x <= W; x++)
+      if (src[Math.min(H - 1, Math.max(0, y)) * W + Math.min(W - 1, Math.max(0, x))] === kind) { mask[(y + 1) * S + x + 1] = 1; any = true; }
+    if (inner && any) {
+      const full = mask;
+      mask = new Uint8Array(full.length);
+      const at = (x, y) => full[Math.min(H + 1, Math.max(0, y)) * S + Math.min(W + 1, Math.max(0, x))];
+      for (let y = 0; y < H + 2; y++) for (let x = 0; x < S; x++) mask[y * S + x] = at(x, y) & at(x - 1, y) & at(x + 1, y) & at(x, y - 1) & at(x, y + 1);
+    }
+    const out = any ? { mask, S } : null;
+    terrainMasks.set(id, out);
+    return out;
+  }
   // Terep "marching squares" eljárással: a mezőközepek alapján egyenes és 45°-os partvonal.
   function terrain(ctx, kind, color, x0, y0, x1, y1, border = .6, inner = 0) {
-    const at0 = (x, y) => state.terrain[idx(Math.min(City.W - 1, Math.max(0, x)), Math.min(City.H - 1, Math.max(0, y)))] === kind;
-    const is = !inner ? at0 : (x, y) => at0(x, y) && at0(x - 1, y) && at0(x + 1, y) && at0(x, y - 1) && at0(x, y + 1);
+    const found = terrainMask(kind, inner);
+    if (!found) return;
+    const { mask, S } = found, W = City.W, H = City.H;
+    const X = x => Math.min(W, Math.max(0, x + .5)) * CELL, Y = y => Math.min(H, Math.max(0, y + .5)) * CELL;
     ctx.fillStyle = ctx.strokeStyle = color;
     ctx.beginPath();
     for (let y = y0 - 1; y <= y1; y++)
       for (let x = x0 - 1; x <= x1; x++) {
-        const corners = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]];
-        const flags = corners.map(([cx, cy]) => is(cx, cy));
-        if (!flags.includes(true)) continue;
-        const pts = [];
-        const at = (cx, cy) => [Math.min(City.W, Math.max(0, cx + .5)) * CELL, Math.min(City.H, Math.max(0, cy + .5)) * CELL];
-        for (let i = 0; i < 4; i++) {
-          const [ax, ay] = corners[i], [bx, by] = corners[(i + 1) % 4];
-          if (flags[i]) pts.push(at(ax, ay));
-          if (flags[i] !== flags[(i + 1) % 4]) pts.push(at((ax + bx) / 2, (ay + by) / 2));
+        const i = (y + 1) * S + x + 1;
+        if (mask[i] + mask[i + 1] + mask[i + S] + mask[i + S + 1] === 4) {
+          // csupa azonos mező: egyetlen széles téglalap
+          let n = x + 1;
+          while (n <= x1 && mask[(y + 1) * S + n + 2] && mask[(y + 2) * S + n + 2]) n++;
+          ctx.rect(X(x), Y(y), X(n) - X(x), Y(y + 1) - Y(y));
+          x = n - 1;
+          continue;
         }
-        ctx.moveTo(...pts[0]);
-        for (const p of pts.slice(1)) ctx.lineTo(...p);
+        const flags = [mask[i], mask[i + 1], mask[i + S + 1], mask[i + S]];
+        if (!(flags[0] | flags[1] | flags[2] | flags[3])) continue;
+        const corners = [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]];
+        let first = true;
+        const point = (cx, cy) => { if (first) ctx.moveTo(X(cx), Y(cy)); else ctx.lineTo(X(cx), Y(cy)); first = false; };
+        for (let k = 0; k < 4; k++) {
+          const [ax, ay] = corners[k], [bx, by] = corners[(k + 1) % 4];
+          if (flags[k]) point(ax, ay);
+          if (flags[k] !== flags[(k + 1) % 4]) point((ax + bx) / 2, (ay + by) / 2);
+        }
         ctx.closePath();
       }
     ctx.fill();
@@ -1126,6 +1177,7 @@ const Renderer = (() => {
       if (p > 0) for (const c of Lots.cellsOf(l, W)) covered.add(c);
       if (far) {
         if (p <= 0) continue;
+        if (Ports.KINDS.has(b.type)) { building(ctx, b, false); base.painted.set(b, levelOf(b)); continue; }
         ctx.fillStyle = b.structure ? partColors(b.type)[0] : tone(solids(b).roof, .85);
         ctx.fillRect(l.x * CELL + 3, l.y * CELL + 3, l.w * CELL - 6, l.h * CELL - 6);
         base.painted.set(b, levelOf(b));
@@ -1236,7 +1288,8 @@ const Renderer = (() => {
     const ox = width * dpr / 2 - w / 2 + (base.view.x - view.x) * k, oy = height * dpr / 2 - h / 2 + (base.view.y - view.y) * k;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (ox > 0 || oy > 0 || ox + w < width * dpr || oy + h < height * dpr) { ctx.fillStyle = C.outside; ctx.fillRect(0, 0, width * dpr, height * dpr); }
-    if (f === 1) ctx.drawImage(base.canvas, Math.round(ox), Math.round(oy)); else ctx.drawImage(base.canvas, ox, oy, w, h);
+    base.blit = f === 1 ? [Math.round(ox), Math.round(oy), cw, ch] : [ox, oy, w, h];
+    ctx.drawImage(base.canvas, ...base.blit);
     return f !== 1 || !!base.job;
   }
 
@@ -1252,6 +1305,8 @@ const Renderer = (() => {
     const [x0, y0, x1, y1] = range(view, width, height, z);
 
     if (z > .7) ripples(ctx, x0, y0, x1, y1);
+    seen = [view.x - width / 2 / z, view.y - height / 2 / z, view.x + width / 2 / z, view.y + height / 2 / z];
+    ships(ctx, z, dark);
     if (z >= .45)
       for (const b of base.list) {
         const l = b.lot;
@@ -1280,6 +1335,7 @@ const Renderer = (() => {
         smoke(ctx, inc.x + 2, inc.y, 2);
       }
     for (const h of Emergency.helicopters) helicopter(ctx, h);
+    planes(ctx, z, dark);
     if (effects && dark < .5) clouds(ctx, view, width, height, z);
     if (preview) drawPreview(ctx, preview, z);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1457,6 +1513,122 @@ const Renderer = (() => {
       }
   }
 
+  /* --- repülők és hajók --- */
+  let seen = [0, 0, 0, 0];       // a képernyőn látható terület világkoordinátákban
+  const sees = (x, y, m = 0) => x > seen[0] - m && y > seen[1] - m && x < seen[2] + m && y < seen[3] + m;
+
+  function planeShape(ctx, big, color, shadow) {
+    const k = big ? 1 : .56, body = shadow || '#f8fafc', wing = shadow || '#dbe3ec', edge = shadow || 'rgba(30,41,59,.55)';
+    ctx.scale(k, k);
+    ctx.lineWidth = .8;
+    ctx.lineJoin = 'round';
+    const shape = (pts, fill) => {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+      ctx.closePath();
+      ctx.fillStyle = fill; ctx.fill();
+      if (!shadow) { ctx.strokeStyle = edge; ctx.stroke(); }
+    };
+    for (const s of [1, -1]) {
+      shape([[6, 2 * s], [-7, 23 * s], [-12, 23 * s], [-5, 2 * s]], wing);
+      shape([[-17, 1.5 * s], [-22, 8 * s], [-25, 8 * s], [-22, 1.5 * s]], shadow || color);
+      round(ctx, -3, 9 * s - 1.8, 8, 3.6, 1.6, shadow || '#64748b');
+    }
+    round(ctx, -23, -3.1, 46, 6.2, 3.1, body, shadow ? null : edge);
+    if (shadow) return;
+    round(ctx, 16.5, -2, 3.2, 4, 1.4, GLASS);
+    rect(ctx, -25, -.8, 9, 1.6, color);
+    for (let u = -13; u < 14; u += 3) for (const v of [-2.3, 1.5]) rect(ctx, u, v, 1.3, .8, '#64748b');
+  }
+  function planes(ctx, z, dark) {
+    const blink = performance.now() % 1200 < 140;
+    for (const p of Ports.planes) {
+      const alt = p.alt || 0, up = alt * .55;            // a magasság felfelé tolja a képet, az árnyék a földön marad
+      if (!sees(p.x, p.y, 60 + up)) continue;
+      const grow = 1 + alt / 700;
+      ctx.save();
+      ctx.globalAlpha = .26 * (1 - Math.min(.6, alt / 800));
+      ctx.translate(p.x + 2 + alt * .35, p.y + 3 + alt * .25);
+      ctx.rotate(p.angle);
+      planeShape(ctx, p.big, null, '#0f172a');
+      ctx.restore();
+      ctx.save();
+      ctx.translate(p.x, p.y - up);
+      ctx.scale(grow, grow);
+      ctx.rotate(p.angle);
+      if (dark > .35 && p.phase !== 'parked') { ctx.globalAlpha = dark * .7; beam(ctx, 6, 0, 0, 6); ctx.globalAlpha = 1; }
+      planeShape(ctx, p.big, p.color);
+      if (dark > .3 || p.phase !== 'parked') {
+        circle(ctx, -10, 23, 1.2, '#22c55e'); circle(ctx, -10, -23, 1.2, '#ef4444');
+        if (blink) circle(ctx, -4, 0, 2, '#fff');
+      }
+      ctx.restore();
+    }
+  }
+
+  function shipShape(ctx, s, dark) {
+    const L = s.cargo ? 84 : 66, B = s.cargo ? 17 : 15;
+    const hull = (grow, fill) => {
+      const l = L / 2 + grow, b = B / 2 + grow;
+      ctx.beginPath();
+      ctx.moveTo(l, 0); ctx.quadraticCurveTo(l - 7, -b, l - 18, -b); ctx.lineTo(-l + 3, -b); ctx.quadraticCurveTo(-l, -b, -l, -b + 3);
+      ctx.lineTo(-l, b - 3); ctx.quadraticCurveTo(-l, b, -l + 3, b); ctx.lineTo(l - 18, b); ctx.quadraticCurveTo(l - 7, b, l, 0);
+      ctx.fillStyle = fill; ctx.fill();
+    };
+    hull(0, s.cargo ? '#7f1d1d' : s.color);
+    hull(-1.8, s.cargo ? '#9ca3af' : '#f8fafc');
+    if (s.cargo) {
+      const colors = ['#1d4ed8', '#dc2626', '#0f766e', '#d97706', '#7c3aed', '#e5e7eb'];
+      for (let c = 0; c < 6; c++) for (let r = 0; r < 3; r++) rect(ctx, -22 + c * 8.4, -6.3 + r * 4.3, 7.8, 3.9, colors[(s.seed + c * 5 + r * 3) % 6], 'rgba(0,0,0,.3)');
+      round(ctx, -37, -6, 11, 12, 1.5, '#f8fafc', 'rgba(0,0,0,.35)');
+      rect(ctx, -28.5, -5, 1.8, 10, dark > .4 ? '#ffe9a8' : GLASS);
+    } else {
+      round(ctx, -25, -5, 40, 10, 3, '#e2e8f0', 'rgba(0,0,0,.25)');
+      round(ctx, -19, -3.4, 26, 6.8, 2, '#fff', 'rgba(0,0,0,.2)');
+      for (let u = -23; u < 12; u += 3.4) for (const v of [-4.5, 3.2]) rect(ctx, u, v, 2, 1.3, dark > .4 ? '#ffe9a8' : '#7dd3fc');
+      rect(ctx, 11, -3.5, 2, 7, GLASS);
+      circle(ctx, -11, 0, 2.6, s.color);
+    }
+  }
+  function ships(ctx, z, dark) {
+    const near = Ports.ships.filter(s => sees(s.x, s.y, 110));
+    if (!near.length) return;
+    for (const s of near) {
+      const moving = s.phase !== 'docked';
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.angle);
+      if (moving && z > .4) {                         // hullámzó nyomdokvíz
+        ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+        ctx.beginPath();
+        for (const side of [1, -1]) {
+          ctx.moveTo(26, 8 * side); ctx.lineTo(-34, 17 * side);
+          for (let n = 0; n < 3; n++) { const u = -46 - ((performance.now() / 45 + n * 14) % 42); ctx.moveTo(u, 2 * side); ctx.lineTo(u - 6, 7 * side); }
+        }
+        ctx.stroke();
+      }
+      ctx.save(); ctx.rotate(-s.angle); ctx.translate(3, 4); ctx.rotate(s.angle); ctx.globalAlpha = .22; round(ctx, -38, -8, 74, 16, 7, '#0b2545'); ctx.restore();
+      shipShape(ctx, s, dark);
+      ctx.restore();
+    }
+    // a hajók a hidak alatt haladnak: a közeli hídszakaszok az alapréteg képével kerülnek föléjük
+    const clip = new Path2D();
+    let any = false;
+    for (const [x, y, ux, uy, len, w] of railPaths().decks) {
+      if (!near.some(s => Math.abs(s.x - x) < 95 && Math.abs(s.y - y) < 95)) continue;
+      const nx = -uy * w, ny = ux * w, ex = x + ux * len, ey = y + uy * len, o = 1.5;
+      clip.moveTo(x - ux * o + nx, y - uy * o + ny); clip.lineTo(ex + ux * o + nx, ey + uy * o + ny); clip.lineTo(ex + ux * o - nx, ey + uy * o - ny); clip.lineTo(x - ux * o - nx, y - uy * o - ny);
+      clip.closePath();
+      any = true;
+    }
+    if (!any || !base.blit) return;
+    ctx.save();
+    ctx.clip(clip);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(base.canvas, ...base.blit);
+    ctx.restore();
+  }
+
   /* --- hidak és vasút --- */
   let railCache = null, railVersion = -1;
   function railPaths() {
@@ -1475,7 +1647,15 @@ const Renderer = (() => {
     let wide = false;
     for (const [key, type] of state.roads)
       if (City.wet(key)) { segment(roadDeck, key); piers.push(key); wide = Math.max(wide, ROADS[type].width); }
-    return (railCache = { track, roadDeck, railDeck, piers, width: wide || 8 });
+    // hídszakaszok a hajók fölé rajzoláshoz: kezdőpont, irány, hossz, fél szélesség
+    const decks = [], deck = (key, w) => {
+      const i = key >> 2, [dx, dy] = DIRS[key & 3], len = Math.hypot(dx, dy);
+      decks.push([(i % City.W + .5) * CELL, ((i / City.W | 0) + .5) * CELL, dx / len, dy / len, len * CELL, w / 2]);
+    };
+    for (const key of state.rails) if (City.wet(key)) deck(key, 17);
+    for (const key of state.paths) if (City.wet(key)) deck(key, 7);
+    for (const key of state.roads.keys()) if (City.wet(key)) deck(key, (wide || 8) + 7);
+    return (railCache = { track, roadDeck, railDeck, decks, piers, width: wide || 8 });
   }
 
   function bridges(ctx) {
@@ -1718,5 +1898,5 @@ const Renderer = (() => {
   }
 
   let layer = null, deep = false;      // deep: metróépítés közben is a felszín alatti nézet látszik
-  return { draw, set deep(v) { deep = v; }, get deep() { return deep || layer === 'metro'; }, vehicle: drawVehicle, set effects(v) { effects = v; }, invalidate() { base.version = -1; }, get layer() { return layer; }, set layer(v) { layer = v; } };
+  return { draw, sees, set deep(v) { deep = v; }, get deep() { return deep || layer === 'metro'; }, vehicle: drawVehicle, set effects(v) { effects = v; }, invalidate() { base.version = -1; }, get layer() { return layer; }, set layer(v) { layer = v; } };
 })();

@@ -16,12 +16,13 @@ const Develop = (() => {
     culture: { museum: 18, church: 14, stadium: 30, zoo: 24, library: 12 },
   };
   // szennyező és zajos források: fajta -> [erősség, sugár]
-  const DIRTY = { coal: [30, 30], gas: [14, 10], landfill: [22, 12], recycling: [8, 6], crematorium: [8, 5], depot: [6, 5], cargoTerminal: [14, 9], fuel: [6, 4], stadium: [10, 8] };
+  const DIRTY = { coal: [30, 30], gas: [14, 10], landfill: [22, 12], recycling: [8, 6], crematorium: [8, 5], depot: [6, 5], cargoTerminal: [14, 9], fuel: [6, 4], stadium: [10, 8], airportSmall: [14, 11], airport: [26, 19], port: [6, 6], cargoPort: [15, 10] };
   const HAPPY_FOR = [0, 58, 72];          // ennyi elégedettség kell a 2. és 3. szinthez
   const VALUE_FOR = [0, 20, 45];          // és ennyi telekérték
-  const BUILD_TIME = 8;
+  const BUILD_TIME = 8, ROUND = 3;
 
-  let grids = null, gridKey = '', gridAt = -10, tick = 0, traffic = new Map(), trafficTick = 0, average = null;
+  let grids = null, gridKey = '', gridAt = -10, tick = 0, traffic = new Map(), trafficTick = 0, average = null, levelRev = 0;
+  const upgrading = new Map();            // épület mezője -> átépülő épület
 
   const levelOf = key => state.levels.get(key) || 1;
 
@@ -64,8 +65,8 @@ const Develop = (() => {
     return out;
   }
   function fields() {
-    const key = `${state.version} ${state.potholes.size} ${City.W}`;
-    if (!grids || (Sim.now - gridAt > 3) || (key !== gridKey && Sim.now - gridAt > .5) || grids.pollution.length !== City.W * City.H) {
+    const key = `${state.version} ${state.potholes.size} ${City.W} ${levelRev}`;
+    if (!grids || (state.potholes.size && Sim.now - gridAt > 10) || (key !== gridKey && Sim.now - gridAt > .5) || grids.pollution.length !== City.W * City.H) {
       grids = compute();
       gridKey = key;
       gridAt = Sim.now;
@@ -133,12 +134,17 @@ const Develop = (() => {
     return out;
   }
 
-  function assess(step) {
-    let upgrades = 3;
-    const list = [...Sim.buildings].filter(([, b]) => !b.structure && b.done);
-    const start = list.length ? Math.random() * list.length | 0 : 0;
-    for (let n = 0; n < list.length; n++) {
+  // Egy teljes kör 3 másodperc; a munka egyenletesen oszlik el a lépések között.
+  let round = null;
+  function assess(step, share = 1) {
+    if (!round) {
+      const list = [...Sim.buildings].filter(([, b]) => !b.structure && b.done);
+      round = { list, start: list.length ? Math.random() * list.length | 0 : 0, at: 0, upgrades: 3 };
+    }
+    const { list, start } = round, end = Math.min(list.length, round.at + Math.ceil(list.length * share));
+    for (let n = round.at; n < end; n++) {
       const [key, b] = list[(start + n) % list.length];
+      if (Sim.buildings.get(key) !== b) continue;      // közben lebontották
       b.happy = happiness(key, b);
       if (b.upgrade) continue;
       b.since ??= Sim.now - Math.random() * 30;
@@ -149,26 +155,33 @@ const Develop = (() => {
         if (levelOf(key) > 1) {
           if (levelOf(key) === 2) state.levels.delete(key); else state.levels.set(key, 2);
           b.unhappy = 0;
-          state.version++;
+          levelRev++;
         } else if (b.type === 'res' && b.occupied && Sim.moveOut(key)) b.unhappy = 0;
         continue;
       }
-      if (upgrades > 0 && Sim.now - b.since > 45 && Math.random() < .25 && levelOf(key) < 3 && !missing(key, b).length) {
-        upgrades--;
+      if (round.upgrades > 0 && Sim.now - b.since > 45 && Math.random() < .25 && levelOf(key) < 3 && !missing(key, b).length) {
+        round.upgrades--;
+        upgrading.set(key, b);
         b.upgrade = { start: Sim.now, until: Sim.now + BUILD_TIME };
         Economy.started();
       }
     }
+    round.at = end;
+    if (end < list.length) return false;
+    round = null;
     average = null;
+    return true;
   }
 
   function update(dt) {
-    for (const [key, b] of Sim.buildings) {
-      if (!b.upgrade || Sim.now < b.upgrade.until) continue;
+    for (const [key, b] of upgrading) {
+      if (Sim.buildings.get(key) !== b) { upgrading.delete(key); continue; }
+      if (Sim.now < b.upgrade.until) continue;
+      upgrading.delete(key);
       b.upgrade = null;
       b.since = Sim.now;
       state.levels.set(key, Math.min(3, levelOf(key) + 1));
-      state.version++;
+      levelRev++;
     }
     // forgalmi terhelés útszakaszonként, lecsengő átlaggal
     if ((trafficTick += dt) >= .5) {
@@ -179,9 +192,9 @@ const Develop = (() => {
         if (edge !== undefined && m.kind !== 'walk' && m.kind !== 'bike') traffic.set(edge, (traffic.get(edge) || 0) + .5);
       }
     }
-    if ((tick += dt) < 3) return;
-    assess(tick);
-    tick = 0;
+    tick += dt;
+    if (!round && tick < .5) return;                   // kis szünet két kör között
+    if (assess(ROUND, dt / (ROUND - .5))) tick = 0;
   }
   function reset() {
     grids = null;
@@ -189,6 +202,8 @@ const Develop = (() => {
     traffic = new Map();
     average = null;
     tick = 0;
+    round = null;
+    upgrading.clear();
   }
 
   Sim.extensions.push({ update, reset });
@@ -197,6 +212,6 @@ const Develop = (() => {
     levelOf, fields, value, factors, happiness, cityAverage, welcomes, missing, centre,
     get traffic() { return traffic; },
     // teszteléshez
-    assess: () => assess(3),
+    assess: () => { round = null; return assess(3); },
   };
 })();

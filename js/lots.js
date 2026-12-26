@@ -30,17 +30,29 @@ const Lots = (() => {
      A meglévő telkek megmaradnak, így bővítéskor nem rendeződik át a város. */
   function update({ W, H, lots, zones, roadCells, blocked }) {
     const inside = (x, y) => x >= 0 && y >= 0 && x < W && y < H;
-    const road = (x, y) => inside(x, y) && roadCells.has(y * W + x);
-    const taken = new Set();
+    const road = (x, y) => inside(x, y) && roadCells[y * W + x] === 1;
+    const taken = new Uint8Array(W * H);
     for (const [key, l] of lots) {
-      const cells = cellsOf(l, W);
-      const [fx, fy] = FRONT[l.dir];
-      if (cells.every(i => zones.get(i) === l.type && !blocked.has(i) && !taken.has(i)) && frontCells(l).every(([x, y]) => road(x + fx, y + fy)))
-        for (const i of cells) taken.add(i);
-      else lots.delete(key);
+      const [fx, fy] = FRONT[l.dir], x1 = l.x + l.w, y1 = l.y + l.h;
+      let ok = true;
+      for (let y = l.y; y < y1 && ok; y++) for (let x = l.x; x < x1 && ok; x++) {
+        const i = y * W + x;
+        ok = !blocked[i] && !taken[i] && zones.get(i) === l.type;
+      }
+      if (ok && l.dir < 2) for (let x = l.x; x < x1 && ok; x++) ok = road(x, (l.dir ? l.y : y1 - 1) + fy);
+      else if (ok) for (let y = l.y; y < y1 && ok; y++) ok = road((l.dir === 2 ? x1 - 1 : l.x) + fx, y);
+      if (!ok) { lots.delete(key); continue; }
+      for (let y = l.y; y < y1; y++) for (let x = l.x; x < x1; x++) taken[y * W + x] = 1;
     }
 
-    const candidates = [...zones.keys()].filter(i => !taken.has(i)).sort((a, b) => a - b);
+    // csak az utca melletti szabad zónamező lehet egy új telek kezdőpontja
+    const candidates = [];
+    for (const i of zones.keys()) {
+      if (taken[i] || blocked[i]) continue;
+      const x = i % W, y = (i / W) | 0;
+      if (road(x, y + 1) || road(x, y - 1) || road(x + 1, y) || road(x - 1, y)) candidates.push(i);
+    }
+    candidates.sort((a, b) => a - b);
     for (let dir = 0; dir < 4; dir++) {
       const [fx, fy] = FRONT[dir];
       const [ax, ay] = dir < 2 ? [1, 0] : [0, 1];
@@ -48,7 +60,7 @@ const Lots = (() => {
         const x = i % W, y = (i / W) | 0, type = zones.get(i);
         const free = (cx, cy) => {
           const c = cy * W + cx;
-          return inside(cx, cy) && zones.get(c) === type && !taken.has(c) && !blocked.has(c);
+          return inside(cx, cy) && zones.get(c) === type && !taken[c] && !blocked[c];
         };
         if (!free(x, y) || !road(x + fx, y + fy)) continue;
         const r = rng(i + 17);
@@ -87,7 +99,7 @@ const Lots = (() => {
         const xs = [x, x + ax * (along - 1) - fx * (d - 1)], ys = [y, y + ay * (along - 1) - fy * (d - 1)];
         const lot = { x: Math.min(...xs), y: Math.min(...ys), w: Math.abs(xs[0] - xs[1]) + 1, h: Math.abs(ys[0] - ys[1]) + 1, dir, type };
         lots.set(lot.y * W + lot.x, lot);
-        for (const c of cellsOf(lot, W)) taken.add(c);
+        for (const c of cellsOf(lot, W)) taken[c] = 1;
       }
     }
   }
@@ -450,6 +462,45 @@ const Lots = (() => {
         part(L / 2 - 26, back + 6, 20, D - 24, 'annex');
         deco('tree', -14, front - 14, { r: 5 });
         deco('tree', 14, front - 14, { r: 5 });
+        return true;
+      case 'airportSmall':
+      case 'airport': {
+        const big = kind === 'airport', r = big ? 20 : 14, wide = big ? 24 : 17, taxi = big ? 52 : 36, apron = big ? 66 : 44, end = big ? 108 : 66;
+        flat('res');
+        const strip = (u0, v0, u1, v1, k) => p.ground.push({ u: u0, v: back + v0, w: u1 - u0, h: v1 - v0, k });
+        strip(l + 6, taxi - 5, L / 2 - 6, taxi + 5, 'apron');
+        for (const s of [-1, 1]) strip(s * (L / 2 - 16) - 7, r, s * (L / 2 - 16) + 7, taxi + 5, 'apron');
+        strip(l + 14, taxi, L / 2 - 14, end, 'apron');
+        strip(l + 14, end + (big ? 28 : 13), L / 2 - 14, D, 'parking');
+        deco('runway', l + 4, back + r - wide / 2, { w: L - 8, h: wide });
+        deco('taxiway', l + 18, back + taxi, { w: L - 36, stands: big ? [-84, -28, 28, 84] : [-32, 32], to: back + apron });
+        if (big) {
+          part(-104, back + end, 208, 24);
+          part(-24, back + end - 6, 48, 34, 'annex');
+          part(l + 16, back + end + 8, 14, 14, 'annex');          // irányítótorony
+          deco('tank', l + 23, back + end + 13, { r: 5, color: '#7dd3fc' });
+        } else {
+          part(-30, back + end, 60, 12);
+          part(l + 14, back + taxi + 8, 26, 22, 'annex');         // hangár
+        }
+        bays(big ? 26 : 16);
+        return true;
+      }
+      case 'port':
+        flat('quay');
+        part(l + 12, back + 24, L - 24, 20);
+        part(-13, back + 21, 26, 26, 'annex');
+        for (let u = l + 8; u < L / 2; u += 17) deco('tank', u, back + 5, { r: 1.7, color: '#334155' });    // kikötőbakok
+        p.ground.push({ u: -4, v: back, w: 8, h: 22, k: 'walk' });
+        bays(9);
+        return true;
+      case 'cargoPort':
+        flat('quay');
+        for (let n = 0; n < 15; n++) deco('box', l + 10 + (n % 5) * 17, back + 32 + (n / 5 | 0) * 9, { w: 15, h: 7, color: ['#1d4ed8', '#dc2626', '#0f766e', '#d97706', '#64748b'][(n * 7 + 3) % 5] });
+        part(L / 2 - 42, back + 30, 34, 24);
+        for (const u of [-38, 14]) deco('crane', u, back + 12, {});
+        dock();
+        bays(4);
         return true;
       case 'kindergarten':
         flat('res');

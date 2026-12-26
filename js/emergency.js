@@ -92,7 +92,7 @@ const Emergency = (() => {
     free.sort((a, c) => distance(origin(a) ?? 0, to) - distance(origin(c) ?? 0, to));
     for (const unit of free) {
       const from = origin(unit), base = Sim.buildings.get(unit.key);
-      if (from === null || !base || !Sim.findRoute(from, to)) continue;
+      if (from === null || !base || !Sim.reachable(from, to)) continue;
       const patrolling = unit.mover;
       const at = patrolling ? [patrolling.x, patrolling.y] : null;
       if (patrolling) Sim.remove(patrolling);
@@ -124,7 +124,7 @@ const Emergency = (() => {
     unit.nextPatrol = Sim.now + rnd(25, 70);
     if (home === null || targets.length < 2) return;
     const to = Sim.accessNode(Sim.pick(targets));
-    if (to === null || to === home || !Sim.findRoute(home, to)) return;
+    if (to === null || to === home || !Sim.reachable(home, to)) return;
     const base = Sim.buildings.get(unit.key);
     const mover = send(unit, home, to, { startPos: base.mouth, label: ['fromStand', 'onPatrol'] });
     if (!mover) return;

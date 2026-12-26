@@ -36,6 +36,7 @@
     light: '🚦', parkSmall: '🅿️', parkMedium: '🚘', parkLarge: '🚗', garage: '🏢', underground: '⬇️',
     solar: '☀️', wind: '🌬️', gas: '🔥', coal: '⛏️', hydro: '🌊', nuclear: '☢️',
     pumpGround: '⛲', pumpRiver: '🚰', tower: '🗼', treatment: '🧪', wasteDepot: '🚛', landfill: '🗑️', recycling: '♻️',
+    airportSmall: '🛩️', airport: '✈️', port: '⛴️', cargoPort: '🚢',
     roundabout: '🔄', tram: '🚋', tramStop: '🚏', tramDepot: '🏭', tunnel: '🚇', metro: 'Ⓜ️', kindergarten: '🧸', highSchool: '📐', library: '📚',
     roadDepot: '🚜', treatmentRiver: '🏞️', garden: '🌳', school: '🏫', university: '🎓',
     clinic: '🩺', hospitalSmall: '🏥', hospitalBig: '🚁', policeSmall: '🚓', policeBig: '👮', fireSmall: '🚒', fireBig: '🧯', crematorium: '⚱️', cemetery: '🪦',
@@ -63,6 +64,8 @@
     { id: 'tunnel', cat: 'transit', group: 'metroGroup', hint: 'tunnelHint' },
     { id: 'rail', key: 'v', cat: 'transit', group: 'railGroup', hint: 'railLineHint' },
     ...placed('transit', 'railGroup', ['trainStation', 'cargoTerminal']),
+    ...placed('transit', 'airGroup', ['airportSmall', 'airport']),
+    ...placed('transit', 'portGroup', ['port', 'cargoPort']),
     ...placed('own', 'companiesGroup', ['bakery', 'cafe', 'market', 'fuel', 'hotel', 'office']),
     ...placed('own', 'sightsGroup', ['playground', 'fountain', 'museum', 'church', 'stadium', 'zoo']),
     ...placed('transit', 'parkingGroup', ['parkSmall', 'parkMedium', 'parkLarge', 'garage', 'underground']),
@@ -132,8 +135,9 @@
     if (!paused) Sim.update(dt * speed);
     state.time = Sim.minutes;
     if (followed) updateFollow();
-    if ((hudTimer += dt) > .25) { hudTimer = 0; updateHud(); }
-    if ((saveTimer += dt) > 10) { saveTimer = 0; autosave(); }
+    const large = Sim.buildings.size > 6000;
+    if ((hudTimer += dt) > (large ? .6 : .25)) { hudTimer = 0; updateHud(); }
+    if ((saveTimer += dt) > (large ? 20 : 10)) { saveTimer = 0; autosave(); }
     if (paused && !dirty && !followed) return;
     dirty = false;
     let preview = null;
@@ -292,7 +296,7 @@
   }
   function autosave() {
     if (!hasCity) return;
-    try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(City.serialize())); } catch (e) { /* privát mód / betelt tár */ }
+    try { localStorage.setItem(AUTOSAVE_KEY, City.saveText()); } catch (e) { /* privát mód / betelt tár */ }
   }
 
   let hintTimer = null;
@@ -428,6 +432,11 @@
     const s = Lines.status();
     if (s.metros) return t('metrosRun', { n: s.metros, m: s.linked });
     return !s.metroStations && !state.tunnels.size ? '' : s.metroStations < 2 ? t('metroNeedStations') : t('metroNeedTunnel');
+  }
+
+  function portStatus(key, kind) {
+    const problem = Ports.trouble(key), air = kind.startsWith('airport');
+    return `${problem ? '⚠️ ' + t(problem) + ' · ' : ''}${t(air ? 'airInfo' : 'seaInfo', { n: Ports.present(key), m: Ports.served(key) })}`;
   }
 
   function select(item) {
@@ -567,6 +576,7 @@
       const plan = City.planStructure(tool.id, a);
       g = { ...plan.spot, icon: EMOJI[tool.id], status: plan.reason ? 'bad' : plan.occupied ? 'warn' : 'ok',
         label: plan.reason ? t(plan.reason + 'Short') : plan.occupied ? t('wouldDemolish', { n: plan.occupied }) : t(tool.id) };
+      if (!plan.reason && City.PLACEMENT[tool.id] === 'shore' && !Ports.reaches(plan.spot)) Object.assign(g, { status: 'warn', label: t('portNoSeaShort') });
     } else {
       const junctions = tool.light ? City.junctions() : null;
       const roads = new Set();
@@ -655,7 +665,7 @@
     // sikeres lerakás után vissza Mozgatás módba, hogy ne rakjon le véletlenül még egyet
     if (result === true) { if (tool === item) select(TOOLS.find(x => x.id === 'pan')); return; }
     if (result) askOccupied(result.occupied, false, () => placeAt(item, c, true));
-    else hint(t({ river: 'needRiver', bank: 'needBank', rail: 'needRail', tram: 'needTram' }[City.PLACEMENT[item.id]] || 'needRoom'), 3500);
+    else hint(t({ river: 'needRiver', bank: 'needBank', rail: 'needRail', tram: 'needTram', shore: state.terrain.includes(City.TERRAIN.WATER) ? 'needShore' : 'needSea' }[City.PLACEMENT[item.id]] || 'needRoom'), 3500);
   }
 
   /* --- nézet --- */
@@ -712,8 +722,9 @@
       return;
     }
     if (pointers.size > 2) return;
-    const hit = tool.id !== 'erase' && !tool.line && !tool.stop && !tool.light && !tool.place && e.button === 0 ? moverAt(e.clientX, e.clientY) : null;
-    if (hit) { follow(hit); return; }
+    // Mozgatás módban azonnal követi a járművet; vonalrajzoláskor csak koppintásra, húzva rajzol
+    const hit = (tool.id === 'pan' || tool.road || tool.id === 'tram' || tool.id === 'rail') && e.button === 0 && !spaceDown ? moverAt(e.clientX, e.clientY) : null;
+    if (hit && tool.id === 'pan') { follow(hit); return; }
     if (e.button === 1 || e.button === 2 || spaceDown || tool.id === 'pan') {
       Report.log('pan', '', true);
       drag = { kind: 'pan', id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, tap: e.button === 0 && !spaceDown };
@@ -737,7 +748,7 @@
         drag = { kind: inside ? 'move' : 'rect', id: e.pointerId, from: c, a: pending.a, b: pending.b };
         updateConfirm();
       } else {
-        drag = { kind: 'line', id: e.pointerId, a: c, b: c };
+        drag = { kind: 'line', id: e.pointerId, a: c, b: c, hit };
         redraw();
       }
     }
@@ -802,6 +813,7 @@
     else if (d.kind === 'click') clickTool(d.b);
     else if (d.kind === 'line') {
       const item = tool, points = City.line(d.a, d.b);
+      if (points.length < 2 && d.hit && !d.hit.done) { follow(d.hit); return; }
       const draw = () => {
         const before = state.version, paid = build(() => City.addPath(points, item.id));
         Sim.sync();
@@ -900,7 +912,7 @@
     const signed = v => `${v >= 0 ? '+' : '−'}${money(Math.abs(v))}`;
     setText('budMoney', creative ? '∞' : money(Economy.money));
     setText('budNet', creative ? '—' : signed(r.net));
-    for (const k of ['companies', 'sights', 'rail', 'fares']) setText('inc-' + k, '+' + money(r.income[k]));
+    for (const k of ['companies', 'sights', 'rail', 'fares', 'ports']) setText('inc-' + k, '+' + money(r.income[k]));
     for (const k of ['res', 'com', 'ind']) { setText('inc-' + k, '+' + money(r.income[k])); setText('taxv-' + k, Economy.tax[k] + '%'); setText('dem-' + k, (r.demand[k] > 0 ? '+' : '') + r.demand[k]); }
     for (const k of ['roads', 'buildings', 'city', 'buses', 'interest']) setText('exp-' + k, '−' + money(r.expense[k]));
     setText('budWork', t('workLine', { w: r.workforce, j: r.jobs, h: r.happiness }));
@@ -1006,6 +1018,7 @@
       setText('insMain', `${t('upkeep')}: ${money(Economy.upkeep(b.type))} / ${t('perMonth')}`);
       setText('insNext', company ? t('companyInfo', { jobs: company.jobs, income: money(company.income) })
         : Education.LEVELS[b.type] ? t('schoolInfo', { n: Education.seats(inspected).used, m: Education.seats(inspected).total })
+        : Ports.KINDS.has(b.type) ? portStatus(inspected, b.type)
         : b.type === 'library' ? t('libraryInfo') : b.type === 'metro' ? metroStatus() : b.type === 'tramDepot' ? tramStatus()
         : sight ? t('sightInfo', { draw: Math.round(sight.draw * 100), ticket: money(sight.ticket) }) : '');
       $('insRename').hidden = !company && !sight;
@@ -1199,7 +1212,7 @@
   }
 
   function save() {
-    const blob = new Blob([JSON.stringify(City.serialize())], { type: 'application/json' });
+    const blob = new Blob([City.saveText()], { type: 'application/json' });
     const a = document.createElement('a');
     const safe = state.name.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'varos';
     a.href = URL.createObjectURL(blob);
@@ -1268,6 +1281,8 @@
         'rail edges / trains': `${state.rails.size} / ${Rail.trains.length}`,
         'tram edges / stops / trams': `${state.trams.size} / ${state.tramStops.size} / ${Lines.trams.length}`,
         'metro tunnel edges / stations / trains': `${state.tunnels.size} / ${Lines.status().metroStations} / ${Lines.metros.length}`,
+        'airports / planes': `${Ports.airports.size} / ${Ports.planes.length}`,
+        'harbours / ships': `${Ports.harbours.size} / ${Ports.ships.length}, problems: ${[...Ports.airports.keys(), ...Ports.harbours.keys()].map(k => Ports.trouble(k)).filter(Boolean).join(', ') || 'none'}`,
         roundabouts: state.roundabouts.size,
         'education index / taken seats': `${Education.index()} / ${Education.stats().map(s => `${s.kind} ${s.taken}/${s.seats}`).join(', ')}`,
         'bridge edges': [...state.roads.keys(), ...state.rails].filter(City.wet).length,

@@ -5,7 +5,7 @@
 const Sim = (() => {
   const { CELL, ROADS, state, idx, inside, hash, DIRS } = City;
   const MINUTES_PER_SECOND = 6;   // egy teljes nap 4 perc (1×)
-  const MAX_VEHICLES = 300, MAX_PEOPLE = 150, MAX_TRUCKS = 40, MAX_VISITORS = 30;
+  const MAX_VEHICLES = 300, MAX_PEOPLE = 150, MAX_TRUCKS = 40, MAX_VISITORS = 40;
   const TRIPS_PER_STEP = 3;       // útvonaltervezési keret, hogy nagy városban se akadjon
   const SPEED = { street: 2.2, side: 2.8, big: 3.4, main: 4, multilane: 4.8, highway: 7 }; // mező/s
   const LANES = { street: [2], side: [2.6], big: [3.6], main: [4], multilane: [3.4, 7.6], highway: [5.4, 9.4] };
@@ -202,6 +202,7 @@ const Sim = (() => {
           if (x === 0 || y === 0 || x === W - 1 || y === H - 1) edgeNodes.add(n);
         }
     }
+    indexGraph();
     gateways = [...edgeNodes];     // a térkép szélére futó autópályák: ide érkeznek kívülről
     lightAxis = new Map();
     for (const n of state.lights) {
@@ -231,67 +232,115 @@ const Sim = (() => {
     return node;
   }
 
+  /* Tömbökbe rendezett úthálózat az útkereséshez: head[csomópont]..head[csomópont+1] az induló élek tartománya.
+     zone: melyik összefüggő hálózathoz tartozik a csomópont (0 = kocsival, 1 = gyalog, autópálya nélkül). */
+  const TYPES = Object.keys(SPEED), HIGHWAY = TYPES.indexOf('highway');
+  let head = new Int32Array(1), edgeTo = new Int32Array(0), edgeType = new Uint8Array(0), edgeLen = new Float64Array(0), zone = [], topSpeed = 1;
+  function indexGraph() {
+    const n = City.W * City.H;
+    let edges = 0;
+    head = new Int32Array(n + 1);
+    for (const [node, list] of graph) { head[node + 1] = list.length; edges += list.length; }
+    for (let i = 0; i < n; i++) head[i + 1] += head[i];
+    edgeTo = new Int32Array(edges); edgeType = new Uint8Array(edges); edgeLen = new Float64Array(edges);
+    topSpeed = SPEED.street;
+    for (const [node, list] of graph) {
+      let k = head[node];
+      for (const e of list) {
+        edgeTo[k] = e.to; edgeType[k] = TYPES.indexOf(e.type); edgeLen[k++] = e.len;
+        if (SPEED[e.type] > topSpeed) topSpeed = SPEED[e.type];
+      }
+    }
+    zone = [false, true].map(foot => {
+      const out = new Int32Array(n), stack = [];
+      let id = 0;
+      for (const start of graph.keys()) {
+        if (out[start]) continue;
+        out[start] = ++id;
+        stack.push(start);
+        while (stack.length) {
+          const node = stack.pop();
+          for (let k = head[node]; k < head[node + 1]; k++) {
+            if ((foot && edgeType[k] === HIGHWAY) || out[edgeTo[k]]) continue;
+            out[edgeTo[k]] = id;
+            stack.push(edgeTo[k]);
+          }
+        }
+      }
+      return out;
+    });
+  }
+  // Van-e egyáltalán út a két csomópont között? (útkeresés nélkül eldönthető)
+  const reachable = (from, to, foot = false) => from === to || (zone[+foot][from] > 0 && zone[+foot][from] === zone[+foot][to]);
+
   // A* keresés menetidőre: a forgalom a gyorsabb utakra terelődik.
   // foot: gyalogos/kerékpáros útvonal, autópálya nélkül.
   // A munkatömbök újrahasznosulnak; a "stamp" jelzi, melyik érték tartozik a mostani kereséshez.
-  let cost = new Float64Array(0), mark = new Uint32Array(0), came = [], stamp = 0;
+  let cost = new Float64Array(0), mark = new Uint32Array(0), closed = new Uint32Array(0), cameNode = new Int32Array(0), cameEdge = new Int32Array(0), stamp = 0;
+  const heapKey = [], heapNode = [];
+  function heapPush(key, node) {
+    let i = heapKey.length;
+    heapKey.push(key); heapNode.push(node);
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (heapKey[p] <= key) break;
+      heapKey[i] = heapKey[p]; heapNode[i] = heapNode[p]; i = p;
+    }
+    heapKey[i] = key; heapNode[i] = node;
+  }
+  function heapPop() {
+    const top = heapNode[0], key = heapKey.pop(), node = heapNode.pop(), n = heapKey.length;
+    if (n) {
+      let i = 0;
+      for (;;) {
+        let c = 2 * i + 1;
+        if (c >= n) break;
+        if (c + 1 < n && heapKey[c + 1] < heapKey[c]) c++;
+        if (heapKey[c] >= key) break;
+        heapKey[i] = heapKey[c]; heapNode[i] = heapNode[c]; i = c;
+      }
+      heapKey[i] = key; heapNode[i] = node;
+    }
+    return top;
+  }
   function findRoute(from, to, foot = false) {
-    const cacheKey = (from * City.W * City.H + to) * 2 + (foot ? 1 : 0);
-    if (routes.has(cacheKey)) return routes.get(cacheKey);
-    const W = City.W, n = W * City.H;
-    if (cost.length !== n) { cost = new Float64Array(n); mark = new Uint32Array(n); came = new Array(n); }
+    if (from === to) return [];
+    if (!reachable(from, to, foot)) return null;
+    const W = City.W, n = W * City.H, cacheKey = (from * n + to) * 2 + (foot ? 1 : 0);
+    const known = routes.get(cacheKey);
+    if (known) return known;
+    if (cost.length !== n) {
+      cost = new Float64Array(n); mark = new Uint32Array(n); closed = new Uint32Array(n);
+      cameNode = new Int32Array(n); cameEdge = new Int32Array(n);
+      stamp = 0;
+    }
     stamp++;
-    const tx = to % W, ty = to / W | 0, top_speed = foot ? 1 : Math.max(...Object.values(SPEED));
-    const guess = node => Math.hypot(node % W - tx, (node / W | 0) - ty) / top_speed;
-    const heap = [[guess(from), 0, from]];
+    const tx = to % W, ty = to / W | 0, scale = 1 / (foot ? 1 : topSpeed), pace = TYPES.map(t => foot ? 1 : 1 / SPEED[t]);
+    heapKey.length = heapNode.length = 0;
     cost[from] = 0;
     mark[from] = stamp;
-    const push = item => {
-      let i = heap.push(item) - 1;
-      while (i > 0) {
-        const p = (i - 1) >> 1;
-        if (heap[p][0] <= item[0]) break;
-        heap[i] = heap[p]; i = p;
-      }
-      heap[i] = item;
-    };
-    const pop = () => {
-      const top = heap[0], last = heap.pop();
-      if (heap.length) {
-        let i = 0;
-        for (;;) {
-          let c = 2 * i + 1;
-          if (c >= heap.length) break;
-          if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++;
-          if (heap[c][0] >= last[0]) break;
-          heap[i] = heap[c]; i = c;
-        }
-        heap[i] = last;
-      }
-      return top;
-    };
-    let found = from === to;
-    while (heap.length && !found) {
-      const [, d, node] = pop();
-      if (d > cost[node]) continue;
-      if (node === to) { found = true; break; }
-      for (const e of graph.get(node) || []) {
-        if (foot && e.type === 'highway') continue;
-        const nd = d + (foot ? e.len : e.len / SPEED[e.type]);
-        if (mark[e.to] !== stamp || nd < cost[e.to]) {
-          mark[e.to] = stamp;
-          cost[e.to] = nd;
-          came[e.to] = { node, type: e.type, len: e.len };
-          push([nd + guess(e.to), nd, e.to]);
-        }
+    heapPush(0, from);
+    while (heapKey.length) {
+      const node = heapPop();
+      if (closed[node] === stamp) continue;
+      if (node === to) break;
+      closed[node] = stamp;
+      for (let k = head[node], end = head[node + 1]; k < end; k++) {
+        const type = edgeType[k], next = edgeTo[k];
+        if ((foot && type === HIGHWAY) || closed[next] === stamp) continue;
+        const d = cost[node] + edgeLen[k] * pace[type];
+        if (mark[next] === stamp && d >= cost[next]) continue;
+        mark[next] = stamp;
+        cost[next] = d;
+        cameNode[next] = node;
+        cameEdge[next] = k;
+        const dx = next % W - tx, dy = (next / W | 0) - ty;
+        heapPush(d + Math.sqrt(dx * dx + dy * dy) * scale, next);
       }
     }
-    let route = null;
-    if (found) {
-      route = [];
-      for (let k = to; k !== from; k = came[k].node) route.push({ node: k, type: came[k].type, len: came[k].len });
-      route.reverse();
-    }
+    const route = [];
+    for (let k = to; k !== from; k = cameNode[k]) route.push({ node: k, type: TYPES[edgeType[cameEdge[k]]], len: edgeLen[cameEdge[k]] });
+    route.reverse();
     if (routes.size > 6000) routes.clear();   // a memória ne nőjön korlátlanul
     routes.set(cacheKey, route);
     return route;
@@ -635,7 +684,7 @@ const Sim = (() => {
     const from = accessNode(person.place);
     for (let n = 0; n < 6 && list.length && from !== null; n++) {
       const i = pick(list), to = accessNode(i);
-      if (to !== null && findRoute(from, to)) {
+      if (to !== null && reachable(from, to)) {
         if (want === 'work') person.job = i;
         return i;
       }
@@ -644,15 +693,14 @@ const Sim = (() => {
   }
 
   // Nagy városban lépésenként csak az épületek egy szelete frissül.
-  const sliceCount = () => Math.max(1, Math.min(8, Math.ceil(buildings.size / 1500)));
-  let residentSlice = 0, windowSlice = 0;
+  const sliceCount = max => Math.max(1, Math.min(max, Math.ceil(buildings.size / 1500)));
+  let residentSlice = 0, windowSlice = 0, freightSlice = 0;
   function updateResidents(workplaces, shops) {
     let budget = TRIPS_PER_STEP, moves = TRIPS_PER_STEP;
-    const slices = sliceCount();
-    let n = 0;
+    const slices = sliceCount(14), list = lists.homes;
     residentSlice = (residentSlice + 1) % slices;
-    for (const [key, b] of buildings) {
-      if (n++ % slices !== residentSlice || !b.done || !b.residents) continue;
+    for (let n = residentSlice; n < list.length; n += slices) {
+      const [key, b] = list[n];
       if (!b.occupied) {
         if (!b.movingIn && moves > 0 && now >= b.retry && (Economy.creative || Develop.welcomes(key, b))) { moves--; moveIn(key, b); }
         continue;
@@ -692,7 +740,7 @@ const Sim = (() => {
     const mover = launch({
       kind: 'truck', body, color: pick(['#eceff1', '#1565c0', '#c62828', '#2e7d32', '#f9a825']), from, to,
       startPos: src?.mouth, endPos: dst?.mouth,
-      label: [source === null ? 'fromOutside' : 'fromFactory', target === null ? 'toOutside' : dst.type === 'com' ? 'toStore' : 'toFactory'],
+      label: [source === null ? 'fromOutside' : src?.type === 'cargoPort' ? 'fromPort' : 'fromFactory', target === null ? 'toOutside' : dst.type === 'cargoPort' ? 'toPort' : dst.type === 'com' ? 'toStore' : 'toFactory'],
       dest: target,
     });
     if (!mover) return false;
@@ -710,7 +758,10 @@ const Sim = (() => {
 
   function updateFreight(factories) {
     let budget = 2;
-    for (const [key, b] of buildings) {
+    const slices = sliceCount(8), list = lists.traders;
+    freightSlice = (freightSlice + 1) % slices;
+    for (let n = freightSlice; n < list.length; n += slices) {
+      const [key, b] = list[n];
       if (b.truck && b.truck !== 'reserved' && now >= b.truck.until && budget > 0) {
         budget--;
         const truck = b.truck;
@@ -724,7 +775,7 @@ const Sim = (() => {
         });
         if (mover) mover.pts.unshift({ x: src.dock.x, y: src.dock.y, v: 1.2 });
       }
-      if (!b.done || b.structure || b.type === 'res' || budget <= 0) continue;
+      if (b.structure || budget <= 0) continue;
       if (b.type === 'com' && now >= b.nextDelivery) {
         budget--;
         b.nextDelivery = now + rnd(45, 140);
@@ -749,31 +800,34 @@ const Sim = (() => {
     return Math.min(3, draw);
   }
 
-  function updateVisitors(shops, sights) {
+  // Vendég autóval egy üzletbe vagy látványossághoz; gate: honnan jön (térképszél, repülőtér, kikötő), oda is tér vissza.
+  function visit(gate, start = null, from = 'fromOutside', to = 'toVisit', back = 'toOutside') {
+    const { shops, sights } = lists;
+    const daytime = minutes > 480 && minutes < 1200;
+    const targets = daytime ? shops.concat(sights) : Math.random() < (start ? 1 : .35) ? shops.filter(i => buildings.get(i)?.allNight) : [];
+    if (!targets.length || visitors.length >= MAX_VISITORS || vehiclesFull()) return false;
+    const spot = findParking(pick(targets));
+    if (!spot) return false;
+    const b = buildings.get(spot.key), slot = spot.slot, car = { body: pick(BODIES), color: pick(COLORS) };
+    const mover = launch({ kind: 'car', ...car, from: gate, to: accessNode(spot.key), startPos: start, endPos: b.mouth, label: [from, to], dest: spot.key });
+    if (!mover) return false;
+    const visitor = { car, dest: spot.key, slot, gate, start, back, leave: null, gone: false };
+    visitors.push(visitor);
+    slot.car = 'reserved';
+    mover.pts.push({ x: slot.x, y: slot.y, v: 1.2 });
+    mover.onArrive = () => {
+      if (buildings.get(spot.key) !== b) { visitor.gone = true; return; }
+      slot.car = car;
+      visitor.leave = now + rnd(10, 30);
+    };
+    return true;
+  }
+
+  function updateVisitors(shops) {
     visitors = visitors.filter(v => !v.gone);
     if (now >= nextVisitor) {
       nextVisitor = now + rnd(3, 9) / Math.max(1, Math.sqrt(shops.length) / 2) / Seasons.visitors() / attraction();
-      const daytime = minutes > 480 && minutes < 1200;
-      const targets = daytime ? shops.concat(sights) : Math.random() < .35 ? shops.filter(i => buildings.get(i).allNight) : [];
-      if (gateways.length && targets.length && visitors.length < MAX_VISITORS && !vehiclesFull()) {
-        const dest = pick(targets), spot = findParking(dest);
-        if (spot) {
-          const b = buildings.get(spot.key), slot = spot.slot;
-          const car = { body: pick(BODIES), color: pick(COLORS) }, gate = pick(gateways);
-          const mover = launch({ kind: 'car', ...car, from: gate, to: accessNode(spot.key), endPos: b.mouth, label: ['fromOutside', 'toVisit'], dest: spot.key });
-          if (mover) {
-            const visitor = { car, dest: spot.key, slot, gate, leave: null, gone: false };
-            visitors.push(visitor);
-            slot.car = 'reserved';
-            mover.pts.push({ x: slot.x, y: slot.y, v: 1.2 });
-            mover.onArrive = () => {
-              if (buildings.get(spot.key) !== b) { visitor.gone = true; return; }
-              slot.car = car;
-              visitor.leave = now + rnd(10, 30);
-            };
-          }
-        }
-      }
+      if (gateways.length) visit(pick(gateways));
     }
     for (const v of visitors) {
       const b = buildings.get(v.dest);
@@ -781,19 +835,20 @@ const Sim = (() => {
       if (v.leave === null || now < v.leave) continue;
       v.gone = true;
       v.slot.car = null;
-      const mover = launch({ kind: 'car', ...v.car, from: accessNode(v.dest), to: v.gate, startPos: b.mouth, label: ['fromVisit', 'toOutside'] });
+      const mover = launch({ kind: 'car', ...v.car, from: accessNode(v.dest), to: v.gate, startPos: b.mouth, endPos: v.start, label: ['fromVisit', v.back] });
       if (mover) mover.pts.unshift({ x: v.slot.x, y: v.slot.y, v: 1.2 });
     }
   }
 
   // Minden ablak saját késleltetéssel kapcsol, ezért nem egyszerre gyulladnak ki a fények.
   function updateWindows(dt) {
-    const dark = darkness(), slices = sliceCount();
-    let n = 0;
+    const dark = darkness(), slices = sliceCount(8), list = lists.homes;
     windowSlice = (windowSlice + 1) % slices;
     dt *= slices;
-    for (const [i, b] of buildings) {
-      if (n++ % slices !== windowSlice || !b.windows || !b.done) continue;
+    for (let n = windowSlice; n < list.length; n += slices) {
+      const [i, b] = list[n];
+      if (dark < .2 && !b.lit) continue;           // nappal, ha már minden ablak sötét, nincs teendő
+      b.lit = false;
       const occupied = b.occupied && b.power !== false && b.residents.some(p => !p.busy && p.at === 'home' && awake(p));
       for (const w of b.windows) {
         const wanted = occupied && dark > w.dusk && (w.n === 0 || hash(i * 31 + w.n, day) < .7);
@@ -801,6 +856,7 @@ const Sim = (() => {
         else if (w.timer === null) w.timer = now + rnd(.3, 7);
         else if (now >= w.timer) { w.on = wanted; w.timer = null; }
         w.glow = Math.max(0, Math.min(1, w.glow + (w.on ? dt : -dt) * 2));
+        if (w.on || w.glow > 0) b.lit = true;
       }
     }
   }
@@ -821,6 +877,7 @@ const Sim = (() => {
     seenVersion = state.version;
     rebuildGraph();
     syncBuildings(instantNext);
+    lists.until = 0;
     instantNext = false;
     // akinek az útja megszűnt, az azonnal megérkezik
     for (const m of movers) if (!intact(m) || (m.dest !== undefined && m.dest !== null && !buildings.has(m.dest))) finish(m);
@@ -844,15 +901,33 @@ const Sim = (() => {
     const next = minutes + dt * MINUTES_PER_SECOND;
     if (next >= 1440) day++;
     setTime(next);
-    const workplaces = [], shops = [], factories = [], sights = [];
-    for (const [i, b] of buildings) {
+    if (now >= lists.until) survey();
+    const { workplaces, shops, factories } = lists;
+    updateResidents(workplaces, shops);
+    updateFreight(factories);
+    updateVisitors(shops);
+    for (const e of extensions) e.update?.(dt);
+    indexTraffic();
+    for (const m of movers) { m.flow = headway(m, dt); move(m, dt); }
+    movers = movers.filter(m => !m.done);
+    updateWindows(dt);
+  }
+
+  // Az épületek számbavétele: építkezés indítása és befejezése, listák a napirendhez. Fél másodpercenként elég.
+  let lists = { until: 0, homes: [], traders: [], workplaces: [], shops: [], factories: [], sights: [] };
+  function survey() {
+    const homes = [], traders = [], workplaces = [], shops = [], factories = [], sights = [];
+    for (const entry of buildings) {
+      const [i, b] = entry;
       // építkezés csak kereslet esetén kezdődik el
       if (!b.done && !b.begun && now >= b.start) {
         if (b.structure || Economy.allows(b.type)) { b.begun = true; b.start = now; Economy.started(); }
         else b.start = now + rnd(2, 5);
       }
       if (!b.done && b.begun && now >= b.start + b.duration) b.done = true;
-      if (!b.done || b.type === 'res') continue;
+      if (!b.done) continue;
+      if (b.type === 'res') { homes.push(entry); continue; }
+      if (!b.structure || b.dock) traders.push(entry);
       if (b.structure) {
         const company = City.COMPANIES[b.type];
         if (company) { workplaces.push(i); if (company.shop) shops.push(i); }
@@ -863,14 +938,7 @@ const Sim = (() => {
       (b.type === 'com' ? shops : factories).push(i);
     }
     markNonStop(shops);
-    updateResidents(workplaces, shops);
-    updateFreight(factories);
-    updateVisitors(shops, sights);
-    for (const e of extensions) e.update?.(dt);
-    indexTraffic();
-    for (const m of movers) { m.flow = headway(m, dt); move(m, dt); }
-    movers = movers.filter(m => !m.done);
-    updateWindows(dt);
+    lists = { until: now + (buildings.size > 3000 ? .5 : .15), homes, traders, workplaces, shops, factories, sights };
   }
 
   // Új játék vagy betöltés után: a meglévő épületek készen állnak, a lakók otthon vannak.
@@ -903,10 +971,10 @@ const Sim = (() => {
   }
 
   return {
-    ship, LANES,
+    ship, visit, LANES,
     buildings, moveOut, progress, update, reset, sync, stats, darkness, setTime, parkingUsage,
     // a közlekedési szolgáltatások (transit.js) számára
-    extensions, greenGroup, groupOf, launch, accessNode, findRoute, routeLength, center, settle, rnd, pick,
+    extensions, greenGroup, groupOf, launch, accessNode, findRoute, reachable, routeLength, center, settle, rnd, pick,
     remove: mover => { mover.done = true; movers = movers.filter(m => m !== mover); },
     get minutes() { return minutes; },
     get movers() { return movers; },

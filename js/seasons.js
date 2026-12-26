@@ -26,7 +26,13 @@ const Seasons = (() => {
   const year = () => 2026 + Math.floor(state.month / 12);
   const season = () => ['winter', 'winter', 'spring', 'spring', 'spring', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'autumn', 'winter'][month()];
   const sun = () => SUN[month()];
-  const temperature = () => Math.round(TEMPERATURE[month()] + OFFSET[weather] + 4 * Math.cos((Sim.minutes - 900) / 1440 * Math.PI * 2));
+  let tempKey = '', tempValue = 0;
+  const temperature = () => {
+    const key = month() * 1e5 + (Sim.minutes | 0) + (OFFSET[weather] + 50) * 1e8;
+    if (key !== tempKey) { tempKey = key; tempValue = measured(); }
+    return tempValue;
+  };
+  const measured = () => Math.round(TEMPERATURE[month()] + OFFSET[weather] + 4 * Math.cos((Sim.minutes - 900) / 1440 * Math.PI * 2));
   const ice = () => temperature() <= 0 && (state.snow > .05 || wet > 0);
 
   function roll() {
@@ -82,11 +88,10 @@ const Seasons = (() => {
   /* --- fogyasztás és termelés --- */
   const electricHeating = key => hash(key, 110) < .35;
   const chimney = key => !electricHeating(key) && hash(key, 111) < .7;
-  function demand(key, b) {
-    const t = temperature();
+  function demand(key, b, t = temperature(), electric = electricHeating(key)) {
     let power = 1, water = 1, extra = 0;
     const heating = Math.max(0, 14 - t);
-    if (b.type === 'res' && electricHeating(key)) extra = heating * .6;        // villanyfűtés
+    if (b.type === 'res' && electric) extra = heating * .6;        // villanyfűtés
     else power += heating * .008;                                              // keringetés, világítás
     if (t > 24 && b.type !== 'ind') power += (t - 24) * .12;                   // légkondicionálás
     if (t > 22) water += (t - 22) * .06;                                       // locsolás, hűtés
@@ -143,7 +148,7 @@ const Seasons = (() => {
     for (const key of legs < 5 ? target(unit, from) : []) {
       const [a, b] = ends(key);
       const first = distance(from, a) <= distance(from, b) ? a : b;
-      if (!Sim.findRoute(from, first)) continue;
+      if (!Sim.reachable(from, first)) continue;
       const mover = Sim.launch({
         kind: 'service', body: unit.body, color: unit.color, beacon: 'amber', from, to: first,
         startPos: legs ? undefined : base.mouth, label: [legs ? 'fromWork' : 'fromStand', unit.body === 'plow' ? 'toPlow' : 'toRepair'], unit,
@@ -245,7 +250,7 @@ const Seasons = (() => {
   Sim.extensions.push({ sync, update, reset });
 
   return {
-    ICONS, month, year, season, sun, temperature, ice, skip, snowOn, salt, roadFactor, accidentRisk, risk, visitors, bikeFriendly, demand, powerFactor, chimney,
+    ICONS, month, year, season, sun, temperature, ice, skip, snowOn, salt, roadFactor, accidentRisk, risk, visitors, bikeFriendly, demand, electricHeating, powerFactor, chimney,
     get weather() { return weather; },
     set weather(w) { weather = w; weatherUntil = Sim.now + 90; },
     set onSeason(fn) { listener = fn; },

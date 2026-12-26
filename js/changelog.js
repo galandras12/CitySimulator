@@ -2,6 +2,27 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '1.4',
+    hu: [
+      'Repülőtér: kis repülőtér és nemzetközi repülőtér; a gépek leszállnak, a terminálhoz gurulnak, majd felszállnak.',
+      'Kikötő: személy- és teherkikötő a folyóparton; a hajók a térkép széléről, a hidak alatt érkeznek.',
+      'A repülővel és hajóval érkező vendégek autóval mennek be a városba, majd visszatérnek; a teherkikötőből kamionok viszik szét az árut.',
+      'Viharban és ködben nincs repülés, a kis repülőtér éjjel zárva tart; a repülőtér és a teherkikötő zajos szomszéd.',
+      'Új bevételi sor, két új cél, valamint hajókürt és hajtóműhang.',
+      'Gyorsítás: új útvonalkereső, ritkább újraszámolás és gyorsabb térképrajzolás, főleg nagy városokban.',
+      'Javítás: ha rajzoláskor autó van az ujjad alatt, a húzás most már rajzol; az autó követéséhez koppints rá.',
+    ],
+    en: [
+      'Airports: a small airfield and an international airport; planes land, taxi to the terminal and take off again.',
+      'Harbours: passenger and cargo ports on the river; ships arrive from the map edge, passing under bridges.',
+      'Guests arriving by plane or ship drive into the city and return later; lorries distribute goods from the cargo port.',
+      'No flights in storms or fog, the small airfield closes at night; airports and cargo ports are noisy neighbours.',
+      'A new income row, two new goals, plus ship horn and jet sounds.',
+      'Faster: new route finding, fewer recalculations and quicker map drawing, mostly in large cities.',
+      'Fix: dragging a road or track over a car now draws it; tap the car to follow it.',
+    ],
+  },
+  {
     version: '1.3',
     hu: [
       'Oktatás: óvoda, középiskola és könyvtár az általános iskola és az egyetem mellé, véges férőhellyel és beiskolázással.',

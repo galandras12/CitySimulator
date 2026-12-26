@@ -9,7 +9,7 @@ const Utility = (() => {
   const TRUCKS_PER_DEPOT = 3, TRUCK_LOAD = 8, TRASH_PERIOD = 240;                               // 1 = egy napi szemét
 
   const trucks = new Map();     // telephely mezője -> [foglalt kocsik]
-  let timer = 0;
+  let timer = 0, queue = [], stale = true;       // queue: az épületek állandó kiszolgálási sorrendben
   let totals = empty();
 
   function empty() {
@@ -22,22 +22,35 @@ const Utility = (() => {
     Seasons.powerFactor(kind) * (kind === 'solar' ? Math.max(0, 1 - Sim.darkness()) : kind === 'wind' ? windFactor() : 1));
 
   // Egy épület pillanatnyi igénye: { power: kW, water: m³/h }
-  function need(key, b) {
-    if (b.structure) return { power: b.type in POWER ? 0 : b.type === 'garage' || b.type === 'underground' ? 15 : 3, water: 0 };
-    const evening = 1 + .4 * Sim.darkness(), s = Seasons.demand(key, b);
-    const size = [1, 1.6, 2.4][Develop.levelOf(key) - 1];   // a magasabb szint többet fogyaszt
+  // now: a körre közös értékek (esti többlet, hőmérséklet); q: az épület állandó jellemzői
+  function need(key, b, now, q) {
+    if (b.structure) return { power: b.type in POWER ? 0 : LARGE[b.type] || 3, water: 0 };
+    const evening = now.evening, s = Seasons.demand(key, b, now.temperature, q.electric);
+    const size = SIZE[Develop.levelOf(key) - 1];   // a magasabb szint többet fogyaszt
     s.power *= size; s.water *= size; s.extra *= size;
     if (b.type === 'res') return { power: 5 * evening * s.power + s.extra, water: s.water };
     if (b.type === 'com') return { power: 4 * b.cells * evening * s.power, water: .4 * b.cells * s.water };
     // néhány gyár vízigényes
-    return { power: 8 * b.cells * s.power, water: .5 * b.cells * (hash(key, 95) < .3 ? 4 : 1) * s.water };
+    return { power: 8 * b.cells * s.power, water: .5 * b.cells * (q.thirsty ? 4 : 1) * s.water };
   }
 
+  const SIZE = [1, 1.6, 2.4];
+  const LARGE = { garage: 15, underground: 15, airportSmall: 40, airport: 180, port: 30, cargoPort: 70 };   // kW
   const needsService = b => b.done && !b.structure && (b.type !== 'res' || b.occupied);
   const depots = () => [...state.structures].filter(([k, s]) => s.kind === 'wasteDepot' && Sim.accessNode(k) !== null);
   const dumps = () => [...state.structures].filter(([k, s]) => (s.kind === 'landfill' || s.kind === 'recycling') && Sim.accessNode(k) !== null);
 
   /* --- elosztás --- */
+  // A sorrendből kikerülnek a lebontott épületek, és a helyükre fésülődnek az újak.
+  function arrange() {
+    const old = queue.filter(q => Sim.buildings.get(q.key) === q.b), known = new Set(old.map(q => q.b)), fresh = [];
+    for (const [key, b] of Sim.buildings) if (!known.has(b)) fresh.push({ key, b, rank: hash(key, 96), electric: Seasons.electricHeating(key), thirsty: hash(key, 95) < .3 });
+    fresh.sort((a, b) => a.rank - b.rank);
+    queue = [];
+    for (let i = 0, k = 0; i < old.length || k < fresh.length;)
+      queue.push(k >= fresh.length || (i < old.length && old[i].rank <= fresh[k].rank) ? old[i++] : fresh[k++]);
+    stale = false;
+  }
   function balance() {
     const t = empty();
     const waterSum = { pumps: 0, towers: 0, treatment: 0 };
@@ -57,12 +70,14 @@ const Utility = (() => {
     t.water.supply = Math.min(waterSum.pumps, waterSum.towers, waterSum.treatment);
 
     // állandó sorrend, hogy ne villogjon, ki marad szolgáltatás nélkül
-    const order = [...Sim.buildings].filter(([, b]) => b.done && (b.structure || b.type !== 'res' || b.occupied))
-      .sort(([a], [b]) => hash(a, 96) - hash(b, 96));
+    if (stale) arrange();
     let power = t.power.supply, water = t.water.supply;
     const collectable = depots().length > 0 && dumps().length > 0;
-    for (const [key, b] of order) {
-      const want = need(key, b);
+    const now = { evening: 1 + .4 * Sim.darkness(), temperature: Seasons.temperature() };
+    for (const q of queue) {
+      const { key, b } = q;
+      if (!b.done || !(b.structure || b.type !== 'res' || b.occupied)) continue;
+      const want = need(key, b, now, q);
       t.power.demand += want.power;
       t.water.demand += want.water;
       b.power = want.power <= power;
@@ -147,19 +162,22 @@ const Utility = (() => {
   }
 
   function update(dt) {
-    for (const b of Sim.buildings.values())
-      if (needsService(b)) b.trash = Math.min(3, (b.trash || 0) + dt / TRASH_PERIOD * (Seasons.month() === 11 ? 1.3 : 1));   // decemberben több a szemét
     if ((timer += dt) < 1) return;
+    const grown = timer / TRASH_PERIOD * (Seasons.month() === 11 ? 1.3 : 1);   // decemberben több a szemét
+    for (const b of Sim.buildings.values()) if (needsService(b)) b.trash = Math.min(3, (b.trash || 0) + grown);
     timer = 0;
     balance();
     dispatch();
   }
   function sync() {
     for (const key of trucks.keys()) if (!Sim.buildings.has(key)) trucks.delete(key);
+    stale = true;
     balance();
   }
   function reset() {
     trucks.clear();
+    queue = [];
+    stale = true;
     totals = empty();
     timer = 0;
   }

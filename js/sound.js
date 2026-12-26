@@ -56,6 +56,8 @@ const Sound = (() => {
     click: () => tone(660, 0, .07, .12, 'triangle'),
     build: () => { tone(220, 0, .12, .3, 'square'); tone(330, .08, .14, .2, 'square'); },
     error: () => { tone(180, 0, .16, .25, 'sawtooth'); tone(140, .12, .2, .25, 'sawtooth'); },
+    horn: () => { tone(98, 0, 1.5, .1, 'sawtooth'); tone(147, 0, 1.5, .06, 'triangle'); },
+    jet: () => { for (let i = 0; i < 8; i++) tone(120 + i * 32, i * .22, .5, .035, 'sawtooth'); },
     goal: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .11, .35, .22, 'triangle')),
   };
   function play(name) {
