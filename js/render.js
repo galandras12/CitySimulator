@@ -29,6 +29,8 @@ const Renderer = (() => {
     highway: ['#f8a85c', '#8a6143'], highwayEdge: ['#d9731f', '#2b221d'], median: ['#fff4e5', '#b8ab9b'], green: ['#5f9e6e', '#3f6b52'], arrow: ['#8a4310', '#f0d3b0'],
     drive: ['#cfd3d8', '#3d4a5c'], walk: ['#e6dfd1', '#43506a'], parking: ['#e4e6ea', '#333e50'], stall: ['#ffffff', '#6b7890'],
     yard: ['#dcd9e3', '#35354a'], pool: ['#81d4fa', '#1f5673'], tree: ['#a5cf9c', '#2f5443'], door: ['#8d6e63', '#c59a7a'],
+    stationB: ['#cfe0fb', '#34466a'], stationBE: ['#8fb0e8', '#5674a8'], depotB: ['#c9d6e8', '#38445a'], depotBE: ['#96a9c6', '#56688a'],
+    taxiB: ['#ffe9a8', '#6b5a26'], taxiBE: ['#e0b83c', '#a88a2e'], shadow: ['#b9b4aa', '#111722'],
     res: ['#dcefd9', '#27393a'], resEdge: ['#81b978', '#4f7a58'], com: ['#fdf0d5', '#3a3732'], comEdge: ['#e3b04b', '#8a7240'],
     ind: ['#e6e1ee', '#302f41'], indEdge: ['#9d8cbc', '#655a85'],
     resB: ['#e8e4dc', '#38465a'], resBE: ['#c9c2b4', '#55657d'], comB: ['#fbe3b5', '#4d4534'], comBE: ['#e0bd7a', '#75643f'],
@@ -96,9 +98,55 @@ const Renderer = (() => {
     ctx.fillText(glyph, x, y + .5);
   }
 
-  const PARKED = ['#e53935', '#1e88e5', '#ffffff', '#37474f', '#fbc02d', '#43a047', '#8e24aa', '#90a4ae'];
-  const PINS = [['#4285f4', '€'], ['#f29900', '☕'], ['#1e8e3e', '✚'], ['#4285f4', 'P']];
+  // [hossz, szélesség]
+  const SIZES = { sedan: [9.4, 4.6], hatch: [7.8, 4.6], wagon: [10, 4.6], suv: [9.4, 5.2], pickup: [10.4, 5], taxi: [9.4, 4.6], van: [11, 5.2], truck: [15, 5.6], semi: [22, 5.6], bus: [20, 6] };
+  const GLASS = '#22303a';
+  function round(ctx, x, y, w, h, r, fill, edge) {
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fillStyle = fill; ctx.fill();
+    if (edge) { ctx.strokeStyle = edge; ctx.lineWidth = .6; ctx.stroke(); }
+  }
 
+  // Jármű felülnézetben, az orra a +x irányba néz.
+  function vehicle(ctx, x, y, angle, body, color) {
+    const [l, w] = SIZES[body] || SIZES.sedan, x0 = -l / 2, y0 = -w / 2, edge = 'rgba(0,0,0,.55)';
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    round(ctx, x0 + .8, y0 + .9, l, w, 1.6, 'rgba(0,0,0,.22)');
+    if (body === 'semi' || body === 'truck') {
+      const cab = 4.6;
+      round(ctx, x0, y0, l - cab - .6, w, .8, body === 'semi' ? '#dfe3e8' : color, edge);
+      if (body === 'semi') for (let s = x0 + 4; s < l / 2 - cab - 2; s += 4) round(ctx, s, y0 + .5, .5, w - 1, .2, '#b0b8c0');
+      round(ctx, l / 2 - cab, y0 + .1, cab, w - .2, 1.4, color, edge);
+      round(ctx, l / 2 - 1.8, y0 + .7, 1.2, w - 1.4, .5, GLASS);
+    } else if (body === 'bus') {
+      round(ctx, x0, y0, l, w, 2, color, edge);
+      round(ctx, x0 + 1.5, y0 + 1.1, l - 5, w - 2.2, 1, '#f5f7fa');
+      round(ctx, l / 2 - 2.4, y0 + .7, 1.6, w - 1.4, .5, GLASS);
+    } else {
+      round(ctx, x0, y0, l, w, body === 'hatch' ? 2.3 : body === 'suv' ? 1.2 : 1.7, color, edge);
+      if (body === 'van') {
+        round(ctx, l / 2 - 3.2, y0 + .6, 1.6, w - 1.2, .5, GLASS);
+        round(ctx, x0 + .8, y0 + .8, l - 4.8, w - 1.6, .6, 'rgba(255,255,255,.35)');
+      } else if (body === 'pickup') {
+        round(ctx, x0 + .7, y0 + .7, l * .38, w - 1.4, .4, 'rgba(0,0,0,.45)');   // plató
+        round(ctx, -.2, y0 + .5, 3, w - 1, .8, GLASS);
+        round(ctx, .4, y0 + 1, 1.6, w - 2, .5, color);
+      } else {
+        const rear = { sedan: -2.4, taxi: -2.4, hatch: -3, wagon: -4.2, suv: -3.6 }[body] ?? -2.4;
+        round(ctx, rear, y0 + .5, 2.2 - rear, w - 1, 1, GLASS);
+        round(ctx, rear + .9, y0 + .9, .5 - rear, w - 1.8, .7, color);
+        if (body === 'taxi') round(ctx, -1, -1.3, 1.6, 2.6, .4, '#263238');
+        if (body === 'suv') { round(ctx, rear + 1.4, y0 + 1, .6 - rear, .5, .2, '#455a64'); round(ctx, rear + 1.4, -y0 - 1.5, .6 - rear, .5, .2, '#455a64'); }
+      }
+    }
+    ctx.restore();
+  }
+
+  const PINS = [['#4285f4', '€'], ['#f29900', '☕'], ['#1e8e3e', '✚'], ['#4285f4', 'P']];
+  const STRUCTURE_PINS = { taxi: ['#f29900', '🚕'], depot: ['#1a73e8', '🚌'], station: ['#1a73e8', '🚏'] };
   const circle = (ctx, x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
 
   function partColors(type, kind) {
@@ -119,18 +167,30 @@ const Renderer = (() => {
     inLot(ctx, lot, () => {
       for (const g of plan.ground) rect(ctx, g.u, g.v, g.w, g.h, C[g.k]);
       if (detail) for (const d of plan.deco) if (d.kind === 'stall') rect(ctx, d.u, d.v, .7, d.h, C.stall);
-      for (const q of plan.parts) rect(ctx, q.u, q.v, q.w, q.h, ...partColors(type, q.k));
-      rect(ctx, plan.door.u - 1.8, plan.door.v - 1.6, 3.6, 1.8, C.door);
+      if (detail) {
+        // az árnyék mindig ugyanabba a világirányba esik, a telek elforgatásától függetlenül
+        const a = Lots.ANGLE[lot.dir], sx = 2 * Math.cos(a) + 2.4 * Math.sin(a), sy = -2 * Math.sin(a) + 2.4 * Math.cos(a);
+        for (const q of plan.parts) rect(ctx, q.u + sx, q.v + sy, q.w, q.h, C.shadow);
+      }
+      for (const q of plan.parts) {
+        rect(ctx, q.u, q.v, q.w, q.h, ...partColors(type, q.k));
+        if (detail && q.w > 5 && q.h > 5) rect(ctx, q.u + 1.2, q.v + 1.2, q.w - 2.4, 1.1, 'rgba(255,255,255,.28)');
+      }
+      if (plan.door) rect(ctx, plan.door.u - 1.8, plan.door.v - 1.6, 3.6, 1.8, C.door);
       if (!detail) return;
       for (const d of plan.deco) {
         if (d.kind === 'tree') circle(ctx, d.u, d.v, d.r, C.tree);
         else if (d.kind === 'awning') rect(ctx, d.u, d.v - .5, d.w, 2.4, d.color);
-        else if (d.kind === 'car') { rect(ctx, d.u - 2.1, d.v - 3.6, 4.2, 7.2, PARKED[d.color], 'rgba(0,0,0,.4)'); }
         else if (d.kind === 'roof') rect(ctx, d.u, d.v, d.w, 2.5, C.indRoof);
         else if (d.kind === 'silo') { circle(ctx, d.u, d.v, d.r, C.indB); ctx.strokeStyle = C.chimney; ctx.lineWidth = 1; ctx.stroke(); }
         else if (d.kind === 'chimney') circle(ctx, d.u, d.v, d.r, C.chimney);
       }
     });
+    if (detail) {
+      for (const s of b.slots) if (s.car && s.car !== 'reserved' && !s.hidden) vehicle(ctx, s.x, s.y, s.angle, s.car.body, s.car.color);
+      if (b.truck && b.truck !== 'reserved') vehicle(ctx, b.dock.x, b.dock.y, b.dock.angle, b.truck.body, b.truck.color);
+    }
+    if (b.structure) pin(ctx, (lot.x + lot.w / 2) * CELL, lot.y * CELL + 10, ...STRUCTURE_PINS[b.type]);
     if (detail && plan.pin) {
       const [x, y] = Lots.toWorld(lot, plan.pin.u, plan.pin.v);
       pin(ctx, x, y, ...PINS[plan.pin.kind]);
@@ -181,26 +241,78 @@ const Renderer = (() => {
     ctx.globalAlpha = 1;
   }
 
-  function cars(ctx, dark, followed, x0, y0, x1, y1) {
-    for (const car of Sim.cars) {
-      const cx = car.x / CELL, cy = car.y / CELL;
+  function movers(ctx, dark, followed, z, x0, y0, x1, y1) {
+    for (const m of Sim.movers) {
+      const cx = m.x / CELL, cy = m.y / CELL;
       if (cx < x0 - 2 || cx > x1 + 2 || cy < y0 - 2 || cy > y1 + 2) continue;
-      ctx.save();
-      ctx.translate(car.x, car.y);
-      ctx.rotate(car.angle);
-      if (dark > .35) {
-        ctx.fillStyle = `rgba(255,236,160,${.22 * dark})`;
-        ctx.beginPath(); ctx.moveTo(3, -1.5); ctx.lineTo(16, -5); ctx.lineTo(16, 5); ctx.lineTo(3, 1.5); ctx.fill();
-        rect(ctx, -4.6, -2.1, 1.2, 1.2, '#ff3d00');
-        rect(ctx, -4.6, .9, 1.2, 1.2, '#ff3d00');
+      if (m.kind === 'walk' || m.kind === 'bike') {
+        if (z < .8) continue;
+        const step = Math.sin((Sim.now * 9 + m.pts.length) % (Math.PI * 2)) * .7;
+        ctx.save();
+        ctx.translate(m.x, m.y);
+        ctx.rotate(m.angle);
+        if (m.kind === 'bike') {
+          ctx.strokeStyle = dark > .5 ? '#cfd8dc' : '#263238'; ctx.lineWidth = .7;
+          ctx.beginPath(); ctx.arc(-2.3, 0, 1.6, 0, Math.PI * 2); ctx.moveTo(3.9, 0); ctx.arc(2.3, 0, 1.6, 0, Math.PI * 2);
+          ctx.moveTo(-2.3, 0); ctx.lineTo(2.3, 0); ctx.stroke();
+          circle(ctx, 0, 0, 1.5, m.color);
+        } else {
+          circle(ctx, step, -1, .8, '#37474f');
+          circle(ctx, -step, 1, .8, '#37474f');
+          circle(ctx, 0, 0, 1.6, m.color);
+          circle(ctx, .3, 0, .9, '#e0ac82');
+        }
+        ctx.restore();
+      } else {
+        if (dark > .35) {
+          ctx.save();
+          ctx.translate(m.x, m.y);
+          ctx.rotate(m.angle);
+          const half = (SIZES[m.body] || SIZES.sedan)[0] / 2;
+          ctx.fillStyle = `rgba(255,236,160,${.2 * dark})`;
+          ctx.beginPath(); ctx.moveTo(half, -1.5); ctx.lineTo(half + 13, -5); ctx.lineTo(half + 13, 5); ctx.lineTo(half, 1.5); ctx.fill();
+          rect(ctx, -half - .6, -2.1, 1.2, 1.2, '#ff3d00');
+          rect(ctx, -half - .6, .9, 1.2, 1.2, '#ff3d00');
+          ctx.restore();
+        }
+        vehicle(ctx, m.x, m.y, m.angle, m.body, m.color);
       }
-      rect(ctx, -4, -2.3, 8, 4.6, car.color, 'rgba(0,0,0,.55)');
-      rect(ctx, .4, -1.7, 2, 3.4, '#263238');
-      ctx.restore();
-      if (car === followed) {
+      if (m === followed) {
         ctx.strokeStyle = '#1a73e8'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(car.x, car.y, 9 + Math.sin(performance.now() / 200), 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(m.x, m.y, 12 + Math.sin(performance.now() / 200), 0, Math.PI * 2); ctx.stroke();
       }
+    }
+    // depóban, megállóban álló buszok
+    for (const b of Transit.buses)
+      if (!b.mover) vehicle(ctx, b.x, b.y, b.angle, 'bus', Transit.LINE_COLORS[b.line % Transit.LINE_COLORS.length]);
+  }
+
+  // Megállók, várakozó utasok és a járatok vonala.
+  function transit(ctx, z, draft, showLines) {
+    const at = ref => {
+      if (state.stops.has(ref)) return Sim.center(ref);
+      const s = state.structures.get(ref);
+      return s ? [(s.x + s.w / 2) * CELL, (s.y + s.h / 2) * CELL] : null;
+    };
+    const loop = (stops, color, dash, close) => {
+      const pts = stops.map(at).filter(Boolean);
+      if (pts.length < 2) return;
+      ctx.beginPath();
+      pts.forEach((p, n) => n ? ctx.lineTo(...p) : ctx.moveTo(...p));
+      if (close) ctx.closePath();
+      ctx.lineWidth = 3 / Math.min(1, z); ctx.strokeStyle = color; ctx.globalAlpha = .7;
+      ctx.setLineDash(dash); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    };
+    if (showLines) state.lines.forEach((l, n) => loop(l.stops, Transit.LINE_COLORS[n % Transit.LINE_COLORS.length], [9, 6], true));
+    for (const i of state.stops) {
+      const [x, y] = Sim.center(i);
+      pin(ctx, x, y - 9, '#1a73e8', 'M');
+      const n = Math.min(8, Transit.waitingAt(i));
+      for (let k = 0; k < n; k++) circle(ctx, x - 8 + k * 2.6, y + 9, 1.2, '#37474f');
+    }
+    if (draft) {
+      loop(draft, '#f29900', [], false);
+      draft.forEach((ref, n) => { const p = at(ref); if (p) pin(ctx, p[0], p[1], '#f29900', String(n + 1)); });
     }
   }
 
@@ -214,6 +326,22 @@ const Renderer = (() => {
     ctx.stroke();
     const end = car.pts[car.pts.length - 1];
     pin(ctx, end.x, end.y, '#ea4335', car.toType === 'home' ? '⌂' : '★');
+  }
+
+  // Fák a parkokban és csillogás a vízen, mezőnként determinisztikusan.
+  function scenery(ctx, x0, y0, x1, y1) {
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
+        const i = idx(x, y), kind = state.terrain[i];
+        if (kind === TERRAIN.PARK && hash(i, 70) < .3 && !state.zones.has(i)) {
+          const cx = (x + hash(i, 71)) * CELL, cy = (y + hash(i, 72)) * CELL, r = 2.5 + hash(i, 73) * 3;
+          circle(ctx, cx + 1.2, cy + 1.6, r, 'rgba(0,0,0,.12)');
+          circle(ctx, cx, cy, r, C.tree);
+        } else if (kind === TERRAIN.WATER && hash(i, 74) < .12) {
+          const cx = (x + hash(i, 75)) * CELL, cy = (y + .5) * CELL;
+          rect(ctx, cx + Math.sin(Sim.now + i) * 3, cy, 7, .9, 'rgba(255,255,255,.35)');
+        }
+      }
   }
 
   // Terep "marching squares" eljárással: a mezőközepek alapján egyenes és 45°-os partvonal.
@@ -242,7 +370,7 @@ const Renderer = (() => {
     ctx.stroke();
   }
 
-  function draw(ctx, view, width, height, dpr, preview, followed) {
+  function draw(ctx, view, width, height, dpr, preview, followed, lineDraft) {
     const z = view.zoom, dark = Sim.darkness();
     mix(dark);
     Sim.sync();
@@ -262,6 +390,7 @@ const Renderer = (() => {
     for (const [kind, color] of [[TERRAIN.PARK, C.park], [TERRAIN.WATER, C.water]]) {
       terrain(ctx, kind, color, x0, y0, x1, y1);
     }
+    if (z > .7) scenery(ctx, x0, y0, x1, y1);
 
     if (z > 1.4) {
       ctx.strokeStyle = dark > .5 ? 'rgba(255,255,255,.05)' : 'rgba(95,99,104,.08)';
@@ -288,7 +417,11 @@ const Renderer = (() => {
       const p = Sim.progress(b);
       if (p <= 0) continue;
       // messziről elég telkenként egyetlen tömb
-      if (far) { rect(ctx, l.x * CELL + 3, l.y * CELL + 3, l.w * CELL - 6, l.h * CELL - 6, C[b.type + 'B']); continue; }
+      if (far) {
+        for (const c of Lots.cellsOf(l, W)) covered.add(c);
+        rect(ctx, l.x * CELL + 3, l.y * CELL + 3, l.w * CELL - 6, l.h * CELL - 6, C[b.type + 'B']);
+        continue;
+      }
       for (const c of Lots.cellsOf(l, W)) covered.add(c);
       if (p >= 1) {
         building(ctx, b, z > .7);
@@ -327,7 +460,8 @@ const Renderer = (() => {
 
     if (z > .75) labels(ctx, roads);
     if (followed) routeLine(ctx, followed);
-    if (z > .4) cars(ctx, dark, followed, x0, y0, x1, y1);
+    if (z > .4) movers(ctx, dark, followed, z, x0, y0, x1, y1);
+    transit(ctx, z, lineDraft, !!lineDraft);
     if (preview) drawPreview(ctx, preview, z);
 
     ctx.strokeStyle = C.border;
@@ -435,5 +569,5 @@ const Renderer = (() => {
     ctx.restore();
   }
 
-  return { draw };
+  return { draw, vehicle };
 })();

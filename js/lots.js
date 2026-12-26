@@ -108,14 +108,12 @@ const Lots = (() => {
     const r = rng(seed * 7 + l.w * 31 + l.h);
     const along = l.dir < 2 ? l.w : l.h, deep = l.dir < 2 ? l.h : l.w;
     const L = along * C, D = deep * C;
-    const p = { L, D, along, deep, ground: [], parts: [], deco: [], windows: [], door: null, drive: null, pin: null };
+    const p = { L, D, along, deep, ground: [], parts: [], deco: [], windows: [], slots: [], door: null, drive: null, dock: null, pin: null };
     ({ res: planHome, com: planShop, ind: planFactory })[l.type](p, r);
     return p;
   }
 
   const tree = (p, u, v, rad) => p.deco.push({ kind: 'tree', u, v, r: rad });
-  const parked = (p, u, v, r) => p.deco.push({ kind: 'car', u, v, color: Math.floor(r() * 8) });
-
   function planHome(p, r) {
     const { L, D, along, deep } = p, front = D / 2, back = -D / 2;
     const side = r() < .5 ? -1 : 1;                    // melyik oldalon a kocsibejáró
@@ -142,12 +140,16 @@ const Lots = (() => {
     p.door = { u: facade.u + facade.w / 2, v: facade.v + facade.h };
     p.ground.push({ ...box(p.door.u - 1.2, p.door.v, p.door.u + 1.2, front), k: 'walk' });
 
-    let garageV = front - 8;
-    if (r() < .45) {                                   // garázs a bejáró végén
+    let garageV = front - 18;                          // garázs nélkül: két autó egymás mögött
+    const garage = r() < .5;
+    if (garage) {
       garageV = front - 11 - r() * 3;
       p.parts.push(box(du - 3.8, Math.max(back + 2, garageV - 9), du + 3.8, garageV, 'annex'));
     }
-    p.drive = { u: du, v: garageV };
+    p.drive = { u: du, v: front - 6 };
+    // parkolóhelyek: a bejárón látszik az autó, a garázsban nem
+    p.slots.push({ u: du, v: front - 5, a: -Math.PI / 2 });
+    p.slots.push(garage ? { u: du, v: garageV - 4, a: -Math.PI / 2, hidden: true } : { u: du, v: front - 14, a: -Math.PI / 2 });
     p.ground.push({ ...box(du - 3, garageV, du + 3, front), k: 'drive' });
 
     if (deep > 1) {
@@ -173,12 +175,14 @@ const Lots = (() => {
       for (let v = v0 + 3; v + 9 <= v1; v += 13)
         for (let u = u0 + 3; u + 5 <= u1; u += 7) {
           p.deco.push({ kind: 'stall', u, v, h: 8 });
-          if (r() < .4) parked(p, u + 3.2, v + 4, r);
+          p.slots.push({ u: u + 3.5, v: v + 4, a: -Math.PI / 2 });
         }
     };
     p.drive = { u: 0, v: front - 5 };
+    p.dock = { u: -L / 2 + 8, v: front - 2.5, a: 0 };  // áruátvétel
     if (deep === 1) {                                  // szorosan egymás melletti üzletsor
       p.ground.push({ ...box(-L / 2, front - 6, L / 2, front), k: 'parking' });
+      for (let u = -L / 2 + 16; u + 6 <= L / 2; u += 12) p.slots.push({ u: u + 1, v: front - 3, a: 0 });
       const units = Math.max(1, Math.round(L / 16)), uw = (L - 1) / units;
       for (let n = 0; n < units; n++) {
         const u0 = -L / 2 + .5 + n * uw;
@@ -222,9 +226,19 @@ const Lots = (() => {
     p.ground.push({ ...box(-L / 2 + 1, back + 1, L / 2 - 1, front), k: 'yard' });
     const side = r() < .5 ? -1 : 1;
     const gate = side * (L / 2 - 7);
-    p.drive = { u: gate, v: front - 9 };
-    p.ground.push({ ...box(gate - 4, front - 10, gate + 4, front), k: 'drive' });
-    const hallFront = deep === 1 ? front - 7 : back + D * (.55 + r() * .2);
+    p.drive = { u: gate, v: front - 6 };
+    p.dock = { u: gate, v: front - 9, a: -Math.PI / 2 };
+    p.ground.push({ ...box(gate - 4, front - 12, gate + 4, front), k: 'drive' });
+    const hallFront = deep === 1 ? front - 13 : Math.min(front - 13, back + D * (.55 + r() * .15));
+    // dolgozói parkoló a kapu mellett
+    const u0 = side > 0 ? -L / 2 + 2 : gate + 6, u1 = side > 0 ? gate - 6 : L / 2 - 2;
+    if (u1 - u0 >= 7) {
+      p.ground.push({ ...box(u0, front - 11, u1, front - 1), k: 'parking' });
+      for (let u = u0; u + 6 <= u1; u += 7) {
+        p.deco.push({ kind: 'stall', u, v: front - 10, h: 8 });
+        p.slots.push({ u: u + 3.5, v: front - 6, a: -Math.PI / 2 });
+      }
+    }
     const shape = along > 1 && deep > 1 ? r() * 3 | 0 : 0;
     if (shape === 0) p.parts.push(box(-L / 2 + 3, back + 3, L / 2 - 3, hallFront));
     else if (shape === 1) {                            // két párhuzamos csarnok
@@ -238,14 +252,46 @@ const Lots = (() => {
     for (let v = back + 7; v < hallFront - 6; v += 8) p.deco.push({ kind: 'roof', u: main.u + 3, v, w: main.w - 6 });
     if (deep > 1) {
       const ou = -side * (L / 2 - 11);
-      if (r() < .7) p.parts.push(box(ou - 8, front - 13, ou + 8, front - 3, 'annex'));   // iroda
-      if (r() < .5 && front - hallFront > 16) {
+      if (r() < .7 && front - hallFront > 24) p.parts.push(box(ou - 8, hallFront + 2, ou + 8, front - 13, 'annex'));   // iroda
+      if (r() < .5 && front - hallFront > 22) {
         const n = 1 + (r() * 3 | 0);
-        for (let k = 0; k < n; k++) p.deco.push({ kind: 'silo', u: gate - side * (10 + k * 9), v: hallFront + 7, r: 4 });
+        for (let k = 0; k < n; k++) p.deco.push({ kind: 'silo', u: gate - side * (10 + k * 9), v: hallFront + 6, r: 4 });
       }
     }
     if (r() < .5) p.deco.push({ kind: 'chimney', u: main.u + main.w - 6, v: main.v + 6, r: 3.5 });
   }
 
-  return { C, FRONT, ANGLE, update, cellsOf, frontCells, toWorld, plan };
+  /* Közlekedési épületek alaprajza és beállói. */
+  function structurePlan(s) {
+    const along = s.dir < 2 ? s.w : s.h, deep = s.dir < 2 ? s.h : s.w;
+    const L = along * C, D = deep * C, front = D / 2, back = -D / 2;
+    const p = { L, D, along, deep, ground: [], parts: [], deco: [], windows: [], slots: [], door: null, dock: null, pin: null, drive: { u: 0, v: front - 5 } };
+    p.ground.push({ ...box(-L / 2 + 1, back + 1, L / 2 - 1, front), k: 'parking' });
+    if (s.kind === 'taxi') {
+      p.parts.push(box(-L / 2 + 4, back + 3, L / 2 - 4, back + 15));
+      for (let n = 0; n < 3; n++) {
+        const u = -L / 2 + 10 + n * 14;
+        p.deco.push({ kind: 'stall', u: u - 6, v: front - 24, h: 20 });
+        p.slots.push({ u, v: front - 14, a: -Math.PI / 2 });
+      }
+    } else if (s.kind === 'depot') {
+      p.parts.push(box(-L / 2 + 4, back + 3, L / 2 - 4, back + 26));
+      for (let n = 0; n < 6; n++) {
+        const u = -L / 2 + 10 + n * 15.2;
+        p.deco.push({ kind: 'stall', u: u - 7.6, v: front - 34, h: 28 });
+        p.slots.push({ u, v: front - 20, a: -Math.PI / 2 });
+      }
+    } else {                                            // nagy buszállomás: fedett peronok
+      p.parts.push(box(-L / 2 + 6, back + 4, L / 2 - 6, back + 16));
+      for (let n = 0; n < 4; n++) {
+        const v = back + 25 + n * 11;
+        p.ground.push({ ...box(-L / 2 + 8, v + 3.5, L / 2 - 26, v + 6), k: 'walk' });
+        p.slots.push({ u: -L / 2 + 30 + (n % 2) * 24, v: v - .5, a: 0 });
+      }
+      p.drive = { u: L / 2 - 12, v: front - 5 };
+    }
+    return p;
+  }
+
+  return { C, FRONT, ANGLE, structurePlan, update, cellsOf, frontCells, toWorld, plan };
 })();

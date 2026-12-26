@@ -2,6 +2,31 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '0.4',
+    hu: [
+      'Megújult, modernebb felület kategóriafülekkel és új ikonokkal.',
+      'Minden új játékban autópálya vezet a térkép szélétől: a lakosok ezen költöznek be.',
+      'Áruszállítók és kamionok járnak az üzletekhez és gyárakhoz, a térképen kívülről is.',
+      'Véges számú parkolóhely; a parkoló autók látszanak, a garázsban állók nem.',
+      'Gyalogosok és kerékpárosok az utak mentén; nem minden lakosnak van autója.',
+      'Sedan, kerekített, kombi, SUV és pickup autók.',
+      'Turisták és látogatók érkeznek a városba.',
+      'Közösségi közlekedés: taxiállomás, buszdepó, buszállomás, megállók és szerkeszthető járatok.',
+      'Régebbi mentésben nincs bevezető autópálya: húzz autópályát a térkép széléig, hogy látogatók és szállítmányok érkezzenek.',
+    ],
+    en: [
+      'A refreshed, more modern interface with category tabs and new icons.',
+      'Every new game has a motorway from the edge of the map: residents move in along it.',
+      'Vans and lorries deliver to shops and factories, also from outside the map.',
+      'Parking spaces are limited; parked cars are visible, cars in garages are not.',
+      'Pedestrians and cyclists along the roads; not every resident owns a car.',
+      'Saloon, hatchback, estate, SUV and pick-up cars.',
+      'Tourists and visitors come to town.',
+      'Public transport: taxi rank, bus depot, bus station, stops and editable routes.',
+      'Older saves have no entry motorway: draw one to the map edge to receive visitors and deliveries.',
+    ],
+  },
+  {
     version: '0.3.1',
     hu: [
       'Hibabejelentő gomb (🐞): előre kitöltött GitHub jegyet nyit verzióadatokkal, játékállapottal és az utolsó lépésekkel.',

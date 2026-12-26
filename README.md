@@ -12,6 +12,9 @@ Nincs build lépés és külső függőség.
 - **Térképméret:** kis, közepes, nagy, gigászi
 - **Készülő kategóriák:** közszolgáltatás, egyéni cégek, parkok és látványosságok, tömegközlekedés
 - **Animált építkezés:** a kijelölt zónában a házak fokozatosan, daruval épülnek fel
+- **Bevezető autópálya:** a lakosok a térkép széléről költöznek be; turisták és teherforgalom is erre érkezik
+- **Parkolás:** véges számú hely, látható parkoló autók
+- **Gyalogosok, kerékpárosok, taxi és busz** (depó, állomás, megállók, szerkeszthető járatok)
 - **Autós forgalom:** a lakók a házaktól az üzletekig és gyárakig autóznak; egy autó végig követhető
 - **Nappal és éjszaka** (egy nap 4 perc), éjjel csak az otthon lévő, ébren lévő lakók ablaka világít
 - Szünet, 2× / 4× sebesség, ugrás estére vagy reggelre

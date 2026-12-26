@@ -8,30 +8,46 @@
   const LANG_KEY = 'citysimulator-language';
   let hasCity = false;        // amíg nincs elindított város, nem mentünk
   const $ = id => document.getElementById(id);
-  const canvas = $('map'), ctx = canvas.getContext('2d'), toolbar = $('toolbar');
+  const canvas = $('map'), ctx = canvas.getContext('2d'), toolbar = $('dock');
+
+  // Vonalas ikonok a nem út típusú eszközökhöz.
+  const svg = body => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  const ICONS = {
+    pan: svg('<path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3"/>'),
+    erase: svg('<path d="M4 17 14 7a2 2 0 0 1 3 0l3 3a2 2 0 0 1 0 3l-7 7H9zM10 11l6 6M13 20h8"/>'),
+    res: svg('<path d="m3 11 9-8 9 8M5 10v10h14V10M10 20v-6h4v6"/>'),
+    com: svg('<path d="M4 9h16l-1-5H5zM5 9v11h14V9M4 9a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0M9 20v-6h6v6"/>'),
+    ind: svg('<path d="M3 21V11l6 4v-4l6 4V4h4l2 17zM7 18h2M13 18h2"/>'),
+    taxi: svg('<path d="M9 4h6l1 3M5 17v2M19 17v2M3 17v-4l2-6h14l2 6v4zM3 13h18M7 15h1M16 15h1"/>'),
+    depot: svg('<path d="m2 9 10-6 10 6M4 9v12h16V9M8 21v-7h8v7M8 17h8"/>'),
+    station: svg('<path d="M3 7h18M5 7v13M19 7v13M8 11h8v6H8zM9 19v1M15 19v1M8 14h8"/>'),
+    stop: svg('<circle cx="8" cy="7" r="4"/><path d="M8 11v10M14 14h7M14 18h7M5 21h6"/>'),
+    line: svg('<circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="6" r="2.5"/><path d="M7.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7.5"/>'),
+    services: svg('<path d="m3 9 9-5 9 5zM5 10v8M9 10v8M15 10v8M19 10v8M3 20h18"/>'),
+    companies: svg('<path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/>'),
+    sights: svg('<circle cx="12" cy="10" r="7"/><path d="M12 3v14M5 10h14M7 5l10 10M17 5 7 15M9 21l3-4 3 4"/>'),
+  };
 
   const TOOLS = [
-    { id: 'pan', key: '0', icon: '✋', hint: 'panHint' },
-    null,
-    { id: 'street', key: '1', road: true },
-    { id: 'side', key: '2', road: true },
-    { id: 'big', key: '3', road: true },
-    { id: 'main', key: '4', road: true },
-    { id: 'multilane', key: '5', road: true },
-    { id: 'highway', key: '6', road: true },
-    { id: 'walk', key: '7', road: true },
-    null,
-    { id: 'res', key: '8', zone: true },
-    { id: 'com', key: '9', zone: true },
-    { id: 'ind', key: 'r', zone: true },
-    null,
-    { id: 'erase', key: 'e', icon: '🧹', hint: 'eraseHint' },
-  ].map(x => x && Object.assign(x, { hint: x.hint || (x.road ? 'roadHint' : 'zoneHint') }));
-  const LOCKED = [['services', '🏛️'], ['companies', '🏢'], ['sights', '🎡'], ['transit', '🚌']];
+    { id: 'pan', key: '0', cat: 'fixed', hint: 'panHint' },
+    { id: 'erase', key: 'e', cat: 'fixed', hint: 'eraseHint' },
+    ...['street', 'side', 'big', 'main', 'multilane', 'highway', 'walk'].map((id, n) => ({ id, key: String(n + 1), cat: 'roads', road: true, hint: 'roadHint' })),
+    { id: 'res', key: '8', cat: 'zones', zone: true, hint: 'zoneHint' },
+    { id: 'com', key: '9', cat: 'zones', zone: true, hint: 'zoneHint' },
+    { id: 'ind', key: 'r', cat: 'zones', zone: true, hint: 'zoneHint' },
+    { id: 'taxi', key: 't', cat: 'transit', group: 'taxiGroup', place: true, hint: 'placeHint' },
+    { id: 'depot', key: 'd', cat: 'transit', group: 'busGroup', place: true, hint: 'placeHint' },
+    { id: 'station', key: 'a', cat: 'transit', group: 'busGroup', place: true, hint: 'placeHint' },
+    { id: 'stop', key: 'm', cat: 'transit', group: 'busGroup', stop: true, hint: 'stopHint' },
+    { id: 'line', key: 'j', cat: 'transit', group: 'busGroup', line: true, hint: 'lineHint' },
+  ];
+  const CATEGORIES = ['roads', 'zones', 'transit', 'own'];
+  const LOCKED = ['services', 'companies', 'sights'];
 
   const view = { x: City.W * CELL / 2, y: City.H * CELL / 2, zoom: 1.2 };
   let width = 0, height = 0, dpr = 1;
-  let tool = TOOLS.find(t => t && t.id === 'side');
+  let tool = TOOLS.find(x => x.id === 'side');
+  let lineDraft = null;       // épülő buszjárat megállói
   let drag = null;            // folyamatban lévő egy-mutatós művelet
   let pinch = null;
   let spaceDown = false;
@@ -59,7 +75,7 @@
     let preview = null;
     if (drag && drag.kind === 'line') preview = { kind: 'line', a: drag.a, b: drag.b, width: tool.id === 'walk' ? 6 : ROADS[tool.id].width };
     if (drag && drag.kind === 'rect') preview = { kind: 'rect', a: drag.a, b: drag.b, color: ZONES[tool.id].edge };
-    Renderer.draw(ctx, view, width, height, dpr, preview, followed);
+    Renderer.draw(ctx, view, width, height, dpr, preview, followed, lineDraft);
     updateScale();
   }
 
@@ -75,6 +91,12 @@
     setText('statPop', fmt(d.population));
     setText('statJobs', fmt(d.jobs));
     setText('statCars', fmt(d.cars));
+    setText('statWalk', fmt(d.walkers));
+    setText('statVisitors', fmt(d.visitors));
+    const parking = Sim.parkingUsage();
+    setText('statParking', `${fmt(parking.used)}/${fmt(parking.total)}`);
+    $('waitingChip').hidden = !d.waiting;
+    setText('statWaiting', fmt(d.waiting));
     setText('statRoad', (d.meters / 1000).toLocaleString(t('locale'), { maximumFractionDigits: 1 }) + ' km');
     const m = Math.floor(Sim.minutes), night = Sim.darkness() > .5;
     setText('time', String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60 - m % 5).padStart(2, '0'));
@@ -82,17 +104,18 @@
     document.body.classList.toggle('night', night);
   }
 
-  /* --- autó követése --- */
-  function describe(car) {
-    const b = Sim.buildings.get(car.dest);
-    const to = car.toType === 'home' ? 'tohome' : b && b.type === 'ind' ? 'tofactory' : car.toType === 'shop' ? 'toshopping' : 'tostore';
-    return `🚗 ${t('from' + car.fromType)} ${t(to)}`;
+  /* --- jármű vagy gyalogos követése --- */
+  const KIND_ICON = { car: '🚗', truck: '🚚', taxi: '🚕', bus: '🚌', walk: '🚶', bike: '🚲' };
+  function describe(m) {
+    const [from, to] = m.label;
+    if (m.kind === 'bus') return `🚌 ${t('busLine', { n: m.lineNumber })} · ${t('riders', { n: m.bus.riders.length })}`;
+    return `${KIND_ICON[m.kind]} ${t(from)} ${t(to)}`;
   }
-  function follow(car) {
-    Report.log('follow car', `${car.fromType}→${car.toType} at ${cellText({ x: car.x / CELL | 0, y: car.y / CELL | 0 })}`);
-    followed = car;
+  function follow(m) {
+    Report.log('follow', `${m.kind} ${m.label.join('→')} at ${cellText({ x: m.x / CELL | 0, y: m.y / CELL | 0 })}`);
+    followed = m;
     view.zoom = Math.max(view.zoom, 2);
-    $('followText').textContent = describe(car);
+    $('followText').textContent = describe(m);
     $('follow').hidden = false;
     redraw();
   }
@@ -102,23 +125,34 @@
     redraw();
   }
   function updateFollow() {
-    if (followed.done) { stopFollow(); hint(t('arrived')); return; }
+    if (followed.done) {
+      const bus = followed.bus;
+      // a busz megállónként új szakaszt kezd: vele maradunk
+      if (bus && Transit.buses.includes(bus)) {
+        if (bus.mover && !bus.mover.done) { followed = bus.mover; setText('followText', describe(followed)); }
+        return;
+      }
+      stopFollow();
+      hint(t('arrived'));
+      return;
+    }
     view.x = followed.x;
     view.y = followed.y;
   }
   $('followStop').addEventListener('click', stopFollow);
   $('followCar').addEventListener('click', () => {
-    if (!Sim.cars.length) { hint(t('noCar'), 4000); return; }
+    const vehicles = Sim.movers.filter(m => m !== followed && m.kind !== 'walk' && m.kind !== 'bike');
+    if (!vehicles.length) { hint(t('noCar'), 4000); return; }
     // a leghosszabb hátralévő úttal rendelkezők közül választ, hogy legyen mit követni
-    const best = [...Sim.cars].filter(c => c !== followed).sort((a, b) => (b.pts.length - b.seg) - (a.pts.length - a.seg)).slice(0, 5);
-    follow(best[Math.random() * best.length | 0] || followed);
+    const best = vehicles.sort((a, b) => (b.pts.length - b.seg) - (a.pts.length - a.seg)).slice(0, 6);
+    follow(best[Math.random() * best.length | 0]);
   });
-  function carAt(px, py) {
+  function moverAt(px, py) {
     const p = toWorld(px, py), limit = Math.max(8, 16 / view.zoom);
     let found = null, best = limit;
-    for (const car of Sim.cars) {
-      const d = Math.hypot(car.x - p.x, car.y - p.y);
-      if (d < best) { found = car; best = d; }
+    for (const m of Sim.movers) {
+      const d = Math.hypot(m.x - p.x, m.y - p.y);
+      if (d < best) { found = m; best = d; }
     }
     return found;
   }
@@ -175,79 +209,176 @@
     hintTimer = setTimeout(() => el.classList.add('off'), ms);
   }
 
-  /* --- eszköztár --- */
-  function icon(t) {
+  /* --- eszköztár: fülek + eszközök --- */
+  function roadIcon(id) {
     const c = document.createElement('canvas');
-    c.width = 80; c.height = 64;
+    c.width = 88; c.height = 56;
     const g = c.getContext('2d');
     g.scale(2, 2);
     const seg = (w, color, dash) => {
-      g.beginPath(); g.moveTo(5, 27); g.lineTo(35, 5);
+      g.beginPath(); g.moveTo(6, 24); g.bezierCurveTo(18, 24, 24, 4, 38, 5);
       g.lineWidth = w; g.strokeStyle = color; g.lineCap = dash ? 'butt' : 'round';
       g.setLineDash(dash || []); g.stroke(); g.setLineDash([]);
     };
-    if (t.id === 'walk') {
+    if (id === 'walk') {
       seg(8, '#b6bcc4'); seg(6, '#eceef1'); seg(1.5, '#80868b', [2, 4]);
-    } else if (t.road) {
-      const r = ROADS[t.id], w = r.width * .75;
-      seg(w + 3, r.casing); seg(w, r.fill);
-      if (t.id === 'big') seg(1, '#dadce0', [5, 4]);
-      if (t.id === 'main') seg(1.2, '#f2b63c');
-      if (t.id === 'multilane') { seg(9, '#fff', [4, 4]); seg(7, r.fill); seg(1.5, '#d18e0b'); }
-      if (t.id === 'highway') { seg(4, '#fff4e5'); seg(2, '#5f9e6e'); }
-    } else if (t.zone) {
-      const z = ZONES[t.id];
-      g.fillStyle = z.tint; g.strokeStyle = z.edge; g.lineWidth = 2;
-      g.setLineDash([4, 3]); g.fillRect(4, 3, 32, 26); g.strokeRect(4, 3, 32, 26); g.setLineDash([]);
-      g.font = '17px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#000';
-      g.fillText({ res: '🏠', com: '🏬', ind: '🏭' }[t.id], 20, 17);
     } else {
-      g.font = '22px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-      g.fillText(t.icon, 20, 17);
+      const r = ROADS[id], w = r.width * .68;
+      seg(w + 3, r.casing); seg(w, r.fill);
+      if (id === 'big') seg(1, '#c2c7cf', [5, 4]);
+      if (id === 'main') seg(1.2, '#f2b63c');
+      if (id === 'multilane') { seg(8, '#fff', [4, 4]); seg(6, r.fill); seg(1.5, '#d18e0b'); }
+      if (id === 'highway') { seg(4, '#fff4e5'); seg(2, '#5f9e6e'); }
     }
     return c;
   }
 
-  for (const item of TOOLS) {
-    if (!item) { toolbar.appendChild(Object.assign(document.createElement('div'), { className: 'sep' })); continue; }
-    const b = document.createElement('button');
-    b.className = 'tool';
+  const el = (tag, className, props) => Object.assign(document.createElement(tag), { className }, props);
+  const i18nSpan = key => { const s = document.createElement('span'); s.dataset.i18n = key; return s; };
+
+  function toolButton(item) {
+    const b = el('button', 'tool');
     b.dataset.tool = item.id;
-    const label = document.createElement('span');
-    label.dataset.i18n = item.id;
-    b.append(icon(item), label);
+    const art = el('i', 'art art-' + item.id);
+    if (item.road) art.appendChild(roadIcon(item.id));
+    else art.innerHTML = ICONS[item.id];      // rögzített, saját SVG
+    b.append(art, i18nSpan(item.id));
     b.addEventListener('click', () => select(item));
-    toolbar.appendChild(b);
+    return b;
   }
 
-  // A készülő „Saját épületek” kategóriák: szürkén, még nem választhatók.
-  const locked = Object.assign(document.createElement('div'), { className: 'locked' });
-  const caption = document.createElement('small'), row = document.createElement('div');
-  locked.append(caption, row);
-  for (const [id, glyph] of LOCKED) {
-    const b = Object.assign(document.createElement('button'), { className: 'tool' });
-    b.setAttribute('aria-disabled', 'true');
-    const label = document.createElement('span');
-    label.dataset.i18n = id;
-    b.append(Object.assign(document.createElement('i'), { textContent: glyph }), label);
-    b.addEventListener('click', () => hint(t('lockedHint', { name: t(id) })));
-    row.appendChild(b);
+  const tabs = $('tabs'), strip = $('tools'), panels = {};
+  for (const cat of CATEGORIES) {
+    const tab = el('button', 'tab' + (cat === 'own' ? ' muted' : ''));
+    tab.dataset.tab = cat;
+    tab.setAttribute('role', 'tab');
+    tab.appendChild(i18nSpan(cat));
+    tab.addEventListener('click', () => showCategory(cat));
+    tabs.appendChild(tab);
+    panels[cat] = strip.appendChild(el('div', 'panel'));
   }
-  toolbar.append(Object.assign(document.createElement('div'), { className: 'sep' }), locked);
-  const updateCaption = () => { caption.textContent = `${t('own')} · ${t('soon')}`; };
+  const groups = {};
+  for (const item of TOOLS) {
+    if (item.cat === 'fixed') { $('fixedTools').appendChild(toolButton(item)); continue; }
+    let target = panels[item.cat];
+    if (item.group) {
+      if (!groups[item.group]) {
+        const group = el('div', 'group');
+        const caption = document.createElement('small');
+        caption.appendChild(i18nSpan(item.group));
+        groups[item.group] = el('div', 'row');
+        group.append(caption, groups[item.group]);
+        target.appendChild(group);
+      }
+      target = groups[item.group];
+    }
+    target.appendChild(toolButton(item));
+  }
+  // A készülő „Saját épületek” kategóriák: szürkén, még nem választhatók.
+  for (const id of LOCKED) {
+    const b = el('button', 'tool locked');
+    b.setAttribute('aria-disabled', 'true');
+    const art = el('i', 'art');
+    art.innerHTML = ICONS[id];
+    b.append(art, i18nSpan(id));
+    b.addEventListener('click', () => hint(t('lockedHint', { name: t(id) })));
+    panels.own.appendChild(b);
+  }
+
+  function showCategory(cat) {
+    for (const tab of tabs.children) tab.setAttribute('aria-selected', String(tab.dataset.tab === cat));
+    for (const [id, panel] of Object.entries(panels)) panel.hidden = id !== cat;
+    strip.scrollLeft = 0;
+  }
 
   function select(item) {
     Report.log('tool', item.id);
     cancelDrag();
     tool = item;
+    lineDraft = item.line ? [] : null;
+    if (item.cat !== 'fixed') showCategory(item.cat);
     for (const b of toolbar.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === item.id);
     toolbar.querySelector(`[data-tool="${item.id}"]`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
     canvas.style.cursor = item.id === 'pan' ? 'grab' : 'crosshair';
-    hint(`${t(item.id)}: ${t(item.hint)}`);
+    renderLines();
+    hint(`${t(item.id)}: ${t(item.hint)}`, item.line || item.place ? 4500 : 2500);
   }
-  toolbar.addEventListener('wheel', e => {
-    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { toolbar.scrollLeft += e.deltaY; e.preventDefault(); }
+  strip.addEventListener('wheel', e => {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { strip.scrollLeft += e.deltaY; e.preventDefault(); }
   }, { passive: false });
+
+  /* --- buszjáratok --- */
+  function renderLines() {
+    $('linePanel').hidden = !lineDraft;
+    if (!lineDraft) return;
+    $('lineDraft').textContent = t('draftStops', { n: lineDraft.length });
+    $('lineSave').disabled = lineDraft.length < 2;
+    $('lineClear').disabled = !lineDraft.length;
+    const stats = Transit.stats();
+    $('lineNote').textContent = !state.lines.length ? '' :
+      ![...state.structures.values()].some(s => s.kind === 'depot') ? t('needDepot') : t('busesOut', { n: stats.buses, m: stats.wanted });
+    $('lineList').replaceChildren(...state.lines.map((line, n) => {
+      const row = el('li', 'lineRow');
+      const dot = el('i', 'dot');
+      dot.style.background = Transit.LINE_COLORS[n % Transit.LINE_COLORS.length];
+      const name = el('span', 'name', { textContent: `${t('busLine', { n: n + 1 })} · ${t('stopsCount', { n: line.stops.length })}` });
+      const button = (label, delta, title) => {
+        const b = el('button', 'mini', { textContent: label, title });
+        b.setAttribute('aria-label', title);
+        b.addEventListener('click', () => {
+          City.begin(); City.changeLine(n, delta); City.commit();
+          Report.log('bus line', `#${n + 1} ${delta === 0 ? 'removed' : 'buses ' + (delta > 0 ? '+1' : '-1')}`);
+          changed(); renderLines();
+        });
+        return b;
+      };
+      row.append(dot, name, button('−', -1, t('fewerBuses')), el('b', '', { textContent: `🚌 ${line.buses}` }), button('+', 1, t('moreBuses')), button('✕', 0, t('deleteLine')));
+      return row;
+    }));
+  }
+  // A kattintott mező közelében lévő megálló vagy buszállomás.
+  function stopAt(c) {
+    for (let r = 0; r <= 1; r++)
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          const x = c.x + dx, y = c.y + dy;
+          if (!City.inside(x, y)) continue;
+          if (state.stops.has(City.idx(x, y))) return City.idx(x, y);
+          const s = City.structureAt(x, y);
+          if (s !== null && state.structures.get(s).kind === 'station') return s;
+        }
+    return null;
+  }
+  $('lineSave').addEventListener('click', () => {
+    City.begin(); City.addLine(lineDraft); City.commit();
+    Report.log('bus line', `created with ${lineDraft.length} stops`);
+    lineDraft = [];
+    changed(); Sim.sync(); renderLines();
+    if (![...state.structures.values()].some(s => s.kind === 'depot')) hint(t('needDepot'), 4500);
+  });
+  $('lineClear').addEventListener('click', () => { lineDraft = []; renderLines(); redraw(); });
+  $('lineClose').addEventListener('click', () => select(TOOLS[0]));
+
+  // Kattintással elhelyezhető elemek (taxiállomás, depó, állomás, megálló, járat pontja).
+  function clickTool(c) {
+    if (tool.line) {
+      const ref = stopAt(c);
+      if (ref === null) hint(t('pickStop'), 3000);
+      else if (lineDraft[lineDraft.length - 1] !== ref) lineDraft.push(ref);
+      renderLines(); redraw();
+      return;
+    }
+    City.begin();
+    let ok;
+    if (tool.stop) {
+      const near = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy })).filter(p => City.inside(p.x, p.y));
+      ok = near.some(p => City.addStop(p));
+    } else ok = City.placeStructure(tool.id, c);
+    City.commit();
+    Report.log('place ' + tool.id, `${cellText(c)} ${ok ? 'ok' : 'refused'}`);
+    if (ok) changed();
+    else hint(t(tool.stop ? 'needRoadStop' : 'needRoom'), 3500);
+  }
 
   /* --- nézet --- */
   const toWorld = (px, py) => ({ x: view.x + (px - width / 2) / view.zoom, y: view.y + (py - height / 2) / view.zoom });
@@ -301,8 +432,8 @@
       return;
     }
     if (pointers.size > 2) return;
-    const car = tool.id !== 'erase' && e.button === 0 ? carAt(e.clientX, e.clientY) : null;
-    if (car) { follow(car); return; }
+    const hit = tool.id !== 'erase' && !tool.line && !tool.stop && e.button === 0 ? moverAt(e.clientX, e.clientY) : null;
+    if (hit) { follow(hit); return; }
     if (e.button === 1 || e.button === 2 || spaceDown || tool.id === 'pan') {
       Report.log('pan', '', true);
       drag = { kind: 'pan', id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -313,6 +444,8 @@
         City.erase(c.x, c.y);
         drag = { kind: 'erase', id: e.pointerId, a: c, b: c, start: c };
         changed();
+      } else if (tool.place || tool.stop || tool.line) {
+        drag = { kind: 'click', id: e.pointerId, a: c, b: c };
       } else {
         drag = { kind: tool.zone ? 'rect' : 'line', id: e.pointerId, a: c, b: c };
         redraw();
@@ -361,7 +494,8 @@
     const d = drag;
     drag = null;
     if (e.type === 'pointercancel') { drag = d; cancelDrag(); return; }
-    if (d.kind === 'line') {
+    if (d.kind === 'click') clickTool(d.b);
+    else if (d.kind === 'line') {
       City.begin();
       City.addPath(City.line(d.a, d.b), tool.id);
       City.commit();
@@ -389,7 +523,7 @@
 
   $('zoomIn').addEventListener('click', () => zoomAt(width / 2, height / 2, 1.3));
   $('zoomOut').addEventListener('click', () => zoomAt(width / 2, height / 2, 1 / 1.3));
-  const history = fn => { cancelDrag(); Report.log(fn === City.undo ? 'undo' : 'redo'); fn(); changed(); };
+  const history = fn => { cancelDrag(); Report.log(fn === City.undo ? 'undo' : 'redo'); fn(); changed(); renderLines(); };
   $('undo').addEventListener('click', () => history(City.undo));
   $('redo').addEventListener('click', () => history(City.redo));
 
@@ -419,10 +553,10 @@
     try { localStorage.setItem(LANG_KEY, I18N.lang); } catch (e) { /* privát mód */ }
     for (const b of document.querySelectorAll('[data-lang]')) b.setAttribute('aria-pressed', String(b.dataset.lang === I18N.lang));
     for (const b of toolbar.querySelectorAll('[data-tool]')) {
-      const item = TOOLS.find(x => x && x.id === b.dataset.tool);
+      const item = TOOLS.find(x => x.id === b.dataset.tool);
       b.title = `${t(item.id)} (${item.key.toUpperCase()})`;
     }
-    updateCaption();
+    renderLines();
     renderChangelog();
     renderHelp();
     if (followed) $('followText').textContent = describe(followed);
@@ -505,14 +639,18 @@
     hasCity = true;
     Report.log('new game', `size=${f.size.value} (${City.W}×${City.H}) terrain=${f.terrain.value} streets=${state.streetLang}`);
     afterReplace(t('started'));
+    hint(t('entryHint'), 7000);
   });
 
   function afterReplace(message) {
     stopFollow();
     Sim.reset();
     $('cityName').value = state.name;
-    view.x = City.W * CELL / 2; view.y = City.H * CELL / 2;
+    const [cx, cy] = state.entry || [City.W / 2, City.H / 2];
+    view.x = cx * CELL; view.y = cy * CELL;
+    if (lineDraft) lineDraft = [];
     changed();
+    renderLines();
     hint(message);
   }
 
@@ -585,7 +723,12 @@
         'zoned squares': count(state.zones.values()),
         lots: count([...state.lots.values()].map(l => l.type)),
         'buildings finished': `${buildings.filter(b => b.done).length}/${buildings.length}`,
-        'population / jobs / cars': `${s.population} / ${s.jobs} / ${s.cars}`,
+        'population / jobs / waiting houses': `${s.population} / ${s.jobs} / ${s.waiting}`,
+        'vehicles / walkers / visitors': `${s.cars} / ${s.walkers} / ${s.visitors}`,
+        'parking used': Object.values(Sim.parkingUsage()).join(' / '),
+        'motorway entries': Sim.gateways.length,
+        structures: count([...state.structures.values()].map(x => x.kind)),
+        'bus stops / lines': `${state.stops.size} / ${state.lines.map(l => `${l.stops.length} stops ${l.buses} buses`).join(', ') || 0}`,
         'undo available': City.canUndo(),
         'other open dialogs': shown.join(', ') || 'none',
       },
@@ -628,9 +771,9 @@
       return;
     }
     if (k === ' ') { if (e.target.tagName !== 'BUTTON') { spaceDown = true; e.preventDefault(); } return; }
-    if (k === 'escape') { cancelDrag(); closeMenu(); stopFollow(); return; }
+    if (k === 'escape') { cancelDrag(); closeMenu(); stopFollow(); if (lineDraft) select(TOOLS[0]); return; }
     if (k === 'p') { $('pause').click(); return; }
-    const item = TOOLS.find(x => x && x.key === k);
+    const item = TOOLS.find(x => x.key === k);
     if (item) select(item);
   });
   window.addEventListener('keyup', e => { if (e.key === ' ') spaceDown = false; });
@@ -640,6 +783,8 @@
 
   /* --- indulás: nyelv → változásnapló → (ha kell) új játék --- */
   Report.log('--- session start', 'v' + APP_VERSION);
+  $('versionBadge').textContent = 'v' + APP_VERSION;
+  showCategory('roads');
   let restored = false, stored = null;
   try {
     const saved = localStorage.getItem(AUTOSAVE_KEY);
