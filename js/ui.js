@@ -749,12 +749,11 @@
       return;
     }
     if (pointers.size > 2) return;
-    // Mozgatás módban azonnal követi a járművet; vonalrajzoláskor csak koppintásra, húzva rajzol
+    // a járművet csak koppintásra követi; húzva Mozgatás módban görget, vonaleszközzel rajzol
     const hit = (tool.id === 'pan' || tool.road || tool.oneway || tool.id === 'tram' || tool.id === 'rail') && e.button === 0 && !spaceDown ? moverAt(e.clientX, e.clientY) : null;
-    if (hit && tool.id === 'pan') { follow(hit); return; }
     if (e.button === 1 || e.button === 2 || spaceDown || tool.id === 'pan') {
       Report.log('pan', '', true);
-      drag = { kind: 'pan', id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, tap: e.button === 0 && !spaceDown };
+      drag = { kind: 'pan', id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, tap: e.button === 0 && !spaceDown, hit };
     } else if (e.button === 0) {
       const c = toCell(e);
       if (tool.id === 'erase') {
@@ -835,7 +834,7 @@
     const d = drag;
     drag = null;
     if (e.type === 'pointercancel') { drag = d; cancelDrag(); return; }
-    if (d.kind === 'pan' && d.tap && tool.id === 'pan') inspect(toCell(e));
+    if (d.kind === 'pan' && d.tap && tool.id === 'pan') { if (d.hit && !d.hit.done) follow(d.hit); else inspect(toCell(e)); }
     if (d.kind === 'ghost' || d.kind === 'rect' || d.kind === 'move') { updateConfirm(); redraw(); }
     else if (d.kind === 'click') clickTool(d.b);
     else if (d.kind === 'line') {

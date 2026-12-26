@@ -2,6 +2,11 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '1.5.1',
+    hu: ['Javítás: Mozgatás módban a térkép akkor is görgethető, ha épp egy autónál vagy gyalogosnál fogod meg. A követéshez koppints rá.'],
+    en: ['Fix: in Pan mode you can drag the map even when you grab it on a car or pedestrian. Tap one to follow it.'],
+  },
+  {
     version: '1.5',
     hu: [
       'Egyirányú utak: húzd végig az eszközt egy utcán a menetirányba. Az autók csak arra mehetnek, gyalog és kerékpárral mindkét irányba járható.',
