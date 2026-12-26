@@ -2,6 +2,11 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '0.8.1',
+    hu: ['Épület sikeres lerakása után az eszköz visszavált Mozgatás módra (hibajegy #5).'],
+    en: ['After a building is placed the tool goes back to Pan (issue #5).'],
+  },
+  {
     version: '0.8',
     hu: [
       'Gazdaság: kezdőtőke, építési árak, havi fenntartás, állítható adók és hitel.',

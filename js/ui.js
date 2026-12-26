@@ -588,7 +588,8 @@
     let result;
     if (!build(() => { result = City.placeStructure(item.id, c, demolish); })) return;
     Report.log('place ' + item.id, `${cellText(c)} ${result === true ? 'ok' : result ? 'occupied' : 'refused'}`);
-    if (result === true) return;
+    // sikeres lerakás után vissza Mozgatás módba, hogy ne rakjon le véletlenül még egyet
+    if (result === true) { if (tool === item) select(TOOLS.find(x => x.id === 'pan')); return; }
     if (result) askOccupied(result.occupied, false, () => placeAt(item, c, true));
     else hint(t({ river: 'needRiver', bank: 'needBank' }[City.PLACEMENT[item.id]] || 'needRoom'), 3500);
   }
