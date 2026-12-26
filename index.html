@@ -163,6 +163,15 @@
   </dialog>
 
   <div id="layers" class="card" hidden></div>
+  <div id="trafficCard" class="card" hidden>
+    <button id="trafficClose" data-i18n-aria="close" aria-label="×">✖</button>
+    <h3>🚦 <span data-i18n="layer_traffic"></span></h3>
+    <div class="legend"><span><i class="pace p0"></i><span data-i18n="pace0"></span></span><span><i class="pace p1"></i><span data-i18n="pace1"></span></span><span><i class="pace p2"></i><span data-i18n="pace2"></span></span><span><i class="pace p3"></i><span data-i18n="pace3"></span></span></div>
+    <p id="trafficFlow"></p>
+    <p id="trafficParking"></p>
+    <p id="trafficWorst"></p>
+    <ul id="trafficList"></ul>
+  </div>
   <div id="inspector" class="card" hidden>
     <button id="inspectorClose" aria-label="×">✖</button>
     <h3 id="insTitle"></h3>
@@ -333,7 +342,7 @@
       <p class="big"><span data-i18n="balance"></span> <b id="budMoney"></b></p>
       <p><span data-i18n="monthly"></span> <b id="budNet"></b></p>
       <table>
-        <tr><th data-i18n="incomeTitle"></th><th></th></tr><tr><td data-i18n="taxOf_res"></td><td id="inc-res"></td></tr><tr><td data-i18n="taxOf_com"></td><td id="inc-com"></td></tr><tr><td data-i18n="taxOf_ind"></td><td id="inc-ind"></td></tr><tr><td data-i18n="inc_companies"></td><td id="inc-companies"></td></tr><tr><td data-i18n="inc_sights"></td><td id="inc-sights"></td></tr><tr><td data-i18n="inc_rail"></td><td id="inc-rail"></td></tr><tr><td data-i18n="inc_fares"></td><td id="inc-fares"></td></tr><tr><td data-i18n="inc_ports"></td><td id="inc-ports"></td></tr><tr><td data-i18n="inc_goods"></td><td id="inc-goods"></td></tr>
+        <tr><th data-i18n="incomeTitle"></th><th></th></tr><tr><td data-i18n="taxOf_res"></td><td id="inc-res"></td></tr><tr><td data-i18n="taxOf_com"></td><td id="inc-com"></td></tr><tr><td data-i18n="taxOf_ind"></td><td id="inc-ind"></td></tr><tr><td data-i18n="inc_companies"></td><td id="inc-companies"></td></tr><tr><td data-i18n="inc_sights"></td><td id="inc-sights"></td></tr><tr><td data-i18n="inc_rail"></td><td id="inc-rail"></td></tr><tr><td data-i18n="inc_fares"></td><td id="inc-fares"></td></tr><tr><td data-i18n="inc_parking"></td><td id="inc-parking"></td></tr><tr><td data-i18n="inc_ports"></td><td id="inc-ports"></td></tr><tr><td data-i18n="inc_goods"></td><td id="inc-goods"></td></tr>
         <tr><th data-i18n="expenseTitle"></th><th></th></tr><tr><td data-i18n="exp_roads"></td><td id="exp-roads"></td></tr><tr><td data-i18n="exp_buildings"></td><td id="exp-buildings"></td></tr><tr><td data-i18n="exp_city"></td><td id="exp-city"></td></tr><tr><td data-i18n="exp_buses"></td><td id="exp-buses"></td></tr><tr><td data-i18n="exp_council"></td><td id="exp-council"></td></tr><tr><td data-i18n="exp_imports"></td><td id="exp-imports"></td></tr><tr><td data-i18n="exp_interest"></td><td id="exp-interest"></td></tr>
       </table>
       <fieldset><legend data-i18n="taxes"></legend>
@@ -450,6 +459,7 @@
   <script src="js/education.js"></script>
   <script src="js/people.js"></script>
   <script src="js/ports.js"></script>
+  <script src="js/ferry.js"></script>
   <script src="js/goods.js"></script>
   <script src="js/disasters.js"></script>
   <script src="js/goals.js"></script>

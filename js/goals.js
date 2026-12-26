@@ -26,6 +26,8 @@ const Goals = (() => {
     ['gRail', 8000, () => Rail.running],
     ['gRound', 2000, () => state.roundabouts.size > 0],
     ['gOverpass', 4000, () => state.overpasses.size > 0],
+    ['gInterchange', 10000, () => state.interchanges.size > 0],
+    ['gFerry', 8000, () => Ferry.boats.length > 0],
     ['gBusLane', 4000, () => state.busLanes.size >= 15],
     ['gBike', 4000, () => state.bikeways.size >= 30],
     ['gTram', 6000, () => Lines.trams.length > 0],

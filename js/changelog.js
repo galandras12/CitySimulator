@@ -2,6 +2,23 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '2.1',
+    hu: [
+      'Új forgalmi réteg: menetirányonként mutatja, hol lassú vagy áll a forgalom. A kártyán ott vannak a leglassabb utcák, koppintásra odaugrik.',
+      'Autópálya-csomópont (Utak fül): lóhere alakú rámpákkal minden irányba át lehet hajtani a két út között, megállás nélkül.',
+      'Parkolási díj (Városvezetés ablak): bevételt hoz, és az autósok egy részét gyaloglásra vagy tömegközlekedésre váltja, de a lakók nem örülnek neki.',
+      'Komp (Közlekedés → Kikötő): legalább két kompkikötő között hajó viszi át az utasokat a vízen. A jegyár a városvezetésben szabható meg.',
+      'Két új cél: autópálya-csomópont és kompjárat.',
+    ],
+    en: [
+      'New traffic layer: shows where traffic is slow or standing in each direction. The card lists the slowest streets; tap one to jump there.',
+      'Motorway interchange (Roads tab): cloverleaf ramps let traffic turn between the two roads in every direction without stopping.',
+      'Parking charge (City council window): earns money and moves some drivers to walking or public transport, but residents dislike it.',
+      'Ferry (Transport → Harbour): boats carry passengers across the water between two or more ferry piers. Set the fare in the city council.',
+      'Two new goals: a motorway interchange and a ferry service.',
+    ],
+  },
+  {
     version: '2.0.1',
     hu: [
       'Az autók, teherautók és taxik kikerülik a dugót, az elöntött, havas, jeges vagy kátyús utat és a meredek emelkedőt.',

@@ -346,7 +346,7 @@ const Renderer = (() => {
     pumpGround: ['#039be5', '💧'], pumpRiver: ['#039be5', '💧'], tower: ['#039be5', '💧'], treatment: ['#0277bd', '💧'],
     roadDepot: ['#ef6c00', '🚜'], garden: ['#2e7d32', '🌳'], school: ['#8d6e63', '🎓'], university: ['#5e35b1', '🎓'], treatmentRiver: ['#0277bd', '💧'],
     tramDepot: ['#be123c', '🚋'], metro: ['#1d4ed8', 'M'], kindergarten: ['#f59e0b', '🧸'], highSchool: ['#0f766e', '🎓'], library: ['#6d4c41', '📚'],
-    airportSmall: ['#0369a1', '✈'], airport: ['#0369a1', '✈'], port: ['#0e7490', '⚓'], cargoPort: ['#0e7490', '⚓'],
+    airportSmall: ['#0369a1', '✈'], airport: ['#0369a1', '✈'], port: ['#0e7490', '⚓'], cargoPort: ['#0e7490', '⚓'], ferry: ['#0e7490', '⛴'],
     creche: ['#db2777', '👶'], dayClub: ['#b45309', '☕'], elderHome: ['#0d9488', '👵'], socialCentre: ['#0d9488', '🤝'],
     townHall: ['#1e3a8a', '⚖'],
     stormCentre: ['#b91c1c', '📡'], floodPump: ['#0369a1', '🌊'], battery: ['#0f766e', '🔋'],
@@ -360,7 +360,7 @@ const Renderer = (() => {
   };
   const circle = (ctx, x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
 
-  const LOOKS = { stormCentre: 'station', floodPump: 'station', battery: 'depot', farm: 'fire', forestry: 'com', mine: 'ind', foodPlant: 'com', sawmill: 'com', steelworks: 'ind', furnitureFactory: 'depot', machineFactory: 'ind', warehouse: 'depot', townHall: 'station', creche: 'com', dayClub: 'res', elderHome: 'station', socialCentre: 'depot', airportSmall: 'depot', airport: 'station', port: 'station', cargoPort: 'ind', tramDepot: 'ind', metro: 'station', kindergarten: 'com', highSchool: 'station', library: 'com', trainStation: 'station', cargoTerminal: 'ind', bakery: 'com', cafe: 'com', market: 'com', fuel: 'com', hotel: 'depot', office: 'depot',
+  const LOOKS = { stormCentre: 'station', floodPump: 'station', battery: 'depot', farm: 'fire', forestry: 'com', mine: 'ind', foodPlant: 'com', sawmill: 'com', steelworks: 'ind', furnitureFactory: 'depot', machineFactory: 'ind', warehouse: 'depot', townHall: 'station', creche: 'com', dayClub: 'res', elderHome: 'station', socialCentre: 'depot', airportSmall: 'depot', airport: 'station', port: 'station', cargoPort: 'ind', ferry: 'station', tramDepot: 'ind', metro: 'station', kindergarten: 'com', highSchool: 'station', library: 'com', trainStation: 'station', cargoTerminal: 'ind', bakery: 'com', cafe: 'com', market: 'com', fuel: 'com', hotel: 'depot', office: 'depot',
     playground: 'res', fountain: 'station', museum: 'station', church: 'res', stadium: 'depot', zoo: 'res', solar: 'depot', wind: 'station', gas: 'ind', coal: 'ind', nuclear: 'depot', hydro: 'ind', pumpGround: 'station', pumpRiver: 'station',
     tower: 'station', treatment: 'station', wasteDepot: 'ind', landfill: 'ind', recycling: 'station', garage: 'depot', underground: 'depot',
     parkSmall: 'depot', parkMedium: 'depot', parkLarge: 'depot', clinic: 'station', hospitalSmall: 'station', hospitalBig: 'station',
@@ -528,7 +528,7 @@ const Renderer = (() => {
   /* --- térhatású épületek ---
      A tető a magasság arányában feljebb tolódik, alatta látszik a déli homlokzat az ablakokkal. */
   const HEIGHTS = { res: [6, 11, 17], com: [7, 12, 18], ind: [8, 10, 13] };
-  const TALL = { stormCentre: 11, floodPump: 7, battery: 5, farm: 8, forestry: 6, mine: 9, foodPlant: 9, sawmill: 7, steelworks: 13, furnitureFactory: 9, machineFactory: 11, warehouse: 9, townHall: 13, creche: 6, dayClub: 6, elderHome: 11, socialCentre: 8, airportSmall: 7, airport: 12, port: 8, cargoPort: 9, tramDepot: 8, metro: 6, kindergarten: 6, highSchool: 11, library: 9, garage: 14, underground: 4, office: 18, hotel: 14, church: 12, stadium: 9, museum: 9, hospitalSmall: 11, hospitalBig: 15, policeBig: 11, policeSmall: 8,
+  const TALL = { stormCentre: 11, floodPump: 7, battery: 5, farm: 8, forestry: 6, mine: 9, foodPlant: 9, sawmill: 7, steelworks: 13, furnitureFactory: 9, machineFactory: 11, warehouse: 9, townHall: 13, creche: 6, dayClub: 6, elderHome: 11, socialCentre: 8, airportSmall: 7, airport: 12, port: 8, cargoPort: 9, ferry: 6, tramDepot: 8, metro: 6, kindergarten: 6, highSchool: 11, library: 9, garage: 14, underground: 4, office: 18, hotel: 14, church: 12, stadium: 9, museum: 9, hospitalSmall: 11, hospitalBig: 15, policeBig: 11, policeSmall: 8,
     fireBig: 11, university: 11, school: 9, nuclear: 12, coal: 12, gas: 10, trainStation: 9, bakery: 6, cafe: 6, fuel: 5, zoo: 5 };
   const WALLS = {
     res: [['#f6ead6', '#f3dcc3', '#ece8e1', '#f8e2cd', '#dfe9ea', '#f2e3a9'], ['#cf9775', '#dfbd95', '#b9c6cc', '#d9a99a'], ['#7ea9c9', '#8cb7b2', '#a2aecb']],
@@ -737,6 +737,7 @@ const Renderer = (() => {
     }
   }
 
+  const PACE = ['#16a34a', '#f59e0b', '#dc2626', '#7f1d1d'];   // szabad, lassú, torlódás, dugó
   function overlay(ctx, layer, x0, y0, x1, y1, z) {
     if (layer === 'district' || wards) { districts(ctx, x0, y0, x1, y1, z); return; }
     if (aid) layer = aid;
@@ -784,15 +785,21 @@ const Renderer = (() => {
       return v < 0 ? `hsla(217,${Math.round(-v * 85)}%,52%,.72)` : `hsla(24,${Math.round(v * 90)}%,50%,.72)`;
     });
     else if (layer === 'traffic') {
-      ctx.lineCap = 'round';
-      for (const [key] of state.roads) {
-        const i = key >> 2, x = i % City.W, y = i / City.W | 0;
+      // menetirányonként külön vonal; a lassabb szakasz vastagabb is, nem csak más színű
+      const both = z > .5, paths = PACE.map(() => new Path2D()), quiet = new Path2D(), W = City.W;
+      for (const key of state.roads.keys()) {
+        const i = key >> 2, x = i % W, y = i / W | 0;
         if (x < x0 - 1 || x > x1 || y < y0 - 1 || y > y1) continue;
-        const load = Develop.traffic.get(key) || 0;
-        ctx.strokeStyle = scale(1 - load / 6).replace('.62', '.9');
-        ctx.lineWidth = Math.max(5, 3 / z);
-        ctx.beginPath(); Curves.trace(ctx, key); ctx.stroke();
+        const a = Sim.pace(key, 0), b = Sim.pace(key, 1), used = a || b || Develop.traffic.get(key) > .05;
+        if (!used) { Curves.trace(quiet, key); continue; }
+        if (!both) { Curves.trace(paths[Math.max(a, b)], key); continue; }
+        const [dx, dy] = DIRS[key & 3], j = i + dx + dy * W, off = City.widthOf(key) / 4, way = state.oneway.get(key);
+        if (way !== undefined) { Curves.trace(paths[way ? b : a], key); continue; }
+        for (const [from, p] of [[i, a], [j, b]]) Curves.lane(key, from, off, 0, 0).forEach(([px, py], n) => n ? paths[p].lineTo(px, py) : paths[p].moveTo(px, py));
       }
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(2.5, 1.5 / z); ctx.strokeStyle = 'rgba(100,116,139,.55)'; ctx.stroke(quiet);
+      PACE.forEach((color, p) => { ctx.lineWidth = Math.max(3.4 + p * .9, (2.4 + p * .7) / z); ctx.strokeStyle = color; ctx.stroke(paths[p]); });
     } else if (g[layer]) cells(i => g[layer][i] ? 'rgba(34,197,94,.34)' : null);
   }
 
@@ -1065,6 +1072,7 @@ const Renderer = (() => {
     for (const set of [state.roads.keys(), state.paths, state.rails])
       for (const key of set) { const i = key >> 2, [dx, dy] = DIRS[key & 3]; usedCache.add(i); usedCache.add(i + dx + dy * City.W); }
     for (const l of state.structures.values()) for (const c of Lots.cellsOf(l, City.W)) usedCache.add(c);
+    for (const c of City.rampCells()) usedCache.add(c);
     return usedCache;
   }
 
@@ -1395,6 +1403,7 @@ const Renderer = (() => {
       }
       ctx.lineCap = 'butt'; ctx.lineWidth = 6; ctx.strokeStyle = C.drive; ctx.stroke();
     }
+    clovers(ctx, x0, y0, x1, y1);
     // előbb minden szegély, utána minden burkolat: így folytonosak a kereszteződések
     for (const t of ROAD_KEYS) stroke(ctx, roads[t], ROADS[t].width + 3, C[t + 'Edge']);
     const strip = (g, width, color) => { ctx.lineWidth = width; ctx.strokeStyle = color; ctx.stroke(g.path); };
@@ -1717,6 +1726,26 @@ const Renderer = (() => {
     ctx.stroke(head);
   }
 
+  /* --- autópálya-csomópont --- */
+  // A nyolc rámpa az utak alá kerül, így a végük beleolvad a pályába.
+  function clovers(ctx, x0, y0, x1, y1) {
+    if (!state.interchanges.size) return;
+    const path = new Path2D();
+    for (const node of state.interchanges) {
+      const x = node % City.W, y = node / City.W | 0;
+      if (x < x0 - 3 || x > x1 + 3 || y < y0 - 3 || y > y1 + 3) continue;
+      const [cx, cy] = Sim.center(node), arms = City.armsAt(node), half = d => Math.max(...arms.filter(a => a.d === d).map(a => City.widthOf(a.key))) / 2 - 3;
+      for (const h of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const left of [false, true]) {
+        const own = half(h[1] ? 2 : 0), other = half(h[1] ? 0 : 2);
+        Curves.ramp(h, left, own, other, left ? 0 : Curves.RAMP, left ? 0 : Curves.RAMP).pts.forEach(([u, v], n) => n ? path.lineTo(cx + u, cy + v) : path.moveTo(cx + u, cy + v));
+      }
+    }
+    ctx.lineCap = 'butt'; ctx.lineJoin = 'round';
+    ctx.lineWidth = 7; ctx.strokeStyle = C.highwayEdge; ctx.stroke(path);
+    ctx.lineWidth = 5; ctx.strokeStyle = C.highway; ctx.stroke(path);
+    if (state.snow > .05) { ctx.strokeStyle = `rgba(245,249,255,${.5 * state.snow})`; ctx.stroke(path); }
+  }
+
   /* --- felüljárók --- */
   // A felső út iránya, a két oldali szakasza és a pályalemez fél hossza.
   function deckOf(node) {
@@ -1977,13 +2006,14 @@ const Renderer = (() => {
     }
   }
   function ships(ctx, z, dark) {
-    const near = Ports.ships.filter(s => sees(s.x, s.y, 110));
+    const near = Ports.ships.concat(Ferry.boats).filter(s => sees(s.x, s.y, 110));
     if (!near.length) return;
     for (const s of near) {
       const moving = s.phase !== 'docked';
       ctx.save();
       ctx.translate(s.x, s.y);
       ctx.rotate(s.angle);
+      if (s.ferry) ctx.scale(.52, .62);
       if (moving && z > .4) {                         // hullámzó nyomdokvíz
         ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 1.6; ctx.lineCap = 'round';
         ctx.beginPath();
@@ -1993,7 +2023,7 @@ const Renderer = (() => {
         }
         ctx.stroke();
       }
-      ctx.save(); ctx.rotate(-s.angle); ctx.translate(3, 4); ctx.rotate(s.angle); ctx.globalAlpha = .22; round(ctx, -38, -8, 74, 16, 7, '#0b2545'); ctx.restore();
+      ctx.save(); if (!s.ferry) { ctx.rotate(-s.angle); ctx.translate(3, 4); ctx.rotate(s.angle); } else ctx.translate(2, 3); ctx.globalAlpha = .22; round(ctx, -38, -8, 74, 16, 7, '#0b2545'); ctx.restore();
       shipShape(ctx, s, dark);
       ctx.restore();
     }

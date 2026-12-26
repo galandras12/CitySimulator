@@ -20,7 +20,25 @@ const Curves = (() => {
     for (const key of state.rails) for (const n of ends(key)) out.add(n);
     for (const set of [state.roundabouts, state.overpasses.keys()])
       for (const n of set) for (const dy of [-W, 0, W]) for (const dx of [-1, 0, 1]) out.add(n + dx + dy);
+    for (const n of state.interchanges) for (const step of [-2, 2, -2 * W, 2 * W]) out.add(n + step);
     return out;
+  }
+
+  /* Az autópálya-csomópont rámpája a középponthoz képest: h az érkezés iránya, left: balra kanyarodik-e.
+     Jobbra egy ív visz át; balra a jármű áthalad a kereszteződésen, majd háromnegyed kört tesz jobbra (lóhere).
+     a, b: a sáv távolsága az út közepétől érkezéskor és távozáskor; from, to: milyen messziről indul és hol ér véget. */
+  const RAMP = 42;
+  function ramp([hx, hy], left, a, b, from = RAMP, to = RAMP) {
+    const rx = -hy, ry = hx, at = (u, v) => [hx * u + rx * v, hy * u + ry * v], out = [];
+    if (!left) {
+      const [x0, y0, x1, y1, x2, y2] = [-from, a, -Math.min(30, from), Math.min(30, to), -b, to];
+      for (let k = 0; k <= 10; k++) { const t = k / 10, s = 1 - t; out.push(at(s * s * x0 + 2 * s * t * x1 + t * t * x2, s * s * y0 + 2 * s * t * y1 + t * t * y2)); }
+      return { pts: out, turn: 3 };
+    }
+    out.push(at(-from, a), at(4, a));
+    for (let k = 0; k <= 12; k++) { const q = k / 12 * Math.PI * 1.5; out.push(at(20 + 8 * Math.sin(q), 20 - 8 * Math.cos(q))); }
+    out.push(at(b, 5), at(b, -to));
+    return { pts: out, turn: 2 };
   }
 
   function network(edges, roads) {
@@ -166,5 +184,5 @@ const Curves = (() => {
   const roads = network(() => state.roads, true), { at, arc, point, trace, through, lane, chains, bent } = roads;
   // Derékszögű ívek: [mező, az ív belső oldala felé mutató irány, él] – itt a belső telek sarkából kell levágni.
   const corners = () => [...roads.nodes].filter(([, v]) => v.square).map(([n, v]) => [n, v.sx, v.sy, v.a]);
-  return { at, arc, point, trace, through, lane, chains, bent, corners, walks: network(() => state.paths, false), smooth, bow, ends };
+  return { ramp, RAMP, at, arc, point, trace, through, lane, chains, bent, corners, walks: network(() => state.paths, false), smooth, bow, ends };
 })();

@@ -26,7 +26,8 @@ Nincs build lépés és külső függőség.
 - **Extrém mód** (választható): árvíz, vihar, áramszünet, gátak és más védművek, küldetések csillagokkal
 - **Összecsukható** adatkártya és eszköztár kis kijelzőkhöz
 - **Íves utak**, **útátépítés** egy húzással, **buszsáv** és **kerékpárút**
-- **Körforgalom** elsőbbségadással, **egyirányú utak**, **felüljárók** (út és vasút fölött)
+- **Körforgalom** elsőbbségadással, **egyirányú utak**, **felüljárók** (út és vasút fölött), **autópálya-csomópont** rámpákkal
+- **Forgalmi réteg** menetirányonkénti torlódással, **parkolási díj** és **komp** a kikötők között
 - **Termelési láncok:** farm, erdészet, bánya, feldolgozó üzemek, raktár; természeti kincsek, import és kivitel
 - **Sűrűségi zónák:** kertvárosi, normál, sűrű
 - **Utcanevek:** több száz magyar és angol név, minden utca egyedi

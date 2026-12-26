@@ -224,6 +224,15 @@ const Sim = (() => {
     return best;
   }
 
+  // Díjköteles parkolás: üzletek és nyilvános parkolók; a gyárak saját telepe ingyenes.
+  const paidLot = b => PARKING.has(b.type) || b.type === 'com' || !!City.COMPANIES[b.type]?.shop;
+  const paidAt = key => { const b = buildings.get(key); return !!b && paidLot(b); };
+  function paidParked() {
+    let n = 0;
+    for (const b of buildings.values()) if (b.done && paidLot(b)) for (const s of b.slots) if (s.car && s.car !== 'reserved') n++;
+    return n;
+  }
+
   function parkingUsage() {
     let used = 0, total = 0;
     for (const b of buildings.values()) {
@@ -265,6 +274,8 @@ const Sim = (() => {
           if (x === 0 || y === 0 || x === W - 1 || y === H - 1) edgeNodes.add(n);
         }
     }
+    // csomópontban a rámpák kötik össze a két szintet
+    for (const n of state.interchanges) { add(n, upperNode.get(n), 'main', 1.5, false, false); add(upperNode.get(n), n, 'main', 1.5, false, false); }
     indexGraph();
     gateways = [...edgeNodes];     // a térkép szélére futó autópályák: ide érkeznek kívülről
     lightAxis = new Map();
@@ -314,7 +325,7 @@ const Sim = (() => {
       const a = cellOf(node);
       for (const e of list) {
         const b = cellOf(e.to), key = City.edgeBetween(a % City.W, a / City.W | 0, b % City.W, b / City.W | 0);
-        edgeSide[k] = key * 2 + (key >> 2 === a ? 0 : 1);   // útszakasz és menetirány
+        edgeSide[k] = a === b ? -1 : key * 2 + (key >> 2 === a ? 0 : 1);   // útszakasz és menetirány
         footOnly[k] = e.foot ? 1 : 0; edgeBike[k] = e.bike ? 1 : 0; edgeTo[k] = e.to; edgeType[k] = TYPES.indexOf(e.type); edgeLen[k++] = e.len;
         if (SPEED[e.type] > topSpeed) topSpeed = SPEED[e.type];
       }
@@ -414,12 +425,32 @@ const Sim = (() => {
     const factor = new Map();
     for (let k = 0; k < edgeSide.length; k++) {
       const side = edgeSide[k], key = side >> 1;
+      if (side < 0) continue;            // rámpa
       let r = factor.get(key);
       if (r === undefined) { r = Math.round((Disasters.wetRoad(key) ? FLOODED : 1 / Seasons.roadFactor(key)) * 10) / 10; factor.set(key, r); }
       const queue = jams.get(side) || 0, j = queue < .15 ? 1 : 1 + Math.min(5, Math.round(queue * 5) / 2);
       if (rough[k] !== Math.fround(r) || jam[k] !== j) { rough[k] = r; jam[k] = j; changed = true; }
     }
     if (changed) liveRoutes = new Map();
+  }
+
+  /* A forgalmi réteg adatai. pace: 0 szabad, 1 lassú, 2 torlódás, 3 dugó; key: útszakasz, way: 0 az él irányába, 1 vissza. */
+  const paceOf = q => q < .15 ? 0 : q < .6 ? 1 : q < 1.5 ? 2 : 3;
+  const pace = (key, way) => paceOf(jams.get(key * 2 + way) || 0);
+  // A leglassabb utcák: utcánként a legrosszabb szakasz.
+  function jammed(limit = 3) {
+    const worst = new Map();
+    for (const [side, q] of jams) {
+      const key = side >> 1, name = paceOf(q) && state.roads.has(key) ? Streets.nameOf(key) : null;
+      if (name && !(worst.get(name)?.q >= q)) worst.set(name, { name, key, q, pace: paceOf(q) });
+    }
+    return [...worst.values()].sort((a, b) => b.q - a.q).slice(0, limit);
+  }
+  // Az úton lévő járművek közül hány százalék halad akadálytalanul?
+  function fluency() {
+    let free = 0, n = 0;
+    for (const m of movers) if (DRIVING.includes(m.kind) && onRoad(m)) { n++; if (m.flow >= .8) free++; }
+    return { n, share: n ? Math.round(free / n * 100) : 100 };
   }
 
   // A* keresés menetidőre: a forgalom a gyorsabb utakra terelődik.
@@ -493,6 +524,8 @@ const Sim = (() => {
     const route = [];
     for (let k = to; k !== from; k = cameNode[k]) route.push({ node: cellOf(k), type: TYPES[edgeType[cameEdge[k]]], len: edgeLen[cameEdge[k]], bike: !!edgeBike[cameEdge[k]] });
     route.reverse();
+    // a két szint közötti rámpa nem külön lépés: a következő szakasz iránya elárulja a kanyart
+    for (let k = route.length - 1; k >= 0; k--) if (route[k].node === (k ? route[k - 1].node : cellOf(from))) route.splice(k, 1);
     if (cache.size > 6000) cache.clear();   // a memória ne nőjön korlátlanul
     cache.set(cacheKey, route);
     return route;
@@ -520,6 +553,7 @@ const Sim = (() => {
     const pts = [{ x: startPos[0], y: startPos[1], v: foot ? FOOT_SPEED[kind] : 1.4 }];
     const edgeTo = (a, b) => City.edgeBetween(a % City.W, a / City.W | 0, b % City.W, b / City.W | 0);
     let node = fromNode, ring = false, before = null;
+    const turns = [];
     route.forEach((step, n) => {
       // egyirányú úton az autók a teljes szélességet használják (villamospálya mellett maradnak a jobb oldalon)
       const edge = edgeTo(node, step.node), len = (edge & 1 ? Math.SQRT2 : 1) * CELL, bus = state.busLanes.has(edge), bikeway = state.bikeways.has(edge);
@@ -540,12 +574,33 @@ const Sim = (() => {
       line.forEach(([x, y], k) => { if (k || !glide || Math.hypot(x - pts[first - 1].x, y - pts[first - 1].y) > .5) pts.push({ x, y, v, edge }); });
       if (!foot) Object.assign(pts[pts.length - 1], { node: step.node, heading: Math.atan2(qy - py, qx - px) });  // megállási vonal
       if (ring) pts.splice(first, 0, ...arc(node, pts[first - 1], pts[first], foot, v, edge));
+      if (!foot && after !== null && (after & 3) !== (edge & 3) && state.interchanges.has(step.node)) turns.push([step.node, node, route[n + 1].node, edge, after]);
       ring = next;
       node = step.node;
       before = edge;
     });
     pts.push({ x: endPos[0], y: endPos[1], v: foot ? FOOT_SPEED[kind] : 1.4 });
+    for (const turn of turns) takeRamp(pts, turn);
     return pts;
+  }
+
+  // Autópálya-csomópontban a derékszögű kanyar helyére a rámpa íve kerül.
+  function takeRamp(pts, [node, from, to, edge, after]) {
+    const [cx, cy] = center(node), W = City.W, dir = (a, b) => [Math.sign(b % W - a % W), Math.sign((b / W | 0) - (a / W | 0))];
+    const [hx, hy] = dir(from, node), [ox, oy] = dir(node, to), k = pts.findIndex(p => p.node === node);
+    if (k < 1) return;
+    const near = p => Math.abs(p.x - cx) < 44 && Math.abs(p.y - cy) < 44, a = pts[k], b = pts[k + 1];
+    let lo = k, hi = k + 1;
+    while (lo > 1 && near(pts[lo - 1])) lo--;
+    while (hi < pts.length - 2 && near(pts[hi + 1])) hi++;
+    // ha a közelben indul vagy érkezik, a rámpa is rövidebb
+    const span = v => Math.max(16, Math.min(Curves.RAMP, v)), last = pts[lo - 1], next = pts[hi + 1];
+    const start = span(-(last.x - cx) * hx - (last.y - cy) * hy), end = span((next.x - cx) * ox + (next.y - cy) * oy);
+    const left = -hy * ox + hx * oy < 0, shape = Curves.ramp([hx, hy], left, -(a.x - cx) * hy + (a.y - cy) * hx, -(b.x - cx) * oy + (b.y - cy) * ox, start, end);
+    pts.splice(lo, hi - lo + 1, ...shape.pts.map(([x, y], n) => {
+      const straight = left && (n < 2 || n >= shape.pts.length - 1);
+      return { x: cx + x, y: cy + y, v: straight ? (n < 2 ? a.v : b.v) : Math.min(shape.turn, a.v), edge: n < 2 || (!left && n < 6) ? edge : after };
+    }));
   }
 
   // Új mozgó indítása; null, ha nincs útvonal.
@@ -769,10 +824,17 @@ const Sim = (() => {
     if (parked && person.carAt !== person.place) return drive(person, dest, type);
     // drágább jegyért kevesebben szállnak fel; aki ma soknak találja, egész nap másképp megy
     const mood = hash(person.home * 13 + (person.salt || 0), 131 + day % 50), pays = (mode, base = 1) => mood < base * Council.appeal(mode);
-    const lines = base => ['metro', 'train', 'tram'].some(s => pays(s, base) && extensions.some(e => e[s]?.(person, dest, type)));
+    const lines = base => ['ferry', 'metro', 'train', 'tram'].some(s => pays(s, base) && extensions.some(e => e[s]?.(person, dest, type)));
     if (person.car && person.carAt === person.place) {
       // jó kötöttpályás kapcsolat mellett az autósok egy része is otthon hagyja a kocsit
       if (person.at === 'home' && distance >= 18 && lines(.3)) return true;
+      if (person.at === 'home' && distance < 18 && pays('ferry', .35) && extensions.some(e => e.ferry?.(person, dest, type))) return true;
+      // a parkolási díj miatt az autósok egy része másképp megy, ha van mivel
+      if (person.at === 'home' && Council.parking && paidAt(dest) && hash(person.home * 17 + (person.salt || 0), 133 + day % 50) < Council.parkShift) {
+        if (distance <= WALK_LIMIT && onFoot(person, dest, type, 'walk')) return true;
+        if (lines() || (pays('bus') && extensions.some(e => e.bus?.(person, dest, type)))) return true;
+        if (person.bikes && distance <= BIKE_LIMIT && Seasons.bikeFriendly() && onFoot(person, dest, type, 'bike')) return true;
+      }
       // csak otthonról indulva hagyja ott a kocsit, különben az örökre a bolt parkolójában maradna
       if (person.at === 'home' && pedals(person, a, b, distance)) return onFoot(person, dest, type, 'bike');
       if (person.at === 'home' && distance < 8 && Math.random() < .35) return onFoot(person, dest, type, person.bikes && Seasons.bikeFriendly() ? 'bike' : 'walk');
@@ -1053,7 +1115,7 @@ const Sim = (() => {
     return mover.route.every(step => {
       const key = City.edgeBetween(node % W, node / W | 0, step.node % W, step.node / W | 0);
       // felüljárón nem lehet egyik szintről a másikra fordulni
-      const ok = state.roads.get(key) === step.type && (foot || City.allows(key, node)) && !(before !== null && state.overpasses.has(node) && (before & 3) !== (key & 3));
+      const ok = state.roads.get(key) === step.type && (foot || City.allows(key, node)) && !(before !== null && state.overpasses.has(node) && !state.interchanges.has(node) && (before & 3) !== (key & 3));
       node = step.node;
       before = key;
       return ok;
@@ -1164,7 +1226,7 @@ const Sim = (() => {
 
   return {
     ship, visit, LANES, cutOff, crowded: vehiclesFull,
-    buildings, moveOut, progress, update, reset, sync, stats, darkness, setTime, parkingUsage,
+    buildings, moveOut, progress, update, reset, sync, stats, darkness, setTime, parkingUsage, paidParked, pace, jammed, fluency,
     // a közlekedési szolgáltatások (transit.js) számára
     extensions, greenGroup, groupOf, launch, accessNode, findRoute, reachable, routeLength, center, settle, rnd, pick,
     remove: mover => { mover.done = true; movers = movers.filter(m => m !== mover); },

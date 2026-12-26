@@ -136,6 +136,75 @@ const TESTS = {
     assert.deepStrictEqual(r, { before: false, during: true, bus: false, siren: false });
     return errors;
   },
+  async 'csomópont: minden irányba át lehet hajtani, visszavonható és menthető'(b) {
+    const { p, errors } = await open(b);
+    const r = await p.evaluate(() => {
+      const road = (a, c, type) => City.addPath(City.line({ x: a[0], y: a[1] }, { x: c[0], y: c[1] }), type), id = (x, y) => y * City.W + x, X = 40, Y = 30, n = id(X, Y);
+      City.begin();
+      road([X - 8, Y], [X + 8, Y], 'highway'); road([X, Y - 8], [X, Y + 8], 'side');
+      City.commit();
+      const ends = [id(X - 7, Y), id(X + 7, Y), id(X, Y - 7), id(X, Y + 7)];
+      const links = () => { Sim.sync(); return ends.flatMap(a => ends.map(c => a !== c && !!Sim.findRoute(a, c))).filter(Boolean).length; };
+      City.begin(); City.toggleOverpass({ x: X, y: Y }); City.commit();
+      const over = links();
+      City.begin(); City.toggleInterchange({ x: X, y: Y }); City.commit();
+      const clover = links();
+      // végig is ér rajta mindenki, ugrás nélkül
+      let arrived = 0, jump = 0;
+      for (const a of ends) for (const c of ends) if (a !== c) { const m = Sim.launch({ kind: 'car', body: 'sedan', color: '#f00', from: a, to: c }); m.onArrive = () => arrived++; m.pts.forEach((q, i) => { if (i) jump = Math.max(jump, Math.hypot(q.x - m.pts[i - 1].x, q.y - m.pts[i - 1].y)); }); }
+      for (let i = 0; i < 600; i++) Sim.update(.1);
+      City.load(JSON.parse(City.saveText())); Sim.reset();
+      const kept = City.state.interchanges.has(n), loaded = links();
+      City.begin(); road([X + 1, Y], [X + 1, Y + 5], 'street'); City.commit();   // leágazás a rámpánál
+      const pruned = !City.state.interchanges.size;
+      City.undo();
+      return { over, clover, arrived, jump: jump < 60, kept, loaded, pruned, back: City.state.interchanges.has(n) };
+    });
+    assert.deepStrictEqual(r, { over: 4, clover: 12, arrived: 12, jump: true, kept: true, loaded: 12, pruned: true, back: true });
+    return errors;
+  },
+  async 'komp: átviszi az utast, ha a szárazföldi út hosszabb'(b) {
+    const { p, errors } = await open(b);
+    const r = await p.evaluate(() => {
+      const road = (a, c) => City.addPath(City.line({ x: a[0], y: a[1] }, { x: c[0], y: c[1] }), 'side'), W = City.W;
+      // a véletlen helyen érkező bevezető út ne essen a kikötők helyére
+      for (const k of ['roads', 'fixed']) City.state[k].clear();
+      City.begin();
+      for (let y = 28; y <= 38; y++) for (let x = 10; x <= 70; x++) City.state.terrain[y * W + x] = City.TERRAIN.WATER;
+      City.state.version++;
+      road([20, 25], [74, 25]); road([20, 41], [74, 41]); road([74, 25], [74, 41]);
+      const piers = [City.placeStructure('ferry', { x: 30, y: 27 }), City.placeStructure('ferry', { x: 30, y: 39 })];
+      City.addZone({ x: 24, y: 23 }, { x: 36, y: 24 }, 'res'); City.addZone({ x: 24, y: 42 }, { x: 36, y: 43 }, 'com');
+      City.commit();
+      Sim.sync();
+      for (let i = 0; i < 1500; i++) Sim.update(.1);
+      const home = [...Sim.buildings].find(([, q]) => q.type === 'res')[0], shop = [...Sim.buildings].find(([, q]) => q.type === 'com')[0];
+      const person = { home, place: home, at: 'home', busy: false }, went = Sim.extensions.some(e => e.ferry?.(person, shop, 'shop'));
+      for (let i = 0; i < 2500 && person.busy; i++) Sim.update(.1);
+      return { piers, boats: Ferry.boats.length, went, at: person.at, there: person.place === shop, carried: Ferry.carried > 0, trouble: [...Ferry.piers.keys()].map(k => Ferry.trouble(k)) };
+    });
+    assert.deepStrictEqual(r, { piers: [true, true], boats: 1, went: true, at: 'shop', there: true, carried: true, trouble: [null, null] });
+    return errors;
+  },
+  async 'parkolási díj: bevételt hoz, és bekerül a mentésbe'(b) {
+    const { p, errors } = await open(b);
+    await town(p);
+    const r = await p.evaluate(() => {
+      const free = Council.parking, W = City.W, cx = W / 2 | 0, cy = City.H / 2 | 0;
+      City.begin();
+      let hall = false;
+      for (let x = cx - 14; x < cx + 14 && !hall; x++) hall = City.placeStructure('townHall', { x, y: cy - 8 }) === true;
+      City.commit();
+      Sim.sync();
+      Council.setParking(4);
+      let best = 0;
+      for (let i = 0; i < 2400; i++) { Sim.update(.1); best = Math.max(best, Economy.report.income.parking); }
+      City.load(JSON.parse(City.saveText()));
+      return { free, hall, earns: best > 0, fee: Council.parking, shift: Council.parkShift > .4 };
+    });
+    assert.deepStrictEqual(r, { free: 0, hall: true, earns: true, fee: 4, shift: true });
+    return errors;
+  },
   async 'felület: semmi nem lóg ki, telefonon elég nagyok a gombok'(b) {
     const errors = [];
     for (const [width, height, lang] of [[320, 568, 'hu'], [390, 844, 'en'], [844, 390, 'hu']]) {

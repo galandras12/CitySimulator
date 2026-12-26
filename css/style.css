@@ -523,3 +523,18 @@ body.night .rows li.done { color: #6ee7a0; }
 /* sok mező esetén az új játék ablaka görgethető */
 #newDialog { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
 @media (min-width: 420px) { #newDialog fieldset { display: flex; flex-wrap: wrap; gap: 0 16px; } }
+
+/* 2.1: forgalmi kártya */
+#trafficCard { position: fixed; left: var(--gap); bottom: calc(var(--toolbar-h) + var(--safe-b) + var(--gap) + 8px); width: min(250px, calc(100vw - 2 * var(--gap) - 56px)); max-height: calc(100vh - var(--toolbar-h) - 100px); overflow: auto; padding: 10px 14px; font-size: 12.5px; z-index: 5; }
+#trafficCard[hidden] { display: none; }
+#trafficCard h3 { margin: 0 28px 6px 0; font-size: 14px; }
+#trafficCard p { margin: 4px 0; }
+#trafficCard .legend { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 11.5px; }
+#trafficCard .legend > span { display: inline-flex; align-items: center; gap: 5px; }
+#trafficCard ul { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
+#trafficCard li button { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 34px; padding: 5px 9px; border-radius: 10px; background: var(--line); font-size: 12.5px; text-align: left; }
+#trafficCard li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#trafficCard li small { color: var(--muted); }
+#trafficClose { position: absolute; top: 6px; right: 8px; width: 28px; height: 28px; border-radius: 50%; }
+.pace { flex: none; width: 16px; border-radius: 4px; }
+.pace.p0 { height: 3px; background: #16a34a; } .pace.p1 { height: 5px; background: #f59e0b; } .pace.p2 { height: 7px; background: #dc2626; } .pace.p3 { height: 9px; background: #7f1d1d; }

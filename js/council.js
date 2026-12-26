@@ -12,12 +12,13 @@ const Council = (() => {
   const RULE_KEYS = Object.keys(RULES);
   const SPARED = { checkup: .3, watch: .35, fireCheck: .5 };     // az esetek ekkora részét előzi meg
   // jegyfajta -> alapár (€)
-  const FARES = { bus: 2, tram: 2, metro: 3, train: 5, sights: 8 };
+  const FARES = { bus: 2, tram: 2, metro: 3, train: 5, ferry: 3, sights: 8 };
   const FARE_KEYS = Object.keys(FARES), FARE_MAX = 3;            // legfeljebb az alapár háromszorosa
+  const PARK_MAX = 6, PARK_SHIFT = .7;                           // legnagyobb parkolási díj (€), és ennyi autóst tart vissza
   const MAX_DISTRICTS = 8, MAX_ID = 250, TAXED = ['res', 'com', 'ind'];
   const COLORS = ['#257de0', '#f47230', '#00b894', '#f2a600', '#ee7fac', '#008a17', '#6a4ce2', '#ec4647'];
 
-  const fresh = () => ({ rules: [], fares: { ...FARES }, districts: [], next: 1 });
+  const fresh = () => ({ rules: [], fares: { ...FARES }, parking: 0, districts: [], next: 1 });
   const data = () => state.council || (state.council = fresh());
   let rev = 0;
   const touch = () => { rev++; Economy.started(); };
@@ -132,6 +133,12 @@ const Council = (() => {
     data().fares[mode] = Math.max(0, Math.min(FARES[mode] * FARE_MAX, Math.round(value * 2) / 2));
     touch();
   }
+  // Parkolási díj az üzleteknél és a nyilvános parkolókban; városháza nélkül ingyenes.
+  const parking = () => active() ? data().parking : 0;
+  function setParking(value) {
+    data().parking = Math.max(0, Math.min(PARK_MAX, Math.round(value * 2) / 2)) || 0;
+    touch();
+  }
   // Mennyire örülnek a lakók a menetjegyek árának? Csak a működő járművek számítanak.
   let mood = 0, moodAt = '';
   function fareMood() {
@@ -139,7 +146,7 @@ const Council = (() => {
     const key = `${rev} ${state.version} ${Sim.now / 5 | 0}`;
     if (key === moodAt) return mood;
     moodAt = key;
-    const modes = [['bus', Transit.buses.length], ['tram', Lines.trams.length], ['metro', Lines.metros.length], ['train', Rail.running]].filter(([, run]) => run).map(([mode]) => ratio(mode));
+    const modes = [['bus', Transit.buses.length], ['tram', Lines.trams.length], ['metro', Lines.metros.length], ['train', Rail.running], ['ferry', Ferry.boats.length]].filter(([, run]) => run).map(([mode]) => ratio(mode));
     mood = modes.length ? 4 * (1 - modes.reduce((s, v) => s + v, 0) / modes.length) : 0;
     return mood;
   }
@@ -154,6 +161,7 @@ const Council = (() => {
     const rules = (v, local) => RULE_KEYS.filter(r => list(v).includes(r) && !(local && RULES[r].city));
     out.rules = rules(raw.rules, false);
     for (const mode of FARE_KEYS) out.fares[mode] = Math.round(num(raw.fares?.[mode], FARES[mode] * FARE_MAX, FARES[mode]) * 2) / 2;
+    out.parking = Math.round(num(raw.parking, PARK_MAX, 0) * 2) / 2;   // 2.1 előtti mentésben nincs
     for (const d of list(raw.districts).slice(0, MAX_DISTRICTS)) {
       if (!d || !Number.isInteger(d.id) || d.id < 1 || d.id > MAX_ID || out.districts.some(o => o.id === d.id)) continue;
       const free = n => Number.isInteger(n) && n >= 0 && n < COLORS.length && !out.districts.some(o => o.color === n);
@@ -168,7 +176,8 @@ const Council = (() => {
 
   return {
     RULES, RULE_KEYS, FARES, FARE_KEYS, FARE_MAX, MAX_DISTRICTS, COLORS, fresh, restore, add, drop, revive, paint, size, at, byId, districtOf,
-    on, everywhere, spares, setRule, priceOf, cost, tax, setTax, rename, ratio, appeal, revenue, setFare, fareMood,
+    on, everywhere, spares, setRule, priceOf, cost, tax, setTax, rename, ratio, appeal, revenue, setFare, fareMood, setParking, PARK_MAX,
+    get parking() { return parking(); }, get parkShift() { return parking() / PARK_MAX * PARK_SHIFT; },
     get active() { return active(); }, get hall() { return hall(); }, get rev() { return rev; },
     get districts() { return data().districts; }, get rules() { return data().rules; }, get fares() { return data().fares; },
   };

@@ -162,9 +162,10 @@ const Ports = (() => {
   }
 
   // A rakpart: a hajó helye és a hozzá legközelebbi hajózható mező, ahonnan kijut a térképről.
-  function quay(s) {
+  // inland: elég a helyi víz is, a térkép szélére nem kell kijutnia (komp)
+  function quay(s, inland = false) {
     const D = (s.dir < 2 ? s.h : s.w) * CELL, berth = Lots.toWorld(s, 0, -D / 2 - 13), side = Lots.toWorld(s, 1, -D / 2 - 13), out = Lots.toWorld(s, 0, -D / 2 - 14);
-    const { sea } = waters(), [px, py] = Lots.toWorld(s, 0, -D / 2 - 36), cx = Math.floor(px / CELL), cy = Math.floor(py / CELL);
+    const { [inland ? 'depth' : 'sea']: sea } = waters(), [px, py] = Lots.toWorld(s, 0, -D / 2 - 36), cx = Math.floor(px / CELL), cy = Math.floor(py / CELL);
     let node = null, best = Infinity;
     for (let y = cy - 2; y <= cy + 2; y++) for (let x = cx - 2; x <= cx + 2; x++) {
       if (!City.inside(x, y) || !sea[City.idx(x, y)]) continue;
@@ -175,9 +176,9 @@ const Ports = (() => {
   }
   const reaches = s => quay(s).node !== null;
 
-  // Hajóutak a rakparttól a térkép széléig, térképoldalanként a legrövidebb; a meder közepét részesíti előnyben.
-  function routesFrom(node) {
-    const W = City.W, H = City.H, { depth, exits, around } = waters();
+  // Legrövidebb vízi utak egy mezőből; a meder közepét részesíti előnyben.
+  function explore(node) {
+    const { depth, around } = waters();
     const dist = new Map([[node, 0]]), prev = new Map(), buckets = [[node]], done = new Set();
     for (let b = 0; b < buckets.length; b++) for (const i of buckets[b] || []) {
       if (done.has(i)) continue;
@@ -191,6 +192,18 @@ const Ports = (() => {
         (buckets[Math.max(b, Math.floor(d))] ||= []).push(j);
       });
     }
+    const line = to => {                 // simított útvonal idáig
+      const cells = [];
+      for (let i = to; i !== undefined; i = prev.get(i)) cells.push(i);
+      let pts = cells.reverse().map(i => Sim.center(i));
+      for (let round = 0; round < 6; round++) pts = pts.map((p, i) => i && i < pts.length - 1 ? [(pts[i - 1][0] + p[0] * 2 + pts[i + 1][0]) / 4, (pts[i - 1][1] + p[1] * 2 + pts[i + 1][1]) / 4] : p);
+      return pts;
+    };
+    return { dist, line };
+  }
+  // Hajóutak a rakparttól a térkép széléig, térképoldalanként a legrövidebb.
+  function routesFrom(node) {
+    const W = City.W, H = City.H, { depth, exits } = waters(), { dist, line } = explore(node);
     const sides = new Map();
     for (const e of exits) {
       if (!dist.has(e)) continue;
@@ -199,10 +212,7 @@ const Ports = (() => {
       if (!sides.has(side) || score < sides.get(side).score) sides.set(side, { e, score, out: { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] }[side] });
     }
     return [...sides.values()].map(({ e, out }) => {
-      const cells = [];
-      for (let i = e; i !== undefined; i = prev.get(i)) cells.push(i);
-      let pts = cells.reverse().map(i => Sim.center(i));
-      for (let round = 0; round < 6; round++) pts = pts.map((p, i) => i && i < pts.length - 1 ? [(pts[i - 1][0] + p[0] * 2 + pts[i + 1][0]) / 4, (pts[i - 1][1] + p[1] * 2 + pts[i + 1][1]) / 4] : p);
+      const pts = line(e);
       const [ex, ey] = pts[pts.length - 1];
       return pts.concat([[ex + out[0] * 90, ey + out[1] * 90], [ex + out[0] * 220, ey + out[1] * 220]]);
     });
@@ -319,7 +329,7 @@ const Ports = (() => {
   Sim.extensions.push({ sync, update, reset });
 
   return {
-    KINDS, trouble, reaches,
+    KINDS, trouble, reaches, waters, quay, explore, track, advance,
     // havi bevétel teljes kihasználtsággal; az időjárás miatti szünet nem számít
     income: () => working(airports, ['portNoRoad']).reduce((n, k) => n + AIR[airports.get(k).kind].income, 0) + working(harbours, ['portNoRoad', 'portNoSea']).reduce((n, k) => n + SEA[harbours.get(k).kind].income, 0),
     served: key => (airports.get(key) || harbours.get(key))?.served || 0,

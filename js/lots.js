@@ -585,6 +585,13 @@ const Lots = (() => {
         p.ground.push({ u: -4, v: back, w: 8, h: 22, k: 'walk' });
         bays(9);
         return true;
+      case 'ferry':
+        flat('quay');
+        part(l + 7, back + 18, L * .42, 16);
+        p.ground.push({ u: 6, v: back, w: 10, h: D, k: 'walk' });
+        for (const u of [l + 5, 0, L / 2 - 5]) deco('tank', u, back + 4, { r: 1.6, color: '#334155' });
+        deco('tree', L / 2 - 8, front - 9, { r: 3.5 });
+        return true;
       case 'cargoPort':
         flat('quay');
         for (let n = 0; n < 15; n++) deco('box', l + 10 + (n % 5) * 17, back + 32 + (n / 5 | 0) * 9, { w: 15, h: 7, color: ['#1d4ed8', '#dc2626', '#0f766e', '#d97706', '#64748b'][(n * 7 + 3) % 5] });

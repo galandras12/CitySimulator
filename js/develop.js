@@ -12,7 +12,7 @@ const Develop = (() => {
     highSchool: { highSchool: 26 },
     university: { university: 40 },
     green: { garden: 9, playground: 6, fountain: 7, zoo: 10 },
-    rail: { trainStation: 16, metro: 14 },
+    rail: { trainStation: 16, metro: 14, ferry: 10 },
     social: { socialCentre: 24 },
     culture: { museum: 18, church: 14, stadium: 30, zoo: 24, library: 12, townHall: 16 },
   };
@@ -104,6 +104,7 @@ const Develop = (() => {
     if (type !== 'ind') push('fPollution', -Math.min(25, g.pollution[i]));
     push('fTax', -3 * (Council.tax(type, key) - 9));
     if (state.bikeways.size && type !== 'ind') { const n = Sim.accessNode(key); if (n !== null && City.armsAt(n).some(a => state.bikeways.has(a.key))) push('fBike', 3); }
+    if (type === 'res') push('fParking', -.7 * Council.parking);
     push('fPotholes', -8 * g.holes[i]);
     if (type === 'res') { const d = City.densityOf(key); if (d !== 2) push(d === 1 ? 'fSuburb' : 'fDense', d === 1 ? 5 : -5); }
     if (b.alert) push('fAlert', -10);
