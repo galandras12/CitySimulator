@@ -331,6 +331,7 @@ const Renderer = (() => {
     tramDepot: ['#be123c', '🚋'], metro: ['#1d4ed8', 'M'], kindergarten: ['#f59e0b', '🧸'], highSchool: ['#0f766e', '🎓'], library: ['#6d4c41', '📚'],
     airportSmall: ['#0369a1', '✈'], airport: ['#0369a1', '✈'], port: ['#0e7490', '⚓'], cargoPort: ['#0e7490', '⚓'],
     creche: ['#db2777', '👶'], dayClub: ['#b45309', '☕'], elderHome: ['#0d9488', '👵'], socialCentre: ['#0d9488', '🤝'],
+    townHall: ['#1e3a8a', '⚖'],
     trainStation: ['#37474f', '🚉'], cargoTerminal: ['#5d4037', '📦'],
     bakery: ['#c77700', '🥐'], cafe: ['#795548', '☕'], market: ['#1a73e8', '🛒'], fuel: ['#d32f2f', '⛽'], hotel: ['#6a1b9a', '🏨'], office: ['#455a64', '🏢'],
     playground: ['#f9a825', '🛝'], fountain: ['#0288d1', '⛲'], museum: ['#6d4c41', '🏛'], church: ['#5e35b1', '⛪'], stadium: ['#2e7d32', '🏟'], zoo: ['#558b2f', '🦒'],
@@ -340,7 +341,7 @@ const Renderer = (() => {
   };
   const circle = (ctx, x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
 
-  const LOOKS = { creche: 'com', dayClub: 'res', elderHome: 'station', socialCentre: 'depot', airportSmall: 'depot', airport: 'station', port: 'station', cargoPort: 'ind', tramDepot: 'ind', metro: 'station', kindergarten: 'com', highSchool: 'station', library: 'com', trainStation: 'station', cargoTerminal: 'ind', bakery: 'com', cafe: 'com', market: 'com', fuel: 'com', hotel: 'depot', office: 'depot',
+  const LOOKS = { townHall: 'station', creche: 'com', dayClub: 'res', elderHome: 'station', socialCentre: 'depot', airportSmall: 'depot', airport: 'station', port: 'station', cargoPort: 'ind', tramDepot: 'ind', metro: 'station', kindergarten: 'com', highSchool: 'station', library: 'com', trainStation: 'station', cargoTerminal: 'ind', bakery: 'com', cafe: 'com', market: 'com', fuel: 'com', hotel: 'depot', office: 'depot',
     playground: 'res', fountain: 'station', museum: 'station', church: 'res', stadium: 'depot', zoo: 'res', solar: 'depot', wind: 'station', gas: 'ind', coal: 'ind', nuclear: 'depot', hydro: 'ind', pumpGround: 'station', pumpRiver: 'station',
     tower: 'station', treatment: 'station', wasteDepot: 'ind', landfill: 'ind', recycling: 'station', garage: 'depot', underground: 'depot',
     parkSmall: 'depot', parkMedium: 'depot', parkLarge: 'depot', clinic: 'station', hospitalSmall: 'station', hospitalBig: 'station',
@@ -501,7 +502,7 @@ const Renderer = (() => {
   /* --- térhatású épületek ---
      A tető a magasság arányában feljebb tolódik, alatta látszik a déli homlokzat az ablakokkal. */
   const HEIGHTS = { res: [6, 11, 17], com: [7, 12, 18], ind: [8, 10, 13] };
-  const TALL = { creche: 6, dayClub: 6, elderHome: 11, socialCentre: 8, airportSmall: 7, airport: 12, port: 8, cargoPort: 9, tramDepot: 8, metro: 6, kindergarten: 6, highSchool: 11, library: 9, garage: 14, underground: 4, office: 18, hotel: 14, church: 12, stadium: 9, museum: 9, hospitalSmall: 11, hospitalBig: 15, policeBig: 11, policeSmall: 8,
+  const TALL = { townHall: 13, creche: 6, dayClub: 6, elderHome: 11, socialCentre: 8, airportSmall: 7, airport: 12, port: 8, cargoPort: 9, tramDepot: 8, metro: 6, kindergarten: 6, highSchool: 11, library: 9, garage: 14, underground: 4, office: 18, hotel: 14, church: 12, stadium: 9, museum: 9, hospitalSmall: 11, hospitalBig: 15, policeBig: 11, policeSmall: 8,
     fireBig: 11, university: 11, school: 9, nuclear: 12, coal: 12, gas: 10, trainStation: 9, bakery: 6, cafe: 6, fuel: 5, zoo: 5 };
   const WALLS = {
     res: [['#f6ead6', '#f3dcc3', '#ece8e1', '#f8e2cd', '#dfe9ea', '#f2e3a9'], ['#cf9775', '#dfbd95', '#b9c6cc', '#d9a99a'], ['#7ea9c9', '#8cb7b2', '#a2aecb']],
@@ -654,7 +655,62 @@ const Renderer = (() => {
 
   /* --- térképrétegek --- */
   const scale = v => `hsla(${Math.max(0, Math.min(1, v)) * 120},75%,45%,.62)`;
+  /* --- kerületek --- */
+  const tint = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
+  function districts(ctx, x0, y0, x1, y1, z) {
+    const W = City.W, H = City.H, wards = state.wards;
+    for (const d of Council.districts) {
+      const color = Council.COLORS[d.color], edge = new Path2D();
+      ctx.fillStyle = tint(color, .3);
+      for (let y = Math.max(0, y0); y <= Math.min(H - 1, y1); y++)
+        for (let x = Math.max(0, x0), from = -1; x <= Math.min(W, x1 + 1); x++) {
+          const i = y * W + x, mine = x < W && x <= x1 && wards[i] === d.id;
+          if (mine && from < 0) from = x;
+          if (!mine && from >= 0) { ctx.fillRect(from * CELL, y * CELL, (x - from) * CELL, CELL); from = -1; }
+          if (!mine) continue;
+          const px = x * CELL, py = y * CELL;
+          if (!y || wards[i - W] !== d.id) { edge.moveTo(px, py); edge.lineTo(px + CELL, py); }
+          if (y === H - 1 || wards[i + W] !== d.id) { edge.moveTo(px, py + CELL); edge.lineTo(px + CELL, py + CELL); }
+          if (!x || wards[i - 1] !== d.id) { edge.moveTo(px, py); edge.lineTo(px, py + CELL); }
+          if (x === W - 1 || wards[i + 1] !== d.id) { edge.moveTo(px + CELL, py); edge.lineTo(px + CELL, py + CELL); }
+        }
+      ctx.strokeStyle = color; ctx.lineWidth = Math.max(2, 2.5 / z); ctx.lineCap = 'square';
+      ctx.stroke(edge);
+    }
+  }
+  // A kerület neve a súlypontjához legközelebbi saját mezőn; csak átrajzoláskor számolja újra.
+  let spots = new Map(), spotsAt = '';
+  function districtNames(ctx, z, strong) {
+    if (!Council.districts.length || (!strong && (z > 1.1 || !Council.active))) return;
+    const key = `${state.version} ${Council.rev}`;
+    if (key !== spotsAt) {
+      spotsAt = key;
+      spots = new Map();
+      const sums = new Map(Council.districts.map(d => [d.id, [0, 0, 0]])), W = City.W;
+      state.wards.forEach((id, i) => { const s = sums.get(id); if (s) { s[0] += i % W; s[1] += i / W | 0; s[2]++; } });
+      for (const s of sums.values()) if (s[2]) { s[0] /= s[2]; s[1] /= s[2]; }
+      state.wards.forEach((id, i) => {
+        const s = sums.get(id);
+        if (!s) return;
+        const x = i % W, y = i / W | 0, far = (x - s[0]) ** 2 + (y - s[1]) ** 2, best = spots.get(id);
+        if (!best || far < best.far) spots.set(id, { x: (x + .5) * CELL, y: (y + .5) * CELL, far });
+      });
+    }
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.font = `700 ${14 / z}px Inter, Roboto, Arial, sans-serif`;
+    for (const d of Council.districts) {
+      const s = spots.get(d.id);
+      if (!s) continue;
+      const text = (d.name || I18N.t('districtN', { n: d.id })).toUpperCase();
+      ctx.strokeStyle = C.halo; ctx.lineWidth = 4 / z;
+      ctx.strokeText(text, s.x, s.y);
+      ctx.fillStyle = C.label;
+      ctx.fillText(text, s.x, s.y);
+    }
+  }
+
   function overlay(ctx, layer, x0, y0, x1, y1, z) {
+    if (layer === 'district' || wards) { districts(ctx, x0, y0, x1, y1, z); return; }
     if (!layer || layer === 'metro') return;
     const g = Develop.fields();
     rect(ctx, x0 * CELL, y0 * CELL, (x1 - x0 + 1) * CELL, (y1 - y0 + 1) * CELL, 'rgba(255,255,255,.28)');
@@ -1385,6 +1441,7 @@ const Renderer = (() => {
         pin(ctx, inc.x, inc.y - 12 + Math.sin(performance.now() / 250) * 1.5, '#f59e0b', '!');
         smoke(ctx, inc.x + 2, inc.y, 2);
       }
+    districtNames(ctx, z, wards || layer === 'district');
     for (const h of Emergency.helicopters) helicopter(ctx, h);
     planes(ctx, z, dark);
     if (effects && dark < .5) clouds(ctx, view, width, height, z);
@@ -2023,7 +2080,7 @@ const Renderer = (() => {
 
   // Lerakás előtti körvonal: zöld = lerakható, sárga = figyelmeztetés, piros = nem.
   function ghost(ctx, p, z) {
-    const color = { ok: '34,197,94', warn: '245,158,11', bad: '239,68,68' }[p.status];
+    const color = p.rgb || { ok: '34,197,94', warn: '245,158,11', bad: '239,68,68' }[p.status];
     const x = p.x * CELL, y = p.y * CELL, w = p.w * CELL, h = p.h * CELL;
     ctx.fillStyle = `rgba(${color},.25)`; ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = `rgb(${color})`; ctx.lineWidth = 3 / z;
@@ -2076,6 +2133,7 @@ const Renderer = (() => {
     ctx.restore();
   }
 
+  let wards = false;                   // kerület-eszköz: a kerületek mindig látszanak
   let layer = null, deep = false;      // deep: metróépítés közben is a felszín alatti nézet látszik
-  return { draw, sees, set deep(v) { deep = v; }, get deep() { return deep || layer === 'metro'; }, vehicle: drawVehicle, set effects(v) { effects = v; }, invalidate() { base.version = -1; }, get layer() { return layer; }, set layer(v) { layer = v; } };
+  return { draw, sees, set wards(v) { wards = v; }, set deep(v) { deep = v; }, get deep() { return deep || layer === 'metro'; }, vehicle: drawVehicle, set effects(v) { effects = v; }, invalidate() { base.version = -1; }, get layer() { return layer; }, set layer(v) { layer = v; } };
 })();

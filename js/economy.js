@@ -22,13 +22,14 @@ const Economy = (() => {
     garden: [3000, 40], school: [16000, 450], university: [60000, 1500],
     kindergarten: [7000, 180], highSchool: [26000, 700], library: [9000, 160], tramDepot: [22000, 400], metro: [45000, 550],
     creche: [8000, 200], dayClub: [6000, 140], elderHome: [28000, 650], socialCentre: [14000, 300],
+    townHall: [30000, 500],
     airportSmall: [90000, 1900], airport: [260000, 5600], port: [60000, 1000], cargoPort: [95000, 1700],
   };
   // városi alapszolgáltatások: ennyi lakosig ingyenes, fölötte fejenként ennyibe kerül havonta
   const FREE_CITIZENS = 200, PER_CITIZEN = 8;
   // ekkora városban telnek meg teljesen a látványosságok, illetve a saját cégek
   const SIGHT_CROWD = 1200, SHOP_CROWD = 500, FARE_CROWD = 800, PORT_CROWD = 1500;
-  const ZONE = 50, STOP = 300, LIGHT = 1500, BUS = 60, ROUNDABOUT = 5000, OVERPASS = 8000, ONEWAY = 20;
+  const ZONE = 50, STOP = 300, LIGHT = 1500, BUS = 60, BUS_FARES = 110, ROUNDABOUT = 5000, OVERPASS = 8000, ONEWAY = 20;
   const DEFAULT_TAX = 9;
 
   const fresh = () => ({ creative: false, money: START, loan: 0, tax: { res: DEFAULT_TAX, com: DEFAULT_TAX, ind: DEFAULT_TAX } });
@@ -107,18 +108,24 @@ const Economy = (() => {
 
   function figures() {
     const e = eco();
-    let taxed = 0, adults = 0, population = 0, coming = 0, comJobs = 0, indJobs = 0;
+    const base = { res: 0, com: 0, ind: 0 }, plain = { res: 0, com: 0, ind: 0 }, taxes = { res: 0, com: 0, ind: 0 };   // adóalap, adókulccsal súlyozva, és a tényleges bevételhez
+    const total = { population: 0, lots: 0, jobs: 0 }, wards = new Map(Council.districts.map(d => [d.id, { population: 0, lots: 0, jobs: 0, homes: 0, happy: 0 }]));
+    const pay = (type, key, amount, keep = 1) => { const rate = Council.tax(type, key); base[type] += amount; plain[type] += amount * rate; taxes[type] += amount * keep * rate; };
+    let adults = 0, population = 0, coming = 0, comJobs = 0, indJobs = 0;
     for (const [key, b] of Sim.buildings) {
       if (b.structure || (!b.done && b.start > Sim.now)) continue;
+      const ward = wards.get(Council.districtOf(key)?.id), jobs = b.type === 'res' ? 0 : City.jobsOf(b);
+      for (const s of ward ? [total, ward] : [total]) { s.lots++; s.jobs += jobs; }
       // a kereslethez az épülő házak is számítanak, az adóhoz csak a készek
-      if (b.type === 'com') comJobs += City.jobsOf(b);
-      else if (b.type === 'ind') indJobs += City.jobsOf(b);
+      if (b.type === 'com') { comJobs += jobs; pay('com', key, jobs, Council.on('quiet', key) ? .94 : 1); }
+      else if (b.type === 'ind') { indJobs += jobs; pay('ind', key, jobs, Council.on('clean', key) ? .88 : 1); }
       else if (b.done && b.occupied) {
         // a gyerek nem adózik, a nyugdíjas keveset
         const h = People.of(key);
         population += h.ages.length;
         adults += h.workers;
-        taxed += h.workers * 1.5 + h.seniors * .6;
+        pay('res', key, h.workers * 1.5 + h.seniors * .6);
+        if (ward) { ward.population += h.ages.length; ward.homes++; ward.happy += b.happy ?? 50; }
       }
       else if (b.done || b.begun) coming += City.residentsOf(key);
     }
@@ -128,30 +135,35 @@ const Economy = (() => {
       if (company) { ownJobs += company.jobs; ownIncome += company.income; }
       tickets += City.SIGHTS[s.kind]?.ticket || 0;
     }
+    total.population = population;
     const jobs = comJobs + indJobs + ownJobs, workforce = Math.round(adults * .9);
     const unemployment = workforce > 0 ? Math.max(0, workforce - jobs) / workforce : 0;
     const happiness = Math.round(Math.max(0, Math.min(100, Develop.cityAverage() - 30 * unemployment)));
 
     const clamp = v => Math.round(Math.max(-100, Math.min(100, v)));
     const gap = (wanted, have) => 100 * (wanted - have) / (wanted + 10);
+    // a keresletet az átlagos adókulcs mozgatja
+    const rates = {};
+    for (const type of ['res', 'com', 'ind']) rates[type] = base[type] ? plain[type] / base[type] : e.tax[type];
+    const boost = Council.everywhere('business') ? 15 : 0;
     const demand = {
       // lakás akkor kell, ha van betöltetlen állás és jó itt élni
-      res: clamp(gap(jobs + 40, workforce + coming * .55) + (happiness - 55) * .8 - (e.tax.res - DEFAULT_TAX) * 4),
-      com: clamp(gap(population * .4 + 25, comJobs) - (e.tax.com - DEFAULT_TAX) * 5),
-      ind: clamp(gap(population * .45 + 30, indJobs) - (e.tax.ind - DEFAULT_TAX) * 5),
+      res: clamp(gap(jobs + 40, workforce + coming * .55) + (happiness - 55) * .8 - (rates.res - DEFAULT_TAX) * 4),
+      com: clamp(gap(population * .4 + 25, comJobs) - (rates.com - DEFAULT_TAX) * 5 + boost),
+      ind: clamp(gap(population * .45 + 30, indJobs) - (rates.ind - DEFAULT_TAX) * 5 + boost),
     };
 
     const filled = jobs ? Math.min(1, workforce / jobs) : 0;
     const income = {
       // a munkanélküliek alig adóznak
-      res: taxed * 16 * (1 - .75 * unemployment) * e.tax.res / DEFAULT_TAX,
+      res: taxes.res * 16 * (1 - .75 * unemployment) / DEFAULT_TAX,
       // a képzett munkaerő többet termel
-      com: comJobs * filled * Education.boost() * 14 * e.tax.com / DEFAULT_TAX,
-      ind: indJobs * filled * Education.boost() * 12 * e.tax.ind / DEFAULT_TAX,
+      com: taxes.com * filled * Education.boost() * 14 / DEFAULT_TAX,
+      ind: taxes.ind * filled * Education.boost() * 12 / DEFAULT_TAX,
       companies: ownIncome * filled * Math.min(1, .3 + population / SHOP_CROWD),
-      sights: tickets * Math.min(1, population / SIGHT_CROWD),
+      sights: tickets * Council.revenue('sights') * Math.min(1, population / SIGHT_CROWD),
       rail: Rail.income(),
-      fares: Lines.income() * Math.min(1, population / FARE_CROWD),
+      fares: (Lines.income() + Transit.buses.length * BUS_FARES * Council.revenue('bus')) * Math.min(1, population / FARE_CROWD),
       ports: Ports.income() * Math.min(1, population / PORT_CROWD),
     };
     let roads = 0, buildings = 0;
@@ -161,16 +173,18 @@ const Economy = (() => {
     roads += state.tunnels.size * TUNNEL[1] + state.tramStops.size * 12 + state.roundabouts.size * 30 + state.overpasses.size * 60;
     roads += state.paths.size * ROAD.walk[1] + state.lights.size * 20 + state.stops.size * 10;
     for (const s of state.structures.values()) buildings += BUILD[s.kind][1];
-    const expense = { roads, buildings, city: Math.max(0, population - FREE_CITIZENS) * PER_CITIZEN, buses: state.lines.reduce((n, l) => n + l.buses, 0) * BUS, interest: e.loan * INTEREST };
+    const expense = { roads, buildings, city: Math.max(0, population - FREE_CITIZENS) * PER_CITIZEN, buses: state.lines.reduce((n, l) => n + l.buses, 0) * BUS, interest: e.loan * INTEREST, council: Council.cost(total, wards) };
     const sum = o => Object.values(o).reduce((a, v) => a + v, 0);
-    return { population, jobs, workforce, happiness, demand, income, expense, net: sum(income) - sum(expense) };
+    return { population, jobs, workforce, happiness, demand, rates, total, wards, income, expense, net: sum(income) - sum(expense) };
   }
   const current = () => report || (report = figures());
 
   // Építkezés és beköltözés csak akkor indul, ha van rá kereslet (kreatív módban mindig).
-  function allows(type) {
+  // Az átlagosnál olcsóbb kerületben hamarabb, a drágábban később építkeznek.
+  function allows(type, key) {
     if (creative()) return true;
-    return current().demand[type] > 0;
+    const r = current(), local = key === undefined ? r.rates[type] : Council.tax(type, key);
+    return r.demand[type] - (local - r.rates[type]) * (type === 'res' ? 4 : 5) > 0;
   }
   // a frissen indult építkezés azonnal csökkentse a keresletet
   const started = () => { report = null; };

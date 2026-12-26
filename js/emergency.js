@@ -297,10 +297,11 @@ const Emergency = (() => {
       if ((timers[type] -= dt * Seasons.risk(type) * (type === 'crime' ? Education.crime() : type === 'patient' ? People.sickness() : 1)) > 0 || type === 'death') continue;
       const [key, b] = Sim.pick(list);
       if (b.alert) continue;
-      if (type === 'fire') { timers.fire = every(9000, 60, 400); ignite(key, b); }
-      if (type === 'crime') { timers.crime = every(4000, 30, 250); raise('crime', key, b); }
+      if (type === 'fire') { timers.fire = every(9000, 60, 400); if (!Council.spares('fireCheck', key)) ignite(key, b); }
+      if (type === 'crime') { timers.crime = every(4000, 30, 250); if (!Council.spares('watch', key)) raise('crime', key, b); }
       if (type === 'patient') {
         timers.patient = every(2500, 18, 180);
+        if (Council.spares('checkup', key)) continue;
         const mild = b.type === 'res' && Math.random() < .5;
         const inc = raise(mild ? 'mild' : 'patient', key, b, { critical: !mild && Math.random() < .25 });
         if (mild) visitClinic(inc);

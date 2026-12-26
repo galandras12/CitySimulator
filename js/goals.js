@@ -33,6 +33,8 @@ const Goals = (() => {
     ['gEducation', 12000, r => r.population >= 200 && Education.index() >= 60],
     ['gBirths', 6000, () => People.born() >= 50],
     ['gCare', 12000, () => has('creche') && has('dayClub', 'elderHome') && has('socialCentre')],
+    ['gHall', 5000, () => Council.active],
+    ['gDistricts', 8000, r => [...r.wards.values()].filter(w => w.population >= 50).length >= 2],
     ['gCompany', 5000, () => structures().filter(s => City.COMPANIES[s.kind]).length >= 3],
     ['gSight', 6000, () => structures().filter(s => City.SIGHTS[s.kind]).length >= 3],
     ['gHappy', 10000, r => r.happiness >= 70 && r.population >= 200],

@@ -305,7 +305,7 @@ const Lines = (() => {
   return {
     tramSections, metroCars, COLORS,
     tramNet: () => tramNet,
-    income: () => tramRiders.count * 170 + metroRiders.count * 950,
+    income: () => tramRiders.count * 170 * Council.revenue('tram') + metroRiders.count * 950 * Council.revenue('metro'),
     waitingAt: ref => tramRiders.waitingAt(ref) + metroRiders.waitingAt(ref),
     // megmutatja, mi hiányzik még az induláshoz
     status: () => ({ trams: trams.length, tramStops: state.tramStops.size, tramDepots: [...state.structures.values()].filter(s => s.kind === 'tramDepot').length, metros: metros.length, metroStations: stations.length, linked: metroRiders.count }),

@@ -58,6 +58,7 @@
       <button data-action="slots">🗂️ <span data-i18n="slots"></span></button>
       <hr>
       <button data-action="people">👪 <span data-i18n="peopleTitle"></span></button>
+      <button data-action="council">⚖️ <span data-i18n="council"></span></button>
       <button data-action="budget">💰 <span data-i18n="budget"></span></button>
       <button id="creativeButton" data-action="creative">🎨 <span data-i18n="creative"></span>: <b id="creativeState"></b></button>
       <button data-action="goals">🏆 <span data-i18n="goals"></span></button>
@@ -106,6 +107,13 @@
     <p id="lineNote" class="note"></p>
   </div>
 
+  <div id="wardPanel" class="card" hidden>
+    <header><b data-i18n="districts"></b><button id="wardClose" data-i18n-title="close">✕</button></header>
+    <p id="wardNote" class="note"></p>
+    <ul id="wardList"></ul>
+    <div class="actions"><button id="wardAdd">➕ <span data-i18n="districtNew"></span></button><button id="wardErase">🧽 <span data-i18n="districtErase"></span></button></div>
+  </div>
+
   <div id="utilPanel" class="card" hidden>
     <p data-for="powerGroup">⚡ <b data-i18n="powerTitle"></b> <b id="utilPower"></b></p>
     <p data-for="powerGroup" class="note" id="utilSources"></p>
@@ -119,6 +127,8 @@
     <p data-for="disasterGroup">🚒 <b data-i18n="disasterGroup"></b> <span id="utilFire"></span></p>
     <p data-for="eduGroup">🎓 <b data-i18n="eduIndex"></b> <b id="utilEdu"></b></p>
     <p data-for="eduGroup" class="note" id="utilSeats"></p>
+    <p data-for="cityGroup">⚖️ <b data-i18n="council"></b></p>
+    <p data-for="cityGroup" class="note" id="utilCity"></p>
     <p data-for="socialGroup">🤝 <b data-i18n="socialGroup"></b></p>
     <p data-for="socialGroup" class="note" id="utilSocial"></p>
     <p data-for="roadGroup">🚜 <b data-i18n="roadGroup"></b> <span id="utilRoads"></span></p>
@@ -155,6 +165,7 @@
     <p id="insMain"></p>
     <ul id="insFactors"></ul>
     <p id="insNext" class="note"></p>
+    <button id="insCouncil" hidden>⚖️ <span data-i18n="council"></span></button>
     <button id="insRename" hidden>✏️ <span data-i18n="rename"></span></button>
   </div>
 
@@ -230,6 +241,44 @@
     </form>
   </dialog>
 
+  <dialog id="councilDialog" aria-labelledby="councilTitle">
+    <form method="dialog">
+      <h2 id="councilTitle" data-i18n="council"></h2>
+      <div class="councilBody" tabindex="0">
+        <p id="councilLock" data-i18n="councilLocked"></p>
+        <p><button type="button" id="councilBuild" class="primary" data-i18n="hallBuild"></button></p>
+        <p id="councilCost" class="note"></p>
+        <h3 data-i18n="rulesTitle"></h3>
+        <div id="ruleList"></div>
+        <h3 data-i18n="faresTitle"></h3>
+        <p class="note" data-i18n="faresNote"></p>
+        <div id="fareList"></div>
+        <h3 data-i18n="districts"></h3>
+        <p id="councilWardNote" class="note"></p>
+        <ul id="councilWards"></ul>
+        <button type="button" id="councilDraw">🗺️ <span data-i18n="districtDraw"></span></button>
+      </div>
+      <menu><button value="ok" class="primary" data-i18n="ok"></button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="districtDialog" aria-labelledby="districtTitle">
+    <form method="dialog">
+      <h2 id="districtTitle"><i id="districtDot" class="dot"></i> <span data-i18n="districtEdit"></span></h2>
+      <div class="councilBody" tabindex="0">
+        <label id="districtNameRow"><span data-i18n="districtName"></span><input type="text" id="districtName" maxlength="30" autocomplete="off"></label>
+        <p id="districtStats" class="note"></p>
+        <h3 data-i18n="taxes"></h3>
+        <label class="ownTax"><input type="checkbox" id="districtOwnTax"> <span data-i18n="ownTax"></span></label>
+        <div id="districtTaxes"></div>
+        <h3 data-i18n="localRules"></h3>
+        <div id="districtRules"></div>
+        <button type="button" id="districtDelete"></button>
+      </div>
+      <menu><button value="ok" class="primary" data-i18n="ok"></button></menu>
+    </form>
+  </dialog>
+
   <dialog id="budgetDialog" aria-labelledby="budgetTitle">
     <form method="dialog">
       <h2 id="budgetTitle" data-i18n="budget"></h2>
@@ -238,7 +287,7 @@
       <p><span data-i18n="monthly"></span> <b id="budNet"></b></p>
       <table>
         <tr><th data-i18n="incomeTitle"></th><th></th></tr><tr><td data-i18n="taxOf_res"></td><td id="inc-res"></td></tr><tr><td data-i18n="taxOf_com"></td><td id="inc-com"></td></tr><tr><td data-i18n="taxOf_ind"></td><td id="inc-ind"></td></tr><tr><td data-i18n="inc_companies"></td><td id="inc-companies"></td></tr><tr><td data-i18n="inc_sights"></td><td id="inc-sights"></td></tr><tr><td data-i18n="inc_rail"></td><td id="inc-rail"></td></tr><tr><td data-i18n="inc_fares"></td><td id="inc-fares"></td></tr><tr><td data-i18n="inc_ports"></td><td id="inc-ports"></td></tr>
-        <tr><th data-i18n="expenseTitle"></th><th></th></tr><tr><td data-i18n="exp_roads"></td><td id="exp-roads"></td></tr><tr><td data-i18n="exp_buildings"></td><td id="exp-buildings"></td></tr><tr><td data-i18n="exp_city"></td><td id="exp-city"></td></tr><tr><td data-i18n="exp_buses"></td><td id="exp-buses"></td></tr><tr><td data-i18n="exp_interest"></td><td id="exp-interest"></td></tr>
+        <tr><th data-i18n="expenseTitle"></th><th></th></tr><tr><td data-i18n="exp_roads"></td><td id="exp-roads"></td></tr><tr><td data-i18n="exp_buildings"></td><td id="exp-buildings"></td></tr><tr><td data-i18n="exp_city"></td><td id="exp-city"></td></tr><tr><td data-i18n="exp_buses"></td><td id="exp-buses"></td></tr><tr><td data-i18n="exp_council"></td><td id="exp-council"></td></tr><tr><td data-i18n="exp_interest"></td><td id="exp-interest"></td></tr>
       </table>
       <fieldset><legend data-i18n="taxes"></legend>
         <label class="taxrow"><span data-i18n="res"></span><input type="range" id="tax-res" min="0" max="20" step="1"><b id="taxv-res"></b><small><span data-i18n="demandWord"></span> <b id="dem-res"></b></small></label>
@@ -347,6 +396,7 @@
   <script src="js/seasons.js"></script>
   <script src="js/economy.js"></script>
   <script src="js/develop.js"></script>
+  <script src="js/council.js"></script>
   <script src="js/rail.js"></script>
   <script src="js/lines.js"></script>
   <script src="js/education.js"></script>

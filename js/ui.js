@@ -40,7 +40,7 @@
     airportSmall: '🛩️', airport: '✈️', port: '⛴️', cargoPort: '🚢',
     roundabout: '🔄', oneway: '➡️', overpass: '🌉', tram: '🚋', tramStop: '🚏', tramDepot: '🏭', tunnel: '🚇', metro: 'Ⓜ️', kindergarten: '🧸', highSchool: '📐', library: '📚',
     roadDepot: '🚜', treatmentRiver: '🏞️', garden: '🌳', school: '🏫', university: '🎓',
-    creche: '👶', dayClub: '☕', elderHome: '👵', socialCentre: '🤝',
+    townHall: '⚖️', district: '🗺️', creche: '👶', dayClub: '☕', elderHome: '👵', socialCentre: '🤝',
     clinic: '🩺', hospitalSmall: '🏥', hospitalBig: '🚁', policeSmall: '🚓', policeBig: '👮', fireSmall: '🚒', fireBig: '🧯', crematorium: '⚱️', cemetery: '🪦',
   };
   const placed = (cat, group, ids) => ids.map(id => ({ id, cat, group, place: true, hint: City.PLACEMENT[id] ? City.PLACEMENT[id] + 'Hint' : 'placeHint' }));
@@ -56,6 +56,7 @@
     { id: 'res', key: '8', cat: 'zones', zone: true, hint: 'zoneHint' },
     { id: 'com', key: '9', cat: 'zones', zone: true, hint: 'zoneHint' },
     { id: 'ind', key: 'r', cat: 'zones', zone: true, hint: 'zoneHint' },
+    { id: 'district', key: 'k', cat: 'zones', ward: true, hint: 'districtHint' },
     { id: 'taxi', key: 't', cat: 'transit', group: 'taxiGroup', place: true, hint: 'placeHint' },
     { id: 'depot', key: 'd', cat: 'transit', group: 'busGroup', place: true, hint: 'placeHint' },
     { id: 'station', key: 'a', cat: 'transit', group: 'busGroup', place: true, hint: 'placeHint' },
@@ -84,8 +85,9 @@
     ...placed('services', 'eduGroup', ['kindergarten', 'school', 'highSchool', 'university', 'library']),
     ...placed('services', 'socialGroup', ['creche', 'dayClub', 'elderHome', 'socialCentre']),
     ...placed('services', 'gardenGroup', ['garden']),
+    ...placed('services', 'cityGroup', ['townHall']),
   ];
-  const SERVICE_GROUPS = ['powerGroup', 'waterGroup', 'wasteGroup', 'healthGroup', 'orderGroup', 'disasterGroup', 'deathGroup', 'roadGroup', 'eduGroup', 'socialGroup', 'gardenGroup'];
+  const SERVICE_GROUPS = ['cityGroup', 'powerGroup', 'waterGroup', 'wasteGroup', 'healthGroup', 'orderGroup', 'disasterGroup', 'deathGroup', 'roadGroup', 'eduGroup', 'socialGroup', 'gardenGroup'];
   const CATEGORIES = ['roads', 'zones', 'transit', 'services', 'own'];
 
   const view = { x: City.W * CELL / 2, y: City.H * CELL / 2, zoom: 1.2 };
@@ -499,6 +501,7 @@
     setText('utilEdu', `${Education.index()}%`);
     setText('utilSeats', Education.stats().map(s => `${t(s.kind)}: ${n(s.taken)}/${n(s.seats)} (${t('pupils', { n: n(s.wanted) })})`).join(' · ') + (Education.holiday() ? ` · 🏖️ ${t('holiday')}` : ''));
     setText('utilSocial', People.care().map(c => `${t(c.kind)}: ${n(c.taken)}/${n(c.seats)} (${t('pupils', { n: n(c.wanted) })})`).join(' · '));
+    setText('utilCity', !Council.active ? t('councilLocked') : t('councilLine', { r: Council.rules.length, d: Council.districts.length, c: money(Economy.report.expense.council) }));
     setText('utilTrashNote', !trucks.total ? t('needWasteDepot') : !trucks.dumps ? t('needDump') : '');
     setText('utilProblems', t('problems', { p: u.problems.power, w: u.problems.water, t: u.problems.trash }));
     const s = Emergency.stats();
@@ -541,7 +544,9 @@
     toolbar.querySelector(`[data-tool="${item.id}"]`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
     canvas.style.cursor = item.id === 'pan' ? 'grab' : 'crosshair';
     Renderer.deep = item.group === 'metroGroup';
+    Renderer.wards = !!item.ward;
     renderLines();
+    renderDistricts();
     const info = { tramGroup: tramStatus, metroGroup: metroStatus }[item.group]?.();
     hint(`${t(item.id)}: ${t(item.hint)}${info ? ' ' + info : ''}`, item.group === 'tramGroup' || item.group === 'metroGroup' ? 6000 : item.line || item.place || item.light ? 4500 : 2500);
   }
@@ -705,6 +710,11 @@
     return (ghostCache = { ...g, kind: 'box' });
   }
   function ghostPreview() {
+    if (drag?.kind === 'ward') {
+      const { a, b } = drag, d = Council.byId(brush), hex = d ? Council.COLORS[d.color] : '#64748b';
+      return { kind: 'box', status: 'ok', rgb: [1, 3, 5].map(n => parseInt(hex.slice(n, n + 2), 16)).join(), label: d ? wardName(d) : t('districtErase'),
+        x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x) + 1, h: Math.abs(a.y - b.y) + 1 };
+    }
     if (pending) return ghostFor(pending.a, pending.b);
     if (hover && (tool.place || tool.stop || tool.light)) return ghostFor(hover, hover);
     return null;
@@ -773,9 +783,13 @@
     if (!build(() => { result = City.placeStructure(item.id, c, demolish); })) return;
     Report.log('place ' + item.id, `${cellText(c)} ${result === true ? 'ok' : result ? 'occupied' : 'refused'}`);
     // sikeres lerakás után vissza Mozgatás módba, hogy ne rakjon le véletlenül még egyet
-    if (result === true) { if (tool === item) select(TOOLS.find(x => x.id === 'pan')); return; }
+    if (result === true) {
+      if (tool === item) select(TOOLS.find(x => x.id === 'pan'));
+      if (item.id === 'townHall') hint(t('hallReady'), 6000);
+      return;
+    }
     if (result) askOccupied(result.occupied, false, () => placeAt(item, c, true));
-    else hint(t({ river: 'needRiver', bank: 'needBank', rail: 'needRail', tram: 'needTram', shore: state.terrain.includes(City.TERRAIN.WATER) ? 'needShore' : 'needSea' }[City.PLACEMENT[item.id]] || 'needRoom'), 3500);
+    else hint(t({ river: 'needRiver', bank: 'needBank', rail: 'needRail', tram: 'needTram', shore: state.terrain.includes(City.TERRAIN.WATER) ? 'needShore' : 'needSea' }[City.PLACEMENT[item.id]] || (item.id === 'townHall' && Council.active ? 'haveHall' : 'needRoom')), 3500);
   }
 
   /* --- nézet --- */
@@ -857,6 +871,11 @@
         eraseAt(c.x, c.y);
         drag = { kind: 'erase', id: e.pointerId, a: c, b: c, start: c };
         changed();
+      } else if (tool.ward) {
+        if (!Council.active) { hint(t('councilLocked'), 4500); return; }
+        if (brush === null) { brush = Council.districts[0]?.id ?? Council.add()?.id ?? null; renderDistricts(); }
+        drag = { kind: 'ward', id: e.pointerId, a: c, b: c };
+        redraw();
       } else if (tool.line) {
         drag = { kind: 'click', id: e.pointerId, a: c, b: c };
       } else if (tool.place || tool.stop || tool.light) {
@@ -932,6 +951,7 @@
     if (e.type === 'pointercancel') { drag = d; cancelDrag(); return; }
     if (d.kind === 'pan' && d.tap && tool.id === 'pan') { if (d.hit && !d.hit.done) follow(d.hit); else inspect(toCell(e)); }
     if (d.kind === 'ghost' || d.kind === 'rect' || d.kind === 'move') { updateConfirm(); redraw(); }
+    else if (d.kind === 'ward') paintWard(d.a, d.b);
     else if (d.kind === 'click') clickTool(d.b);
     else if (d.kind === 'line') {
       const item = tool, points = City.line(d.a, d.b);
@@ -997,6 +1017,7 @@
       applyQuality();
     }
     if (action === 'people') openPeople();
+    if (action === 'council') openCouncil();
     if (action === 'budget') openBudget();
     if (action === 'creative') askCreative();
     if (action === 'help') $('helpDialog').showModal();
@@ -1031,6 +1052,9 @@
     $('creativeState').textContent = t(creative ? 'creativeOn' : 'off');
     $('creativeButton').disabled = creative;
     if ($('budgetDialog').open) renderBudget();
+    if ($('councilDialog').open) refreshCouncil();
+    if ($('districtDialog').open) refreshDistrict();
+    if (tool.ward) refreshDistricts();
   }
   function renderBudget() {
     const creative = Economy.creative, r = Economy.report;
@@ -1039,7 +1063,7 @@
     setText('budNet', creative ? '—' : signed(r.net));
     for (const k of ['companies', 'sights', 'rail', 'fares', 'ports']) setText('inc-' + k, '+' + money(r.income[k]));
     for (const k of ['res', 'com', 'ind']) { setText('inc-' + k, '+' + money(r.income[k])); setText('taxv-' + k, Economy.tax[k] + '%'); setText('dem-' + k, (r.demand[k] > 0 ? '+' : '') + r.demand[k]); }
-    for (const k of ['roads', 'buildings', 'city', 'buses', 'interest']) setText('exp-' + k, '−' + money(r.expense[k]));
+    for (const k of ['roads', 'buildings', 'city', 'buses', 'council', 'interest']) setText('exp-' + k, '−' + money(r.expense[k]));
     setText('budWork', t('workLine', { w: r.workforce, j: r.jobs, h: r.happiness }));
     setText('budLoan', money(Economy.loan));
     $('loanTake').disabled = creative || Economy.loan + Economy.LOAN_STEP > Economy.LOAN_MAX;
@@ -1084,7 +1108,7 @@
   Economy.onBroke = () => hint(t('broke'), 6000);
 
   /* --- térképrétegek --- */
-  const LAYERS = [['', '🗺️'], ['happiness', '😊'], ['level', '🏙️'], ['value', '💎'], ['pollution', '🏭'], ['traffic', '🚦'],
+  const LAYERS = [['', '🗺️'], ['happiness', '😊'], ['level', '🏙️'], ['value', '💎'], ['pollution', '🏭'], ['traffic', '🚦'], ['district', '📍'],
     ['power', '⚡'], ['water', '💧'], ['trash', '🗑️'], ['police', '🚓'], ['fire', '🚒'], ['health', '🏥'], ['education', '🎓'], ['age', '🎂'], ['green', '🌳'], ['metro', '🚇']];
   const layersButton = el('button');
   layersButton.id = 'layersBtn';
@@ -1136,6 +1160,7 @@
     if (!b) return;
     const factors = $('insFactors');
     factors.textContent = '';
+    $('insCouncil').hidden = b.type !== 'townHall';
     if (b.structure) {
       setText('insTitle', t(b.type));
       if (b.lot.name) setText('insTitle', `${b.lot.name} · ${t(b.type)}`);
@@ -1143,7 +1168,7 @@
       setText('insMain', `${t('upkeep')}: ${money(Economy.upkeep(b.type))} / ${t('perMonth')}`);
       setText('insNext', company ? t('companyInfo', { jobs: company.jobs, income: money(company.income) })
         : Education.LEVELS[b.type] ? t('schoolInfo', { n: Education.seats(inspected).used, m: Education.seats(inspected).total })
-        : People.CARE[b.type] ? t(b.type === 'creche' ? 'crecheInfo' : 'elderInfo', { n: People.seats(inspected).used, m: People.seats(inspected).total }) : b.type === 'socialCentre' ? t('socialInfo')
+        : People.CARE[b.type] ? t(b.type === 'creche' ? 'crecheInfo' : 'elderInfo', { n: People.seats(inspected).used, m: People.seats(inspected).total }) : b.type === 'socialCentre' ? t('socialInfo') : b.type === 'townHall' ? t('hallInfo')
         : Ports.KINDS.has(b.type) ? portStatus(inspected, b.type)
         : b.type === 'library' ? t('libraryInfo') : b.type === 'metro' ? metroStatus() : b.type === 'tramDepot' ? tramStatus()
         : sight ? t('sightInfo', { draw: Math.round(sight.draw * 100), ticket: money(sight.ticket) }) : '');
@@ -1153,7 +1178,7 @@
     $('insRename').hidden = true;
     const level = Develop.levelOf(inspected);
     setText('insTitle', `${t(b.type + level)} · ${t('level')} ${level}/3`);
-    if (!b.done) { setText('insMain', t('underConstruction')); setText('insNext', Economy.allows(b.type) ? '' : t('needDemand')); return; }
+    if (!b.done) { setText('insMain', t('underConstruction')); setText('insNext', Economy.allows(b.type, inspected) ? '' : t('needDemand')); return; }
     const who = b.type === 'res' ? (b.occupied ? `👥 ${City.residentsOf(inspected)} · 🎓 ${Math.round(Education.of(inspected))}%` : t('empty')) : `💼 ${City.jobsOf(b)}`;
     if (b.type === 'res' && b.occupied) {
       const h = People.of(inspected), li = el('li', 'ages'), count = [['👶', a => a < 3], ['🧒', a => a >= 3 && a < 18], ['🧑', a => a >= 18 && a < 65], ['👵', a => a >= 65]]
@@ -1161,7 +1186,7 @@
       li.append(el('span', '', { textContent: count }), el('small', '', { textContent: t('agesLine', { list: [...h.ages].sort((a, b) => b - a).slice(0, 12).join(', ') + (h.ages.length > 12 ? '…' : '') }) }));
       factors.appendChild(li);
     }
-    setText('insMain', `${who} · 😊 ${Develop.happiness(inspected, b)}% · 💎 ${Develop.value(Develop.centre(b.lot), b.type)}`);
+    setText('insMain', `${who} · 😊 ${Develop.happiness(inspected, b)}% · 💎 ${Develop.value(Develop.centre(b.lot), b.type)}${(d => d ? ` · 📍 ${wardName(d)}` : '')(Council.districtOf(inspected))}`);
     for (const [name, v] of Develop.factors(inspected, b)) {
       const li = el('li'), label = el('span'), num = el('b');
       label.textContent = t(name);
@@ -1186,6 +1211,209 @@
   });
   $('inspectorClose').addEventListener('click', () => { inspected = null; renderInspector(); });
   setInterval(() => { if (inspected !== null) renderInspector(); }, 1000);
+
+  /* --- városvezetés: rendeletek, jegyárak, kerületek --- */
+  let brush = null;           // a kerület-ecset: kerület azonosítója, 0: radír, null: még nincs
+  let editing = null;         // a beállítóablakban nyitott kerület
+  const wardName = d => d.name || t('districtN', { n: d.id });
+  const wardStats = id => Economy.report.wards.get(id) || { population: 0, lots: 0, jobs: 0, homes: 0, happy: 0 };
+  const wardLine = d => { const s = wardStats(d.id); return `👥 ${s.population.toLocaleString(t('locale'))} · 💼 ${s.jobs.toLocaleString(t('locale'))}${s.homes ? ` · 😊 ${Math.round(s.happy / s.homes)}%` : ''}`; };
+  function paintWard(a, b) {
+    if (brush === null || !Council.active) return;
+    let hit = false;
+    build(() => { hit = Council.paint(a, b, brush); });
+    if (!hit) return;
+    Report.log('district paint', `${cellText(a)} → ${cellText(b)} ${brush ? '#' + brush : 'erase'}`);
+    Economy.refresh();
+    renderDistricts();
+  }
+  // A kerület-eszköz oldalsó listája.
+  function renderDistricts() {
+    const open = !!tool.ward, list = $('wardList');
+    $('wardPanel').hidden = !open;
+    if (!open) return;
+    if (brush && !Council.byId(brush)) brush = null;
+    brush ??= Council.districts[0]?.id ?? null;
+    setText('wardNote', t(!Council.active ? 'councilLocked' : Council.districts.length ? 'wardPick' : 'wardFirst'));
+    $('wardAdd').disabled = !Council.active || Council.districts.length >= Council.MAX_DISTRICTS;
+    $('wardErase').hidden = !Council.districts.length;
+    $('wardErase').disabled = !Council.active;
+    $('wardErase').setAttribute('aria-pressed', String(brush === 0));
+    list.replaceChildren(...Council.districts.map(d => {
+      const row = el('li', 'lineRow'), dot = el('i', 'dot'), pickButton = el('button', 'wardPick'), edit = el('button', 'mini', { textContent: '⚙️', title: t('districtEdit') });
+      dot.style.background = Council.COLORS[d.color];
+      pickButton.dataset.ward = d.id;
+      pickButton.setAttribute('aria-pressed', String(brush === d.id));
+      pickButton.append(el('b', '', { textContent: wardName(d) }), el('small', '', { textContent: wardLine(d) }));
+      pickButton.addEventListener('click', () => { brush = d.id; renderDistricts(); });
+      edit.setAttribute('aria-label', `${t('districtEdit')}: ${wardName(d)}`);
+      edit.addEventListener('click', () => openDistrict(d.id));
+      row.append(dot, pickButton, edit);
+      return row;
+    }));
+  }
+  function refreshDistricts() {
+    const shown = [...$('wardList').querySelectorAll('[data-ward]')];
+    if (shown.length !== Council.districts.length || shown.some((b, n) => +b.dataset.ward !== Council.districts[n].id) || $('wardAdd').disabled === (Council.active && Council.districts.length < Council.MAX_DISTRICTS)) { renderDistricts(); return; }
+    shown.forEach((b, n) => { const text = wardLine(Council.districts[n]); if (b.lastChild.textContent !== text) b.lastChild.textContent = text; });
+  }
+  $('wardAdd').addEventListener('click', () => {
+    const d = Council.add();
+    if (!d) return;
+    brush = d.id;
+    Report.log('district add', `#${d.id}`);
+    changed();
+    renderDistricts();
+    hint(t('districtHint'), 3500);
+  });
+  $('wardErase').addEventListener('click', () => { brush = brush === 0 ? null : 0; renderDistricts(); });
+  $('wardClose').addEventListener('click', () => select(TOOLS[0]));
+
+  // Egy rendelet jelölőnégyzete; id: kerület, 0: az egész város.
+  const rulePrice = (rule, s) => { const p = Council.priceOf(rule, s); return p ? `${money(p)} / ${t('perMonth')}` : t('free'); };
+  function ruleRow(rule, id) {
+    const label = el('label', 'rule'), box = el('input'), text = el('span');
+    box.type = 'checkbox';
+    box.dataset.rule = rule;
+    text.append(el('b', '', { textContent: `${RULE_ICON[rule]} ${t('rule_' + rule)}` }), el('small', '', { textContent: t('ruleInfo_' + rule) }));
+    label.append(box, text, el('em'));
+    box.addEventListener('change', () => {
+      Council.setRule(rule, box.checked, id);
+      Report.log('ordinance', `${rule} ${box.checked ? 'on' : 'off'}${id ? ' district #' + id : ''}`);
+      updateEconomy();
+      changed();
+    });
+    return label;
+  }
+  const RULE_ICON = { saver: '💡', recycle: '♻️', checkup: '🩺', watch: '🔦', fireCheck: '🧯', family: '👶', quiet: '🌙', clean: '🍃', business: '📈' };
+  const FARE_ICON = { bus: '🚌', tram: '🚋', metro: '🚇', train: '🚆', sights: '🎟️' };
+  const slider = (title, max, step, apply) => {
+    const label = el('label', 'taxrow'), input = el('input');
+    Object.assign(input, { type: 'range', min: 0, max, step });
+    label.append(el('span', '', { textContent: title }), input, el('b'), el('small'));
+    input.addEventListener('input', () => { apply(+input.value); updateEconomy(); changed(); });
+    return label;
+  };
+  const price = v => v ? `${v.toLocaleString(t('locale'), { maximumFractionDigits: 1 })} €` : t('free');
+
+  function openCouncil() {
+    Economy.refresh();
+    $('ruleList').replaceChildren(...Council.RULE_KEYS.map(rule => ruleRow(rule, 0)));
+    $('fareList').replaceChildren(...Council.FARE_KEYS.map(mode => {
+      const row = slider(`${FARE_ICON[mode]} ${t('fare_' + mode)}`, Council.FARES[mode] * Council.FARE_MAX, .5, v => Council.setFare(mode, v));
+      row.dataset.fare = mode;
+      row.querySelector('input').addEventListener('change', () => Report.log('fare', `${mode} ${Council.fares[mode]}`));
+      return row;
+    }));
+    renderWards();
+    refreshCouncil();
+    $('councilDialog').showModal();
+    Report.log('open council');
+  }
+  function renderWards() {
+    $('councilWards').replaceChildren(...Council.districts.map(d => {
+      const row = el('li', 'lineRow'), dot = el('i', 'dot'), text = el('span', 'name'), edit = el('button', 'mini', { type: 'button', textContent: '⚙️', title: t('districtEdit') });
+      dot.style.background = Council.COLORS[d.color];
+      text.append(el('b', '', { textContent: wardName(d) }), el('small', '', { textContent: wardLine(d) }));
+      edit.setAttribute('aria-label', `${t('districtEdit')}: ${wardName(d)}`);
+      edit.addEventListener('click', () => openDistrict(d.id));
+      row.append(dot, text, edit);
+      return row;
+    }));
+  }
+  function refreshCouncil() {
+    const r = Economy.report, active = Council.active;
+    $('councilLock').hidden = active;
+    $('councilBuild').hidden = active;
+    setText('councilCost', t('councilCost', { c: money(r.expense.council), n: money(r.net) }));
+    $('councilCost').hidden = !active;
+    for (const label of $('ruleList').children) {
+      const box = label.querySelector('input'), rule = box.dataset.rule;
+      box.checked = Council.rules.includes(rule);
+      box.disabled = !active;
+      const text = rulePrice(rule, r.total);
+      if (label.lastChild.textContent !== text) label.lastChild.textContent = text;
+    }
+    for (const row of $('fareList').children) {
+      const mode = row.dataset.fare, input = row.querySelector('input'), v = Council.fares[mode];
+      input.disabled = !active;
+      if (+input.value !== v) input.value = v;
+      row.children[2].textContent = price(v);
+      row.children[3].textContent = active ? t(mode === 'sights' ? 'guestsPart' : 'ridersPart', { n: Math.round(Council.appeal(mode) * 100) }) : '';
+    }
+    setText('councilWardNote', Council.districts.length ? '' : t('noDistricts'));
+    $('councilDraw').disabled = !active;
+  }
+  const startTool = id => { $('councilDialog').close(); select(TOOLS.find(x => x.id === id)); };
+  $('councilDraw').addEventListener('click', () => startTool('district'));
+  $('councilBuild').addEventListener('click', () => startTool('townHall'));
+  $('insCouncil').addEventListener('click', openCouncil);
+
+  function openDistrict(id) {
+    const d = Council.byId(id);
+    if (!d) return;
+    editing = id;
+    Economy.refresh();
+    $('districtName').value = d.name;
+    $('districtName').placeholder = t('districtN', { n: id });
+    $('districtDot').style.background = Council.COLORS[d.color];
+    disarm();
+    $('districtTaxes').replaceChildren(...['res', 'com', 'ind'].map(type => {
+      const row = slider(t(type), 20, 1, v => Council.setTax(id, type, v));
+      row.dataset.tax = type;
+      return row;
+    }));
+    $('districtRules').replaceChildren(...Council.RULE_KEYS.filter(rule => !Council.RULES[rule].city).map(rule => ruleRow(rule, id)));
+    refreshDistrict();
+    $('districtDialog').showModal();
+    Report.log('open district', `#${id}`);
+  }
+  function refreshDistrict() {
+    const d = Council.byId(editing);
+    if (!d) return;
+    const active = Council.active, s = wardStats(d.id);
+    setText('districtStats', `${wardLine(d)} · ${t('squares', { n: Council.size(d.id).toLocaleString(t('locale')) })}`);
+    $('districtOwnTax').checked = !!d.tax;
+    $('districtOwnTax').disabled = !active;
+    for (const row of $('districtTaxes').children) {
+      const type = row.dataset.tax, input = row.querySelector('input'), v = d.tax ? d.tax[type] : Economy.tax[type];
+      input.disabled = !d.tax || !active;
+      if (+input.value !== v) input.value = v;
+      row.children[2].textContent = v + '%';
+      row.children[3].textContent = d.tax ? t('cityRate', { n: Economy.tax[type] }) : '';
+    }
+    for (const label of $('districtRules').children) {
+      const box = label.querySelector('input'), rule = box.dataset.rule, whole = Council.rules.includes(rule);
+      box.checked = whole || d.rules.includes(rule);
+      box.disabled = whole || !active;
+      label.lastChild.textContent = whole ? t('wholeCity') : rulePrice(rule, s);
+    }
+  }
+  $('districtOwnTax').addEventListener('change', e => {
+    Council.setTax(editing, null, e.target.checked);
+    Report.log('district tax', `#${editing} ${e.target.checked ? 'own' : 'city'}`);
+    updateEconomy();
+    changed();
+  });
+  $('districtName').addEventListener('change', e => { Council.rename(editing, e.target.value); changed(); });
+  $('districtName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+  // A törlés két koppintás, és visszavonható.
+  let armed = false;
+  function disarm() { armed = false; $('districtDelete').textContent = `🗑️ ${t('districtDelete')}`; $('districtDelete').classList.remove('armed'); }
+  $('districtDelete').addEventListener('click', () => {
+    if (!armed) { armed = true; $('districtDelete').textContent = t('districtSure'); $('districtDelete').classList.add('armed'); return; }
+    const id = editing;
+    build(() => Council.drop(id));
+    Report.log('district delete', `#${id}`);
+    $('districtDialog').close();
+  });
+  $('districtDialog').addEventListener('close', () => {
+    if (Council.byId(editing)) Council.rename(editing, $('districtName').value);
+    editing = null;
+    changed();
+    renderDistricts();
+    if ($('councilDialog').open) renderWards();
+  });
 
   /* --- lakosság: korfa, népmozgalom, elköltözési okok --- */
   const svgEl = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
@@ -1286,6 +1514,7 @@
       b.title = item.key ? `${t(item.id)} (${item.key.toUpperCase()})` : t(item.id);
     }
     renderLines();
+    renderDistricts();
     $('eventsState').textContent = t(Emergency.enabled ? 'on' : 'off');
     renderSound();
     Tutorial.render();
@@ -1556,6 +1785,10 @@
         'motorway entries': Sim.gateways.length,
         structures: count([...state.structures.values()].map(x => x.kind)),
         economy: `${Economy.creative ? 'creative' : 'money ' + Math.round(Economy.money)}, loan ${Economy.loan}, tax ${Object.values(Economy.tax).join('/')}, happiness ${Economy.report.happiness}, demand ${Object.values(Economy.report.demand).join('/')}, net ${Math.round(Economy.report.net)}`,
+        'town hall': Council.active,
+        ordinances: Council.rules.join(', ') || 'none',
+        fares: Object.entries(Council.fares).map(([k, v]) => `${k} ${v}`).join(', '),
+        districts: Council.districts.map(d => `#${d.id}: ${Council.size(d.id)} squares, tax ${d.tax ? Object.values(d.tax).join('/') : 'city'}, rules ${d.rules.join(' ') || 'none'}`).join('; ') || 'none',
         levels: count([...state.levels.values()]),
         goals: [...state.goals || []].join(' ') || 'none',
         'tutorial step': Tutorial.step,
@@ -1623,7 +1856,7 @@
     if (k === '+' || k === '-') { zoomAt(width / 2, height / 2, k === '+' ? 1.3 : 1 / 1.3); return; }
     if (k === ' ') { if (e.target.tagName !== 'BUTTON') { spaceDown = true; e.preventDefault(); } return; }
     if (k === 'enter' && pending && e.target.tagName !== 'BUTTON') { confirmPending(); return; }
-    if (k === 'escape') { clearPending(); cancelDrag(); closeMenu(); stopFollow(); if (lineDraft) select(TOOLS[0]); return; }
+    if (k === 'escape') { clearPending(); cancelDrag(); closeMenu(); stopFollow(); if (lineDraft || tool.ward) select(TOOLS[0]); return; }
     if (k === 'p') { $('pause').click(); return; }
     const item = TOOLS.find(x => x.key === k);
     if (item) select(item);

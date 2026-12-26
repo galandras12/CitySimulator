@@ -704,10 +704,12 @@ const Sim = (() => {
     const distance = Math.hypot(dx, dy);
     const parked = person.car && person.carAt !== null && PARKING.has(buildings.get(person.carAt)?.type);
     if (parked && person.carAt !== person.place) return drive(person, dest, type);
-    const lines = () => ['metro', 'train', 'tram'].some(s => extensions.some(e => e[s]?.(person, dest, type)));
+    // drágább jegyért kevesebben szállnak fel; aki ma soknak találja, egész nap másképp megy
+    const mood = hash(person.home * 13 + (person.salt || 0), 131 + day % 50), pays = (mode, base = 1) => mood < base * Council.appeal(mode);
+    const lines = base => ['metro', 'train', 'tram'].some(s => pays(s, base) && extensions.some(e => e[s]?.(person, dest, type)));
     if (person.car && person.carAt === person.place) {
       // jó kötöttpályás kapcsolat mellett az autósok egy része is otthon hagyja a kocsit
-      if (person.at === 'home' && distance >= 18 && Math.random() < .3 && lines()) return true;
+      if (person.at === 'home' && distance >= 18 && lines(.3)) return true;
       // csak otthonról indulva hagyja ott a kocsit, különben az örökre a bolt parkolójában maradna
       if (person.at === 'home' && distance < 8 && Math.random() < .35) return onFoot(person, dest, type, person.bikes && Seasons.bikeFriendly() ? 'bike' : 'walk');
       return drive(person, dest, type);
@@ -716,7 +718,7 @@ const Sim = (() => {
     if (distance <= WALK_LIMIT && Math.random() < .7) return onFoot(person, dest, type, 'walk');
     if (lines()) return true;
     for (const service of [...Math.random() < .5 ? ['taxi', 'bus'] : ['bus', 'taxi']])
-      if (extensions.some(e => e[service]?.(person, dest, type))) return true;
+      if ((service === 'taxi' || pays('bus')) && extensions.some(e => e[service]?.(person, dest, type))) return true;
     if (person.bikes && distance <= BIKE_LIMIT && Seasons.bikeFriendly()) return onFoot(person, dest, type, 'bike');
     // akinek az autója otthon áll (villamossal, metróval jött), végső esetben gyalog megy haza
     const stranded = person.car && person.carAt === person.home && dest === person.home;
@@ -769,7 +771,7 @@ const Sim = (() => {
   function nightOut(p) {
     const late = minutes < 720, clock = late ? minutes + 1440 : minutes, today = late ? day - 1 : day;
     const key = p.home * 31 + today * 7 + p.salt;
-    if (p.night || hash(key, 98) >= .22) return false;
+    if (p.night || hash(key, 98) >= .22 || Council.on('quiet', p.home)) return false;
     const start = 1300 + hash(key, 99) * 320;             // 21:40 – 03:00
     return clock >= start && clock < start + 80;
   }
@@ -910,7 +912,10 @@ const Sim = (() => {
   // A látványosságok több látogatót vonzanak.
   function attraction() {
     let draw = 1;
-    for (const s of City.state.structures.values()) draw += City.SIGHTS[s.kind]?.draw || 0;
+    for (const s of City.state.structures.values()) {
+      const sight = City.SIGHTS[s.kind];
+      if (sight) draw += sight.draw * (sight.ticket ? Council.appeal('sights') : 1);
+    }
     return Math.min(3, draw);
   }
 
@@ -1039,7 +1044,7 @@ const Sim = (() => {
       const [i, b] = entry;
       // építkezés csak kereslet esetén kezdődik el
       if (!b.done && !b.begun && now >= b.start) {
-        if (b.structure || Economy.allows(b.type)) { b.begun = true; b.start = now; Economy.started(); }
+        if (b.structure || Economy.allows(b.type, i)) { b.begun = true; b.start = now; Economy.started(); }
         else b.start = now + rnd(2, 5);
       }
       if (!b.done && b.begun && now >= b.start + b.duration) b.done = true;

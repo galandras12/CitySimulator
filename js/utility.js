@@ -78,6 +78,7 @@ const Utility = (() => {
       const { key, b } = q;
       if (!b.done || !(b.structure || b.type !== 'res' || b.occupied)) continue;
       const want = need(key, b, now, q);
+      if (Council.on('saver', key)) { want.power *= .88; want.water *= .88; }
       t.power.demand += want.power;
       t.water.demand += want.water;
       b.power = want.power <= power;
@@ -164,7 +165,7 @@ const Utility = (() => {
   function update(dt) {
     if ((timer += dt) < 1) return;
     const grown = timer / TRASH_PERIOD * (Seasons.month() === 11 ? 1.3 : 1);   // decemberben több a szemét
-    for (const b of Sim.buildings.values()) if (needsService(b)) b.trash = Math.min(3, (b.trash || 0) + grown);
+    for (const [key, b] of Sim.buildings) if (needsService(b)) b.trash = Math.min(3, (b.trash || 0) + grown * (Council.on('recycle', key) ? .7 : 1));
     timer = 0;
     balance();
     dispatch();

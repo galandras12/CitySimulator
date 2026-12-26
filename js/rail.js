@@ -229,7 +229,7 @@ const Rail = (() => {
   // Havi bevétel a működő vonalak állomásai után.
   function income() {
     const served = new Set([...trains.values()].flatMap(t => t.stops.map(s => s.key)));
-    return stations.filter(s => served.has(s.key)).reduce((sum, s) => sum + (s.cargo ? 1100 : 800), 0);
+    return stations.filter(s => served.has(s.key)).reduce((sum, s) => sum + (s.cargo ? 1100 : 800 * Council.revenue('train')), 0);
   }
 
   Sim.extensions.push({ train: ride, sync, update, reset: () => { trains.clear(); waiting = new Map(); closed = new Set(); } });

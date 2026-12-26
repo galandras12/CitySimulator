@@ -541,6 +541,15 @@ const Lots = (() => {
         deco('tank', 0, 4, { r: 6, color: '#4fc3f7' });
         trees([[-14, 8], [14, 8], [l + 8, front - 8], [L / 2 - 8, front - 8]]);
         return true;
+      case 'townHall':
+        flat('walk');
+        part(l + 6, back + 5, L - 12, D * .42);
+        part(-13, back + 3, 26, D * .42 + 8, 'annex');
+        for (const u of [-9, -3, 3, 9]) deco('tank', u, back + D * .42 + 13, { r: 1.7, color: '#f5f5f4' });   // oszlopsor
+        deco('tank', -L / 4, front - 13, { r: 5, color: '#4fc3f7' });
+        trees([[l + 7, front - 8], [-L / 4 + 13, front - 8], [L / 2 - 7, front - 30]]);
+        bays(3, 14, L / 4 - 6);
+        return true;
       case 'socialCentre':
         flat('walk');
         part(l + 6, back + 5, L - 12, D * .5);

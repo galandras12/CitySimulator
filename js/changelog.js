@@ -2,6 +2,27 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '1.7',
+    hu: [
+      'Városháza: innen irányítod a várost (Közszolgáltatás → Városvezetés, utána menü → ⚖️).',
+      'Kilenc rendelet, köztük energiatakarékosság, polgárőrség, családtámogatás és éjszakai csend. Mindegyiknek ára vagy hátránya van.',
+      'Kerületek: rajzolj legfeljebb nyolcat a Zónák fülön, adj nekik nevet, saját adókulcsokat és helyi rendeleteket.',
+      'Az alacsonyabb adójú kerületben hamarabb építkeznek. A kerületek neve a térképen is látszik.',
+      'Jegyárak: busz, villamos, metró, vonat és belépők. Az olcsó jegy több utast hoz, a túl drága elriasztja őket.',
+      'A buszok mostantól jegybevételt is hoznak.',
+      'Új Kerületek térképréteg és két új cél.',
+    ],
+    en: [
+      'Town hall: run the city from here (Public services → City council, then menu → ⚖️).',
+      'Nine ordinances, including energy saving, neighbourhood watch, family support and quiet nights. Each has a price or a downside.',
+      'Districts: draw up to eight on the Zones tab and give them names, their own tax rates and local ordinances.',
+      'Building starts sooner in districts with lower taxes. District names also appear on the map.',
+      'Fares: bus, tram, metro, train and sights. Cheap tickets bring more passengers, expensive ones scare them away.',
+      'Buses now earn ticket income too.',
+      'New Districts map layer and two new goals.',
+    ],
+  },
+  {
     version: '1.6',
     hu: [
       'Élő lakosság: minden lakónak életkora van. Havonta egy évet öregszenek, születnek, iskolába járnak, dolgoznak, nyugdíjba mennek és meghalnak.',

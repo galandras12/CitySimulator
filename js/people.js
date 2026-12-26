@@ -114,7 +114,7 @@ const People = (() => {
     let ages = h.ages.map(a => a + 1);
 
     // halál: 80 éves kor körül gyorsul fel; orvos és idősellátás csökkenti
-    const risk = g.health[i] ? 1 : 1.6;
+    const risk = (g.health[i] ? 1 : 1.6) * (Council.on('checkup', key) ? .9 : 1);
     for (let n = ages.length - 1; n >= 0; n--) {
       const a = ages[n], cared = a >= 80 ? served('elderHome', key) : a >= 65 && served('dayClub', key);
       if (a < MAX_AGE && Math.random() >= Math.min(.7, .00005 * Math.exp(.09 * a) * risk * (cared ? .8 : 1))) continue;
@@ -136,11 +136,11 @@ const People = (() => {
 
     // születés: a 20–42 éves párok, ha van hely; jobb környéken és bölcsőde mellett gyakrabban
     const size = City.capacityOf(key), fertile = ages.filter(a => a >= 20 && a <= 42).length;
-    const rate = .055 * Math.max(.4, Math.min(1.4, happy / 55)) * (served('creche', key) ? 1.25 : 1);
+    const rate = .055 * Math.max(.4, Math.min(1.4, happy / 55)) * (served('creche', key) ? 1.25 : 1) * (Council.on('family', key) ? 1.4 : 1);
     for (let n = fertile > 1 ? fertile : 0; n > 0; n--) if (ages.length < size && Math.random() < rate) { ages.push(0); v.now[0]++; v.born++; }
 
     // beköltözők a szabad helyekre, ha élhető a környék és kell a városba lakó
-    if (ages.length && ages.length < size && happy >= 40 && Economy.allows('res') && Math.random() < .6 * Math.max(.3, 1 - 1.5 * idle)) {
+    if (ages.length && ages.length < size && happy >= 40 && Economy.allows('res', key) && Math.random() < .6 * Math.max(.3, 1 - 1.5 * idle)) {
       const n = Math.ceil((size - ages.length) * rnd(.2, .6));
       ages = ages.concat(families(n, false));
       v.now[2] += n;

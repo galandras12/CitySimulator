@@ -18,6 +18,7 @@ Nincs build lépés és külső függőség.
 - **Oktatás:** óvoda, általános és középiskola, egyetem, könyvtár; férőhelyek, iskolázottság, iskolába járó tanulók
 - **Élő lakosság:** életkorok, születés, halál, kirepülő fiatalok, be- és elköltözés okokkal, korosztályok és népességgrafikon
 - **Szociális intézmények:** bölcsőde, idősek klubja, idősotthon, családsegítő központ
+- **Városvezetés:** városháza, 9 rendelet, kerületek saját adóval és helyi rendeletekkel, jegyárak
 - **Villamos** (utakon futó pálya, megállók, kocsiszín) és **metró** (állomások, alagutak, felszín alatti nézet)
 - **Repülőtér** (kis és nemzetközi) le- és felszálló gépekkel, **kikötő** (személy- és teherkikötő) a folyón közlekedő hajókkal
 - **Körforgalom** elsőbbségadással, **egyirányú utak**, **felüljárók** (út és vasút fölött)

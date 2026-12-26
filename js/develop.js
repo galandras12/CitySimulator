@@ -14,7 +14,7 @@ const Develop = (() => {
     green: { garden: 9, playground: 6, fountain: 7, zoo: 10 },
     rail: { trainStation: 16, metro: 14 },
     social: { socialCentre: 24 },
-    culture: { museum: 18, church: 14, stadium: 30, zoo: 24, library: 12 },
+    culture: { museum: 18, church: 14, stadium: 30, zoo: 24, library: 12, townHall: 16 },
   };
   // szennyező és zajos források: fajta -> [erősség, sugár]
   const DIRTY = { coal: [30, 30], gas: [14, 10], landfill: [22, 12], recycling: [8, 6], crematorium: [8, 5], depot: [6, 5], cargoTerminal: [14, 9], fuel: [6, 4], stadium: [10, 8], airportSmall: [14, 11], airport: [26, 19], port: [6, 6], cargoPort: [15, 10] };
@@ -52,7 +52,7 @@ const Develop = (() => {
     for (const [key, lot] of state.lots) {
       if (lot.type !== 'ind') continue;
       const level = levelOf(key);
-      stamp(out.pollution, lot.x + lot.w / 2, lot.y + lot.h / 2, 7, [9, 7, 2][level - 1], add);   // a high-tech ipar tiszta
+      stamp(out.pollution, lot.x + lot.w / 2, lot.y + lot.h / 2, 7, [9, 7, 2][level - 1] * (Council.on('clean', key) ? .6 : 1), add);   // a high-tech ipar tiszta
     }
     for (const [key, type] of state.roads) {
       if (type !== 'highway') continue;
@@ -66,7 +66,7 @@ const Develop = (() => {
     return out;
   }
   function fields() {
-    const key = `${state.version} ${state.potholes.size} ${City.W} ${levelRev}`;
+    const key = `${state.version} ${state.potholes.size} ${City.W} ${levelRev} ${Council.rev}`;
     if (!grids || (state.potholes.size && Sim.now - gridAt > 10) || (key !== gridKey && Sim.now - gridAt > .5) || grids.pollution.length !== City.W * City.H) {
       grids = compute();
       gridKey = key;
@@ -95,12 +95,12 @@ const Develop = (() => {
     push('orderGroup', 8 * g.police[i]);
     push('disasterGroup', 8 * g.fire[i]);
     push('healthGroup', 8 * g.health[i]);
-    if (type === 'res') { push('school', 8 * g.school[i]); push('highSchool', 4 * g.highSchool[i]); push('fCrowded', Education.crowded(key) ? -5 : 0); push('university', 4 * g.university[i]); push('garden', 10 * g.green[i]); push('fSocial', 4 * g.social[i]); for (const [name, v] of People.factors(key)) push(name, v); }
+    if (type === 'res') { push('school', 8 * g.school[i]); push('highSchool', 4 * g.highSchool[i]); push('fCrowded', Education.crowded(key) ? -5 : 0); push('university', 4 * g.university[i]); push('garden', 10 * g.green[i]); push('fSocial', 4 * g.social[i]); if (Council.on('quiet', key)) push('fQuiet', 3); if (Council.on('checkup', key)) push('fCheckup', 2); push('fFares', Council.fareMood()); for (const [name, v] of People.factors(key)) push(name, v); }
     else { push('university', (type === 'ind' ? 8 : 4) * g.university[i]); push('garden', 3 * g.green[i]); }
     push('fRail', (type === 'res' ? 5 : 3) * g.rail[i]);
     push('fCulture', (type === 'res' ? 6 : 3) * g.culture[i]);
     if (type !== 'ind') push('fPollution', -Math.min(25, g.pollution[i]));
-    push('fTax', -3 * (Economy.tax[type] - 9));
+    push('fTax', -3 * (Council.tax(type, key) - 9));
     push('fPotholes', -8 * g.holes[i]);
     if (b.alert) push('fAlert', -10);
     return list;
@@ -131,7 +131,7 @@ const Develop = (() => {
     if (value(i, b.type) < VALUE_FOR[level]) out.push('needValue');
     if (level === 2 && b.type === 'ind' && !g.university[i]) out.push('needUniversity');
     if (level === 2 && b.type === 'res' && !g.school[i]) out.push('needSchool');
-    if (!Economy.allows(b.type)) out.push('needDemand');
+    if (!Economy.allows(b.type, key)) out.push('needDemand');
     return out;
   }
 
