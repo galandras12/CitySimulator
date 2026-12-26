@@ -204,6 +204,12 @@ const Emergency = (() => {
     return inc;
   }
 
+  // Természetes halál: a halottas kocsit a városméret szerint ritkítva hívják, a többit a család intézi.
+  function mourn(key, b) {
+    if (!enabled || !timers || timers.death > 0 || b.alert || cached.length < 8) return;
+    timers.death = Math.max(80, Math.min(500, 9000 / cached.length)) * rnd(.5, 1.5);
+    raise('death', key, b, { counted: true });
+  }
   // Az elhunyt hiányzik a lakosságból; ha egy munkahelyen történt, egy véletlen háztartásból.
   function bury(key, b) {
     if (b.type !== 'res' || !b.occupied) {
@@ -211,13 +217,11 @@ const Emergency = (() => {
       if (!homes.length) return;
       [key, b] = Sim.pick(homes);
     }
-    // az utolsó lakó után a ház megürül, és új lakókra vár
-    if (City.residentsOf(key) > 1) state.losses.set(key, (state.losses.get(key) || 0) + 1);
-    else Sim.moveOut(key);
+    People.lose(key);
   }
 
   function raise(type, key, b, extra) {
-    if (type === 'death') bury(key, b);
+    if (type === 'death' && !extra?.counted) bury(key, b);
     const inc = { type, key, b, born: Sim.now, units: [], ...extra };
     b.alert = inc;
     incidents.push(inc);
@@ -290,12 +294,11 @@ const Emergency = (() => {
       if (!incidents.some(i => i.type === 'accident' && !i.over)) crash();
     }
     for (const type of Object.keys(timers)) {
-      if ((timers[type] -= dt * Seasons.risk(type) * (type === 'crime' ? Education.crime() : 1)) > 0) continue;
+      if ((timers[type] -= dt * Seasons.risk(type) * (type === 'crime' ? Education.crime() : type === 'patient' ? People.sickness() : 1)) > 0 || type === 'death') continue;
       const [key, b] = Sim.pick(list);
       if (b.alert) continue;
       if (type === 'fire') { timers.fire = every(9000, 60, 400); ignite(key, b); }
       if (type === 'crime') { timers.crime = every(4000, 30, 250); raise('crime', key, b); }
-      if (type === 'death') { timers.death = every(9000, 80, 500); raise('death', key, b); }
       if (type === 'patient') {
         timers.patient = every(2500, 18, 180);
         const mild = b.type === 'res' && Math.random() < .5;
@@ -379,7 +382,7 @@ const Emergency = (() => {
   Sim.extensions.push({ sync, update, reset });
 
   return {
-    BASES, GRAVES, crash,
+    BASES, GRAVES, crash, mourn,
     get helicopters() { return helicopters; },
     get ruins() { return ruins; },
     get incidents() { return incidents; },

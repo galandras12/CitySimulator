@@ -15,7 +15,7 @@
     <div id="brand"><i></i>CitySimulator <span id="versionBadge"></span></div>
     <input id="cityName" maxlength="40" data-i18n-aria="cityName" autocomplete="off" spellcheck="false">
     <div id="stats">
-      <span data-i18n-title="population">👥 <b id="statPop">0</b></span>
+      <button id="statPeople" data-i18n-title="peopleTitle">👥 <b id="statPop">0</b></button>
       <span data-i18n-title="jobs">💼 <b id="statJobs">0</b></span>
       <span data-i18n-title="roadLength">🛣️ <b id="statRoad">0 km</b></span>
       <span data-i18n-title="carsOut">🚗 <b id="statCars">0</b></span>
@@ -57,6 +57,7 @@
       <button data-action="load">📂 <span data-i18n="load"></span></button>
       <button data-action="slots">🗂️ <span data-i18n="slots"></span></button>
       <hr>
+      <button data-action="people">👪 <span data-i18n="peopleTitle"></span></button>
       <button data-action="budget">💰 <span data-i18n="budget"></span></button>
       <button id="creativeButton" data-action="creative">🎨 <span data-i18n="creative"></span>: <b id="creativeState"></b></button>
       <button data-action="goals">🏆 <span data-i18n="goals"></span></button>
@@ -118,6 +119,8 @@
     <p data-for="disasterGroup">🚒 <b data-i18n="disasterGroup"></b> <span id="utilFire"></span></p>
     <p data-for="eduGroup">🎓 <b data-i18n="eduIndex"></b> <b id="utilEdu"></b></p>
     <p data-for="eduGroup" class="note" id="utilSeats"></p>
+    <p data-for="socialGroup">🤝 <b data-i18n="socialGroup"></b></p>
+    <p data-for="socialGroup" class="note" id="utilSocial"></p>
     <p data-for="roadGroup">🚜 <b data-i18n="roadGroup"></b> <span id="utilRoads"></span></p>
     <p data-for="deathGroup">⚰️ <b data-i18n="deathGroup"></b> <span id="utilDeath"></span></p>
   </div>
@@ -199,6 +202,31 @@
       <h2 id="changelogTitle" data-i18n="changelog"></h2>
       <div id="changelogList" tabindex="0"></div>
       <menu><button value="ok" class="primary" autofocus data-i18n="ok"></button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="peopleDialog" aria-labelledby="peopleTitle">
+    <form method="dialog">
+      <h2 id="peopleTitle" data-i18n="peopleTitle"></h2>
+      <div id="pplBody" tabindex="0">
+        <p class="big" id="pplMain"></p>
+        <p class="note" id="pplSplit"></p>
+        <h3 data-i18n="ageTitle"></h3>
+        <div id="pplBands"></div>
+        <h3 data-i18n="historyTitle"></h3>
+        <svg id="pplChart" viewBox="0 0 320 92" role="img" data-i18n-aria="historyTitle"></svg>
+        <p class="note" id="pplChartNote"></p>
+        <table>
+          <tr><th></th><th data-i18n="thisMonth"></th><th data-i18n="lastYear"></th></tr>
+          <tr><td>👶 <span data-i18n="vBorn"></span></td><td id="ppl-now-born"></td><td id="ppl-year-born"></td></tr>
+          <tr><td>🕊️ <span data-i18n="vDied"></span></td><td id="ppl-now-died"></td><td id="ppl-year-died"></td></tr>
+          <tr><td>📦 <span data-i18n="vCame"></span></td><td id="ppl-now-came"></td><td id="ppl-year-came"></td></tr>
+          <tr><td>🚗 <span data-i18n="vLeft"></span></td><td id="ppl-now-left"></td><td id="ppl-year-left"></td></tr>
+        </table>
+        <p id="pplWhy"></p>
+        <p class="note" data-i18n="ageNote"></p>
+      </div>
+      <menu><button value="ok" class="primary" data-i18n="ok"></button></menu>
     </form>
   </dialog>
 
@@ -322,6 +350,7 @@
   <script src="js/rail.js"></script>
   <script src="js/lines.js"></script>
   <script src="js/education.js"></script>
+  <script src="js/people.js"></script>
   <script src="js/ports.js"></script>
   <script src="js/goals.js"></script>
   <script src="js/sound.js"></script>

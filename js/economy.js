@@ -21,6 +21,7 @@ const Economy = (() => {
     fireSmall: [10000, 300], fireBig: [28000, 800], crematorium: [9000, 150], cemetery: [15000, 200], roadDepot: [14000, 350],
     garden: [3000, 40], school: [16000, 450], university: [60000, 1500],
     kindergarten: [7000, 180], highSchool: [26000, 700], library: [9000, 160], tramDepot: [22000, 400], metro: [45000, 550],
+    creche: [8000, 200], dayClub: [6000, 140], elderHome: [28000, 650], socialCentre: [14000, 300],
     airportSmall: [90000, 1900], airport: [260000, 5600], port: [60000, 1000], cargoPort: [95000, 1700],
   };
   // városi alapszolgáltatások: ennyi lakosig ingyenes, fölötte fejenként ennyibe kerül havonta
@@ -106,13 +107,19 @@ const Economy = (() => {
 
   function figures() {
     const e = eco();
-    let population = 0, coming = 0, comJobs = 0, indJobs = 0;
+    let taxed = 0, adults = 0, population = 0, coming = 0, comJobs = 0, indJobs = 0;
     for (const [key, b] of Sim.buildings) {
       if (b.structure || (!b.done && b.start > Sim.now)) continue;
       // a kereslethez az épülő házak is számítanak, az adóhoz csak a készek
       if (b.type === 'com') comJobs += City.jobsOf(b);
       else if (b.type === 'ind') indJobs += City.jobsOf(b);
-      else if (b.done && b.occupied) population += City.residentsOf(key);
+      else if (b.done && b.occupied) {
+        // a gyerek nem adózik, a nyugdíjas keveset
+        const h = People.of(key);
+        population += h.ages.length;
+        adults += h.workers;
+        taxed += h.workers * 1.5 + h.seniors * .6;
+      }
       else if (b.done || b.begun) coming += City.residentsOf(key);
     }
     let ownJobs = 0, ownIncome = 0, tickets = 0;
@@ -121,7 +128,7 @@ const Economy = (() => {
       if (company) { ownJobs += company.jobs; ownIncome += company.income; }
       tickets += City.SIGHTS[s.kind]?.ticket || 0;
     }
-    const jobs = comJobs + indJobs + ownJobs, workforce = Math.round(population * .55);
+    const jobs = comJobs + indJobs + ownJobs, workforce = Math.round(adults * .9);
     const unemployment = workforce > 0 ? Math.max(0, workforce - jobs) / workforce : 0;
     const happiness = Math.round(Math.max(0, Math.min(100, Develop.cityAverage() - 30 * unemployment)));
 
@@ -137,7 +144,7 @@ const Economy = (() => {
     const filled = jobs ? Math.min(1, workforce / jobs) : 0;
     const income = {
       // a munkanélküliek alig adóznak
-      res: population * 16 * (1 - .75 * unemployment) * e.tax.res / DEFAULT_TAX,
+      res: taxed * 16 * (1 - .75 * unemployment) * e.tax.res / DEFAULT_TAX,
       // a képzett munkaerő többet termel
       com: comJobs * filled * Education.boost() * 14 * e.tax.com / DEFAULT_TAX,
       ind: indJobs * filled * Education.boost() * 12 * e.tax.ind / DEFAULT_TAX,

@@ -13,6 +13,7 @@ const Develop = (() => {
     university: { university: 40 },
     green: { garden: 9, playground: 6, fountain: 7, zoo: 10 },
     rail: { trainStation: 16, metro: 14 },
+    social: { socialCentre: 24 },
     culture: { museum: 18, church: 14, stadium: 30, zoo: 24, library: 12 },
   };
   // szennyező és zajos források: fajta -> [erősség, sugár]
@@ -94,7 +95,7 @@ const Develop = (() => {
     push('orderGroup', 8 * g.police[i]);
     push('disasterGroup', 8 * g.fire[i]);
     push('healthGroup', 8 * g.health[i]);
-    if (type === 'res') { push('school', 8 * g.school[i]); push('highSchool', 4 * g.highSchool[i]); push('fCrowded', Education.crowded(key) ? -5 : 0); push('university', 4 * g.university[i]); push('garden', 10 * g.green[i]); }
+    if (type === 'res') { push('school', 8 * g.school[i]); push('highSchool', 4 * g.highSchool[i]); push('fCrowded', Education.crowded(key) ? -5 : 0); push('university', 4 * g.university[i]); push('garden', 10 * g.green[i]); push('fSocial', 4 * g.social[i]); for (const [name, v] of People.factors(key)) push(name, v); }
     else { push('university', (type === 'ind' ? 8 : 4) * g.university[i]); push('garden', 3 * g.green[i]); }
     push('fRail', (type === 'res' ? 5 : 3) * g.rail[i]);
     push('fCulture', (type === 'res' ? 6 : 3) * g.culture[i]);
@@ -146,9 +147,6 @@ const Develop = (() => {
       const [key, b] = list[(start + n) % list.length];
       if (Sim.buildings.get(key) !== b) continue;      // közben lebontották
       b.happy = happiness(key, b);
-      // a megüresedett helyekre élhető környéken átlagosan két hónap alatt új lakó költözik
-      const lost = state.losses.get(key);
-      if (lost && b.happy >= 40 && Math.random() < step / (2 * MONTH)) { if (lost > 1) state.losses.set(key, lost - 1); else state.losses.delete(key); }
       if (b.upgrade) continue;
       b.since ??= Sim.now - Math.random() * 30;
       // tartósan elégedetlen: visszaesik egy szintet, a lakók elköltöznek
@@ -159,7 +157,7 @@ const Develop = (() => {
           if (levelOf(key) === 2) state.levels.delete(key); else state.levels.set(key, 2);
           b.unhappy = 0;
           levelRev++;
-        } else if (b.type === 'res' && b.occupied && Sim.moveOut(key)) b.unhappy = 0;
+        } else if (b.type === 'res' && b.occupied && People.leave(key)) b.unhappy = 0;
         continue;
       }
       if (round.upgrades > 0 && Sim.now - b.since > 45 && Math.random() < .25 && levelOf(key) < 3 && !missing(key, b).length) {

@@ -40,6 +40,7 @@ const City = (() => {
     playground: [2, 2], fountain: [2, 2], museum: [4, 3], church: [3, 4], stadium: [6, 5], zoo: [6, 5],
     tramDepot: [4, 3], metro: [2, 2], kindergarten: [2, 2], highSchool: [4, 3], library: [2, 2],
     airportSmall: [8, 4], airport: [12, 7], port: [5, 3], cargoPort: [6, 4],
+    creche: [2, 2], dayClub: [2, 2], elderHome: [4, 3], socialCentre: [3, 2],
   };
   // Saját céges épületek: munkahely, havi bevétel (teli állománynál), üzlet-e
   const COMPANIES = {
@@ -67,7 +68,10 @@ const City = (() => {
     month: 3,           // eltelt hónapok 2026 januárja óta (3 = április)
     snow: 0,            // hóréteg 0..1
     potholes: new Set(), // élkulcs: hibás útszakasz
-    losses: new Map(),  // lakótelek -> hány lakó halt meg és még nem pótolta új lakó
+    losses: new Map(),  // csak 1.5.2-es mentésből: lakótelek -> hány lakó hiányzik
+    people: new Map(),  // lakott ház -> háztartás (people.js)
+    vital: null,        // népmozgalmi napló
+    vacant: null,       // betöltéskor üresen álló házak
     terrain: new Uint8Array(W * H),
     zones: new Map(),   // mezőindex -> zónatípus
     roads: new Map(),   // élkulcs -> úttípus
@@ -132,7 +136,7 @@ const City = (() => {
   function begin() { pending = { snap: snapshot(), version: state.version }; }
   // a magasabb szintű épületben többen laknak és dolgoznak
   const capacityOf = i => Math.round((3 + Math.floor(hash(i, 7) * 8)) * [1, 1.8, 3][(state.levels.get(i) || 1) - 1]);
-  const residentsOf = i => Math.max(1, capacityOf(i) - (state.losses.get(i) || 0));
+  const residentsOf = i => state.people.get(i)?.ages.length ?? Math.max(1, capacityOf(i) - (state.losses.get(i) || 0));
   const jobsOf = b => Math.ceil(b.cells * (b.type === 'com' ? 1 : 1.2) * [1, 1.6, 2.5][(state.levels.get(idx(b.lot.x, b.lot.y)) || 1) - 1]);
 
   // Lezárja a műveletet és levonja az árát. { ok: false, cost } esetén nincs rá pénz, visszaállít.
@@ -660,6 +664,9 @@ const City = (() => {
     state.economy = Economy.fresh();
     state.levels = new Map();
     state.losses = new Map();
+    state.people = new Map();
+    state.vital = People.clean();
+    state.vacant = null;
     state.goals = new Set();
     state.entry = null;
     if (kind === 'river') generateTerrain(Math.random() * 1000);
@@ -715,7 +722,8 @@ const City = (() => {
       lines: state.lines.map(l => [l.buses, ...l.stops]),
       economy: state.economy,
       levels: [...state.levels].filter(([k]) => state.lots.has(k)),
-      losses: [...state.losses].filter(([k]) => state.lots.has(k)),
+      people: People.save(), vital: state.vital || undefined,
+      vacant: [...Sim.buildings].filter(([, b]) => b.type === 'res' && b.done && !b.occupied).map(([k]) => k),
       goals: state.goals ? [...state.goals] : undefined,
     };
   }
@@ -797,6 +805,7 @@ const City = (() => {
       buses: Math.max(1, Math.min(4, buses | 0)), stops: refs.map(cellIndex),
     }));
 
+    const people = People.read(list(data.people), cellIndex), vacant = new Set(list(data.vacant).map(cellIndex));
     // 1.3 előtti mentésekben ezek hiányoznak
     const trams = new Set(list(data.trams).map(validEdge).filter(k => roads.has(k) && roads.get(k) !== 'highway'));
     const tunnels = new Set(list(data.tunnels).map(validEdge));
@@ -828,6 +837,9 @@ const City = (() => {
     // null: a mentés még nem ismerte a célokat, az eddigiek csendben teljesülnek
     state.goals = Array.isArray(data.goals) ? new Set(data.goals.filter(g => typeof g === 'string' && g.length < 20).slice(0, 100)) : null;
     state.levels = new Map(list(data.levels).filter(v => Array.isArray(v) && (v[1] === 2 || v[1] === 3)).map(([k, v]) => [cellIndex(k), v]));
+    state.people = people;
+    state.vacant = vacant;
+    state.vital = People.readVital(data.vital);
     state.losses = new Map(list(data.losses).filter(v => Array.isArray(v) && Number.isInteger(v[1]) && v[1] > 0).map(([k, v]) => [cellIndex(k), v]));
     state.month = Number.isInteger(data.month) && data.month >= 0 && data.month < 12000 ? data.month : 3;
     state.snow = data.snow > 0 && data.snow <= 1 ? data.snow : 0;

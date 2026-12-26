@@ -67,10 +67,9 @@ const Sim = (() => {
     }
     // a házak egy részében tanuló is lakik: iskolaidőben a kijelölt iskolájába jár
     if (hash(i, 41) < .45) {
-      const h = hash(i, 42);
       list.push({
         home: i, wake: 400, night: false, salt: 50, out: seeded(i, 43, 435, 480), back: seeded(i, 44, 800, 930), bed: seeded(i, 45, 1230, 1300),
-        stays: true, errand: null, car: null, bikes: hash(i, 46) < .4, student: h < .5 ? 'school' : h < .8 ? 'highSchool' : 'university',
+        stays: true, errand: null, car: null, bikes: hash(i, 46) < .4, student: true,   // hogy melyik iskolába, azt a ház lakóinak életkora adja
         at: 'home', place: i, job: null, busy: false, wait: null, carAt: null, slot: null,
       });
     }
@@ -159,7 +158,7 @@ const Sim = (() => {
       const l = b.structure ? state.structures.get(i) : state.lots.get(i);
       const same = l && sameLot(l, b.lot) && (b.structure ? l.kind === b.type : l.type === b.type);
       if (!same) {
-        if (!b.structure) { state.levels.delete(i); state.losses.delete(i); }
+        if (!b.structure) { state.levels.delete(i); state.people.delete(i); }
         b.residents?.forEach(unpark);    // a lebontott ház lakóinak autója felszabadítja a helyet
         buildings.delete(i);
       }
@@ -170,7 +169,8 @@ const Sim = (() => {
       if (lot.type === 'res') {
         b.residents = makeResidents(i);
         b.windows = makeWindows(i, lot, b.plan);
-        if (instant) b.residents.forEach(p => parkAt(p, b));
+        if (instant && state.vacant?.has(i)) b.occupied = false;
+        if (instant && b.occupied) b.residents.forEach(p => parkAt(p, b));
       }
       buildings.set(i, b);
     }
@@ -708,7 +708,8 @@ const Sim = (() => {
     if (person.car && person.carAt === person.place) {
       // jó kötöttpályás kapcsolat mellett az autósok egy része is otthon hagyja a kocsit
       if (person.at === 'home' && distance >= 18 && Math.random() < .3 && lines()) return true;
-      if (distance < 8 && Math.random() < .35) return onFoot(person, dest, type, person.bikes && Seasons.bikeFriendly() ? 'bike' : 'walk');
+      // csak otthonról indulva hagyja ott a kocsit, különben az örökre a bolt parkolójában maradna
+      if (person.at === 'home' && distance < 8 && Math.random() < .35) return onFoot(person, dest, type, person.bikes && Seasons.bikeFriendly() ? 'bike' : 'walk');
       return drive(person, dest, type);
     }
     // autó nélkül: közel gyalog, messzebb taxi vagy busz, végül bicikli
@@ -726,6 +727,7 @@ const Sim = (() => {
   function moveIn(key, b) {
     if (!gateways.length) {             // régi mentés autópálya nélkül
       b.occupied = true;
+      People.settle(key);
       b.residents.forEach(p => parkAt(p, b));
       return;
     }
@@ -745,6 +747,7 @@ const Sim = (() => {
       if (buildings.get(key) !== b) return;
       b.movingIn = false;
       b.occupied = true;
+      People.settle(key);
       for (const p of b.residents) { p.place = key; parkAt(p, b); }
     };
   }
@@ -755,7 +758,7 @@ const Sim = (() => {
     if (!b?.residents || !b.occupied || b.residents.some(p => p.busy || p.at !== 'home')) return false;
     for (const p of b.residents) { unpark(p); Object.assign(p, { at: 'home', place: key, job: null, carAt: null, slot: null, wait: null }); }
     b.occupied = false;
-    state.losses.delete(key);      // az új lakók teljes létszámmal érkeznek
+    state.people.delete(key);
     b.retry = now + 240;
     return true;
   }
@@ -772,6 +775,10 @@ const Sim = (() => {
   }
   function desired(p) {
     if (p.student) return Education.attends(p) ? 'school' : 'home';
+    if (!People.works(p.home, (p.salt - 30) / 10)) {      // nyugdíjas: napközben legfeljebb vásárolni megy
+      const at = 540 + hash(p.home, p.salt + 12) * 300;
+      return minutes >= at && minutes < at + 75 ? 'shop' : 'home';
+    }
     if (p.night) return minutes >= p.out || minutes < p.back ? 'work' : 'home';
     if (nightOut(p)) return 'shop';
     if (p.errand !== null && minutes >= p.errand && minutes < p.errand + 75) return 'shop';

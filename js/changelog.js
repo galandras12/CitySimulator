@@ -2,6 +2,29 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '1.6',
+    hu: [
+      'Élő lakosság: minden lakónak életkora van. Havonta egy évet öregszenek, születnek, iskolába járnak, dolgoznak, nyugdíjba mennek és meghalnak.',
+      'A fiatalok kirepülnek a szülői házból; ha nincs szabad lakás vagy munka, elhagyják a várost. Az elégedetlen családok is elköltöznek, és a játék az okot is megmutatja.',
+      'Lakosság ablak (👥): korosztályok, népességgrafikon, születések, halálozások, be- és elköltözések.',
+      'Szociális intézmények: bölcsőde, idősek klubja, idősotthon és családsegítő központ, házi gondozókkal.',
+      'Az iskolai igény, a munkaerő és az adóbevétel a lakók valódi életkorából adódik. Idősebb városban több a beteg.',
+      'Az épület adatlapján látszik a lakók életkora; új Életkor térképréteg és két új cél.',
+      'Az üresen álló házak a mentés betöltése után is üresek maradnak.',
+      'Javítás: a lakók nem hagyják többé végleg az autójukat a bolt parkolójában.',
+    ],
+    en: [
+      'Living population: every resident has an age. They age one year a month, are born, go to school, work, retire and die.',
+      'Young people leave their parents’ home; without free housing or work they leave the city. Unhappy families move out too, and the game shows you why.',
+      'Population window (👥): age groups, population chart, births, deaths and people moving in and out.',
+      'Social care: crèche, seniors’ club, care home and family support centre with home carers.',
+      'School demand, workforce and tax income now come from the residents’ real ages. An older city has more patients.',
+      'Building details list the residents’ ages; new Age map layer and two new goals.',
+      'Empty homes stay empty after loading a save.',
+      'Fix: residents no longer leave their car in a shop car park for good.',
+    ],
+  },
+  {
     version: '1.5.2',
     hu: [
       'Javítás: mentés betöltésekor minden buszjárat megmarad, nem csak az első 20.',

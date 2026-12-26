@@ -40,6 +40,7 @@
     airportSmall: '🛩️', airport: '✈️', port: '⛴️', cargoPort: '🚢',
     roundabout: '🔄', oneway: '➡️', overpass: '🌉', tram: '🚋', tramStop: '🚏', tramDepot: '🏭', tunnel: '🚇', metro: 'Ⓜ️', kindergarten: '🧸', highSchool: '📐', library: '📚',
     roadDepot: '🚜', treatmentRiver: '🏞️', garden: '🌳', school: '🏫', university: '🎓',
+    creche: '👶', dayClub: '☕', elderHome: '👵', socialCentre: '🤝',
     clinic: '🩺', hospitalSmall: '🏥', hospitalBig: '🚁', policeSmall: '🚓', policeBig: '👮', fireSmall: '🚒', fireBig: '🧯', crematorium: '⚱️', cemetery: '🪦',
   };
   const placed = (cat, group, ids) => ids.map(id => ({ id, cat, group, place: true, hint: City.PLACEMENT[id] ? City.PLACEMENT[id] + 'Hint' : 'placeHint' }));
@@ -81,9 +82,10 @@
     ...placed('services', 'deathGroup', ['crematorium', 'cemetery']),
     ...placed('services', 'roadGroup', ['roadDepot']),
     ...placed('services', 'eduGroup', ['kindergarten', 'school', 'highSchool', 'university', 'library']),
+    ...placed('services', 'socialGroup', ['creche', 'dayClub', 'elderHome', 'socialCentre']),
     ...placed('services', 'gardenGroup', ['garden']),
   ];
-  const SERVICE_GROUPS = ['powerGroup', 'waterGroup', 'wasteGroup', 'healthGroup', 'orderGroup', 'disasterGroup', 'deathGroup', 'roadGroup', 'eduGroup', 'gardenGroup'];
+  const SERVICE_GROUPS = ['powerGroup', 'waterGroup', 'wasteGroup', 'healthGroup', 'orderGroup', 'disasterGroup', 'deathGroup', 'roadGroup', 'eduGroup', 'socialGroup', 'gardenGroup'];
   const CATEGORIES = ['roads', 'zones', 'transit', 'services', 'own'];
 
   const view = { x: City.W * CELL / 2, y: City.H * CELL / 2, zoom: 1.2 };
@@ -496,6 +498,7 @@
     setText('utilTrash', t('trashTrucks', { n: trucks.busy, m: trucks.total }));
     setText('utilEdu', `${Education.index()}%`);
     setText('utilSeats', Education.stats().map(s => `${t(s.kind)}: ${n(s.taken)}/${n(s.seats)} (${t('pupils', { n: n(s.wanted) })})`).join(' · ') + (Education.holiday() ? ` · 🏖️ ${t('holiday')}` : ''));
+    setText('utilSocial', People.care().map(c => `${t(c.kind)}: ${n(c.taken)}/${n(c.seats)} (${t('pupils', { n: n(c.wanted) })})`).join(' · '));
     setText('utilTrashNote', !trucks.total ? t('needWasteDepot') : !trucks.dumps ? t('needDump') : '');
     setText('utilProblems', t('problems', { p: u.problems.power, w: u.problems.water, t: u.problems.trash }));
     const s = Emergency.stats();
@@ -993,6 +996,7 @@
       Report.log('quality', quality);
       applyQuality();
     }
+    if (action === 'people') openPeople();
     if (action === 'budget') openBudget();
     if (action === 'creative') askCreative();
     if (action === 'help') $('helpDialog').showModal();
@@ -1081,7 +1085,7 @@
 
   /* --- térképrétegek --- */
   const LAYERS = [['', '🗺️'], ['happiness', '😊'], ['level', '🏙️'], ['value', '💎'], ['pollution', '🏭'], ['traffic', '🚦'],
-    ['power', '⚡'], ['water', '💧'], ['trash', '🗑️'], ['police', '🚓'], ['fire', '🚒'], ['health', '🏥'], ['education', '🎓'], ['green', '🌳'], ['metro', '🚇']];
+    ['power', '⚡'], ['water', '💧'], ['trash', '🗑️'], ['police', '🚓'], ['fire', '🚒'], ['health', '🏥'], ['education', '🎓'], ['age', '🎂'], ['green', '🌳'], ['metro', '🚇']];
   const layersButton = el('button');
   layersButton.id = 'layersBtn';
   layersButton.textContent = '🗺️';
@@ -1139,6 +1143,7 @@
       setText('insMain', `${t('upkeep')}: ${money(Economy.upkeep(b.type))} / ${t('perMonth')}`);
       setText('insNext', company ? t('companyInfo', { jobs: company.jobs, income: money(company.income) })
         : Education.LEVELS[b.type] ? t('schoolInfo', { n: Education.seats(inspected).used, m: Education.seats(inspected).total })
+        : People.CARE[b.type] ? t(b.type === 'creche' ? 'crecheInfo' : 'elderInfo', { n: People.seats(inspected).used, m: People.seats(inspected).total }) : b.type === 'socialCentre' ? t('socialInfo')
         : Ports.KINDS.has(b.type) ? portStatus(inspected, b.type)
         : b.type === 'library' ? t('libraryInfo') : b.type === 'metro' ? metroStatus() : b.type === 'tramDepot' ? tramStatus()
         : sight ? t('sightInfo', { draw: Math.round(sight.draw * 100), ticket: money(sight.ticket) }) : '');
@@ -1150,6 +1155,12 @@
     setText('insTitle', `${t(b.type + level)} · ${t('level')} ${level}/3`);
     if (!b.done) { setText('insMain', t('underConstruction')); setText('insNext', Economy.allows(b.type) ? '' : t('needDemand')); return; }
     const who = b.type === 'res' ? (b.occupied ? `👥 ${City.residentsOf(inspected)} · 🎓 ${Math.round(Education.of(inspected))}%` : t('empty')) : `💼 ${City.jobsOf(b)}`;
+    if (b.type === 'res' && b.occupied) {
+      const h = People.of(inspected), li = el('li', 'ages'), count = [['👶', a => a < 3], ['🧒', a => a >= 3 && a < 18], ['🧑', a => a >= 18 && a < 65], ['👵', a => a >= 65]]
+        .map(([icon, test]) => [icon, h.ages.filter(test).length]).filter(([, n]) => n).map(([icon, n]) => `${icon} ${n}`).join('  ');
+      li.append(el('span', '', { textContent: count }), el('small', '', { textContent: t('agesLine', { list: [...h.ages].sort((a, b) => b - a).slice(0, 12).join(', ') + (h.ages.length > 12 ? '…' : '') }) }));
+      factors.appendChild(li);
+    }
     setText('insMain', `${who} · 😊 ${Develop.happiness(inspected, b)}% · 💎 ${Develop.value(Develop.centre(b.lot), b.type)}`);
     for (const [name, v] of Develop.factors(inspected, b)) {
       const li = el('li'), label = el('span'), num = el('b');
@@ -1175,6 +1186,55 @@
   });
   $('inspectorClose').addEventListener('click', () => { inspected = null; renderInspector(); });
   setInterval(() => { if (inspected !== null) renderInspector(); }, 1000);
+
+  /* --- lakosság: korfa, népmozgalom, elköltözési okok --- */
+  const svgEl = (tag, attrs) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+  const monthName = m => new Date(Date.UTC(2026, m, 1)).toLocaleDateString(t('locale'), { year: 'numeric', month: 'short', timeZone: 'UTC' });
+  function renderPeople() {
+    const c = People.count(), n = v => Math.round(v).toLocaleString(t('locale')), share = v => c.population ? Math.round(v / c.population * 100) : 0;
+    setText('pplMain', `👥 ${n(c.population)}`);
+    setText('pplSplit', t('pplSplit', { k: share(c.kids), w: share(c.workers), s: share(c.seniors), a: c.average.toLocaleString(t('locale'), { maximumFractionDigits: 1 }) }));
+    const most = Math.max(1, ...c.bands);
+    $('pplBands').replaceChildren(...People.BANDS.map((from, i) => {
+      const row = el('div', 'band', { title: `${from}${i === 8 ? '+' : `–${from + 9}`}: ${n(c.bands[i])} (${share(c.bands[i])}%)` }), track = el('span', 'track'), bar = el('i');
+      bar.style.width = `${c.bands[i] / most * 100}%`;
+      track.append(bar);
+      row.append(el('span', '', { textContent: i === 8 ? '80+' : `${from}–${from + 9}` }), track, el('b', '', { textContent: n(c.bands[i]) }));
+      return row;
+    }).reverse());
+    const now = People.totals(0), year = People.totals(12);
+    for (const k of ['born', 'died', 'came', 'left']) { setText('ppl-now-' + k, n(now[k])); setText('ppl-year-' + k, n(year[k])); }
+    setText('pplWhy', year.why.length ? `${t('whyLeft')} ${year.why.slice(0, 4).map(([k, v]) => `${t(k)} (${n(v)})`).join(', ')}` : t('nobodyLeft'));
+    drawHistory([...People.history().map(r => [r[0], r[1]]), [state.month, c.population]], n);
+  }
+  function drawHistory(points, n) {
+    const box = $('pplChart'), W = 320, H = 92, top = 14, foot = 74, most = Math.max(10, ...points.map(p => p[1]));
+    box.hidden = points.length < 3;
+    setText('pplChartNote', points.length < 3 ? t('historySoon') : '');
+    if (box.hidden) return;
+    const x = i => 6 + i / (points.length - 1) * (W - 12), y = v => foot - v / most * (foot - top);
+    const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p[1]).toFixed(1)}`).join('');
+    const label = (i, anchor, text, py) => { const e = svgEl('text', { x: x(i), y: py, 'text-anchor': anchor }); e.textContent = text; return e; };
+    const cursor = svgEl('line', { class: 'cursor', y1: top, y2: foot, visibility: 'hidden' }), dot = svgEl('circle', { class: 'dot', r: 4 }), last = points.length - 1, value = label(last, 'end', '', 10);
+    const mark = (i, live) => {
+      dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(points[i][1]));
+      cursor.setAttribute('x1', x(i)); cursor.setAttribute('x2', x(i));
+      cursor.setAttribute('visibility', live ? 'visible' : 'hidden');
+      value.textContent = live ? `${monthName(points[i][0])}: ${n(points[i][1])}` : n(points[i][1]);
+      value.setAttribute('x', x(i)); value.setAttribute('text-anchor', i > last / 2 ? 'end' : 'start');
+    };
+    box.replaceChildren(svgEl('line', { class: 'axis', x1: 6, x2: W - 6, y1: foot, y2: foot }), cursor, svgEl('path', { class: 'series', d: line }), dot, value,
+      label(0, 'start', monthName(points[0][0]), 88), label(last, 'end', monthName(points[last][0]), 88));
+    mark(last, false);
+    box.onpointermove = box.onpointerdown = e => { const r = box.getBoundingClientRect(); mark(Math.max(0, Math.min(last, Math.round(((e.clientX - r.left) / r.width * W - 6) / (W - 12) * last))), true); };
+    box.onpointerleave = () => mark(last, false);
+  }
+  function openPeople() {
+    renderPeople();
+    $('peopleDialog').showModal();
+    Report.log('open population');
+  }
+  $('statPeople').addEventListener('click', openPeople);
 
   /* --- célok, oktató mód, hang --- */
   function renderGoals() {
@@ -1483,6 +1543,9 @@
         'one-way edges / buildings cut off': `${state.oneway.size} / ${Sim.cutOff()}`,
         overpasses: state.overpasses.size,
         'education index / taken seats': `${Education.index()} / ${Education.stats().map(s => `${s.kind} ${s.taken}/${s.seats}`).join(', ')}`,
+        'ages 0-17 / 18-64 / 65+ / average': (c => `${c.kids} / ${c.workers} / ${c.seniors} / ${c.average.toFixed(1)}`)(People.count()),
+        'last 12 months born / died / in / out': (v => `${v.born} / ${v.died} / ${v.came} / ${v.left}, reasons: ${v.why.map(([k, c]) => `${k} ${c}`).join(', ') || 'none'}`)(People.totals(12)),
+        'social care taken / seats / needed': People.care().map(c => `${c.kind} ${c.taken}/${c.seats}/${c.wanted}`).join(', '),
         'bridge edges': [...state.roads.keys(), ...state.rails].filter(City.wet).length,
         'zoned squares': count(state.zones.values()),
         lots: count([...state.lots.values()].map(l => l.type)),

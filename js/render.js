@@ -330,6 +330,7 @@ const Renderer = (() => {
     roadDepot: ['#ef6c00', '🚜'], garden: ['#2e7d32', '🌳'], school: ['#8d6e63', '🎓'], university: ['#5e35b1', '🎓'], treatmentRiver: ['#0277bd', '💧'],
     tramDepot: ['#be123c', '🚋'], metro: ['#1d4ed8', 'M'], kindergarten: ['#f59e0b', '🧸'], highSchool: ['#0f766e', '🎓'], library: ['#6d4c41', '📚'],
     airportSmall: ['#0369a1', '✈'], airport: ['#0369a1', '✈'], port: ['#0e7490', '⚓'], cargoPort: ['#0e7490', '⚓'],
+    creche: ['#db2777', '👶'], dayClub: ['#b45309', '☕'], elderHome: ['#0d9488', '👵'], socialCentre: ['#0d9488', '🤝'],
     trainStation: ['#37474f', '🚉'], cargoTerminal: ['#5d4037', '📦'],
     bakery: ['#c77700', '🥐'], cafe: ['#795548', '☕'], market: ['#1a73e8', '🛒'], fuel: ['#d32f2f', '⛽'], hotel: ['#6a1b9a', '🏨'], office: ['#455a64', '🏢'],
     playground: ['#f9a825', '🛝'], fountain: ['#0288d1', '⛲'], museum: ['#6d4c41', '🏛'], church: ['#5e35b1', '⛪'], stadium: ['#2e7d32', '🏟'], zoo: ['#558b2f', '🦒'],
@@ -339,7 +340,7 @@ const Renderer = (() => {
   };
   const circle = (ctx, x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
 
-  const LOOKS = { airportSmall: 'depot', airport: 'station', port: 'station', cargoPort: 'ind', tramDepot: 'ind', metro: 'station', kindergarten: 'com', highSchool: 'station', library: 'com', trainStation: 'station', cargoTerminal: 'ind', bakery: 'com', cafe: 'com', market: 'com', fuel: 'com', hotel: 'depot', office: 'depot',
+  const LOOKS = { creche: 'com', dayClub: 'res', elderHome: 'station', socialCentre: 'depot', airportSmall: 'depot', airport: 'station', port: 'station', cargoPort: 'ind', tramDepot: 'ind', metro: 'station', kindergarten: 'com', highSchool: 'station', library: 'com', trainStation: 'station', cargoTerminal: 'ind', bakery: 'com', cafe: 'com', market: 'com', fuel: 'com', hotel: 'depot', office: 'depot',
     playground: 'res', fountain: 'station', museum: 'station', church: 'res', stadium: 'depot', zoo: 'res', solar: 'depot', wind: 'station', gas: 'ind', coal: 'ind', nuclear: 'depot', hydro: 'ind', pumpGround: 'station', pumpRiver: 'station',
     tower: 'station', treatment: 'station', wasteDepot: 'ind', landfill: 'ind', recycling: 'station', garage: 'depot', underground: 'depot',
     parkSmall: 'depot', parkMedium: 'depot', parkLarge: 'depot', clinic: 'station', hospitalSmall: 'station', hospitalBig: 'station',
@@ -427,6 +428,7 @@ const Renderer = (() => {
     const x = (b.lot.x + b.lot.w / 2) * CELL, y = (b.lot.y + b.lot.h) * CELL - 7;
     if (b.lot.name) tag(ctx, x, y, b.lot.name);
     else if (Education.LEVELS[b.type]) { const q = Education.seats(b.lot.y * City.W + b.lot.x); tag(ctx, x, y, `🎓 ${q.used}/${q.total}`); }
+    else if (People.CARE[b.type]) { const q = People.seats(b.lot.y * City.W + b.lot.x); tag(ctx, x, y, `${b.type === 'creche' ? '👶' : '👵'} ${q.used}/${q.total}`); }
     else if (b.type in Utility.POWER) tag(ctx, x, y, `${Utility.output(b.type)} kW`);
     else if (b.type === 'garage' || b.type === 'underground' || b.type.startsWith('park'))
       tag(ctx, x, y, `P ${b.slots.filter(s => s.car).length}/${b.slots.length}`);
@@ -499,7 +501,7 @@ const Renderer = (() => {
   /* --- térhatású épületek ---
      A tető a magasság arányában feljebb tolódik, alatta látszik a déli homlokzat az ablakokkal. */
   const HEIGHTS = { res: [6, 11, 17], com: [7, 12, 18], ind: [8, 10, 13] };
-  const TALL = { airportSmall: 7, airport: 12, port: 8, cargoPort: 9, tramDepot: 8, metro: 6, kindergarten: 6, highSchool: 11, library: 9, garage: 14, underground: 4, office: 18, hotel: 14, church: 12, stadium: 9, museum: 9, hospitalSmall: 11, hospitalBig: 15, policeBig: 11, policeSmall: 8,
+  const TALL = { creche: 6, dayClub: 6, elderHome: 11, socialCentre: 8, airportSmall: 7, airport: 12, port: 8, cargoPort: 9, tramDepot: 8, metro: 6, kindergarten: 6, highSchool: 11, library: 9, garage: 14, underground: 4, office: 18, hotel: 14, church: 12, stadium: 9, museum: 9, hospitalSmall: 11, hospitalBig: 15, policeBig: 11, policeSmall: 8,
     fireBig: 11, university: 11, school: 9, nuclear: 12, coal: 12, gas: 10, trainStation: 9, bakery: 6, cafe: 6, fuel: 5, zoo: 5 };
   const WALLS = {
     res: [['#f6ead6', '#f3dcc3', '#ece8e1', '#f8e2cd', '#dfe9ea', '#f2e3a9'], ['#cf9775', '#dfbd95', '#b9c6cc', '#d9a99a'], ['#7ea9c9', '#8cb7b2', '#a2aecb']],
@@ -678,6 +680,13 @@ const Renderer = (() => {
     else if (layer === 'value') cells(i => scale(Develop.value(i, 'res') / 80));
     else if (layer === 'pollution') cells(i => g.pollution[i] > .5 ? `rgba(120,72,20,${Math.min(.75, g.pollution[i] / 30)})` : null);
     else if (layer === 'education') lots((k, b) => b.type === 'res' && b.occupied ? scale(Education.of(k) / 90) : null);
+    // kék: fiatal, narancs: idős háztartás
+    else if (layer === 'age') lots((k, b) => {
+      const ages = b.type === 'res' && b.occupied && state.people.get(k)?.ages;
+      if (!ages?.length) return null;
+      const v = Math.max(-1, Math.min(1, (ages.reduce((s, a) => s + a, 0) / ages.length - 38) / 26));
+      return v < 0 ? `hsla(217,${Math.round(-v * 85)}%,52%,.72)` : `hsla(24,${Math.round(v * 90)}%,50%,.72)`;
+    });
     else if (layer === 'traffic') {
       ctx.lineCap = 'round';
       for (const [key] of state.roads) {

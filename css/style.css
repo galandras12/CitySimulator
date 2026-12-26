@@ -365,3 +365,25 @@ body.night #slotList li { border-color: rgba(255,255,255,.12); }
 body.night #menu #saveWarn { color: #ff8a80; }
 /* fekvő telefonon a jobb oldali gombsor mellett van az üzenet helye */
 @media (max-height: 500px) { #hint { left: calc(50% - 104px); max-width: calc(100vw - 240px); } }
+
+/* ===== 1.6: lakosság ===== */
+#statPeople { background: var(--line); border-radius: 999px; padding: 1px 8px; }
+#statPeople:hover { background: var(--grad); color: #fff; }
+#pplBody { max-height: min(62vh, 560px); max-height: min(62dvh, 560px); overflow-y: auto; overscroll-behavior: contain; padding-right: 4px; font-size: 13px; --series: #4f46e5; }
+body.night #pplBody { --series: #818cf8; }
+#pplBody .big { font-size: 20px; font-weight: 700; margin: 0; }
+#pplBody h3 { margin: 12px 0 4px; font-size: 13px; }
+#pplBody p { margin: 4px 0; }
+.band { display: grid; grid-template-columns: 44px 1fr 52px; align-items: center; gap: 6px; height: 16px; font-size: 11px; font-variant-numeric: tabular-nums; }
+.band .track { height: 10px; border-left: 1px solid var(--muted); }
+.band i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--series); }
+.band b { font-weight: 600; }
+#pplChart { display: block; width: 100%; height: auto; touch-action: pan-y; }
+#pplChart .series { fill: none; stroke: var(--series); stroke-width: 2; stroke-linejoin: round; }
+#pplChart .dot { fill: var(--series); }
+#pplChart .axis, #pplChart .cursor { stroke: var(--muted); stroke-width: .6; }
+#pplChart text { fill: currentColor; font-size: 10px; }
+#pplBody table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+#pplBody th { font-weight: 600; font-size: 11px; color: var(--muted); }
+#pplBody td:not(:first-child), #pplBody th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+#inspector li.ages { flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 4px; margin-bottom: 4px; }

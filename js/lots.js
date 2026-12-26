@@ -517,6 +517,36 @@ const Lots = (() => {
         deco('tree', 10, front - 9, { r: 5 });
         deco('tree', L / 2 - 10, front - 9, { r: 5 });
         return true;
+      case 'creche':
+        flat('res');
+        part(l + 6, back + 5, L - 12, D * .38);
+        part(l + 6, back + 5, 13, D * .55, 'annex');
+        deco('tank', 2, front - 14, { r: 5, color: '#fda4af' });       // homokozó
+        deco('tank', 14, front - 11, { r: 3, color: '#7dd3fc' });
+        deco('tree', L / 2 - 6, front - 8, { r: 4 });
+        return true;
+      case 'dayClub':
+        flat('res');
+        part(l + 5, back + 5, L - 10, D * .4);
+        p.ground.push({ u: -8, v: back + D * .4 + 7, w: 16, h: 12, k: 'walk' });   // terasz
+        for (const u of [-4, 4]) deco('tank', u, back + D * .4 + 13, { r: 2, color: '#fef3c7' });
+        trees([[l + 7, front - 8], [L / 2 - 7, front - 8]]);
+        return true;
+      case 'elderHome':
+        flat('res');
+        part(l + 6, back + 6, L - 12, D * .3);
+        part(l + 6, back + 6, 18, D * .6, 'annex');
+        part(L / 2 - 24, back + 6, 18, D * .6, 'annex');
+        p.ground.push({ u: -3, v: back + D * .3 + 6, w: 6, h: D * .6, k: 'walk' });
+        deco('tank', 0, 4, { r: 6, color: '#4fc3f7' });
+        trees([[-14, 8], [14, 8], [l + 8, front - 8], [L / 2 - 8, front - 8]]);
+        return true;
+      case 'socialCentre':
+        flat('walk');
+        part(l + 6, back + 5, L - 12, D * .5);
+        part(-9, back + 3, 18, D * .5 + 6, 'annex');
+        bays(3);
+        return true;
       case 'library':
         flat('walk');
         part(l + 6, back + 5, L - 12, D * .5);

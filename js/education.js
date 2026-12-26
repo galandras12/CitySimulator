@@ -2,12 +2,12 @@
 /* Oktatás: férőhelyek, beiskolázás házanként, iskolázottság és hatása a gazdaságra és a bűnözésre. */
 const Education = (() => {
   const { state } = City;
-  // fajta -> a lakosok ekkora része jár oda, férőhely, legnagyobb távolság (mező), ennyit ad az iskolázottsághoz
+  // fajta -> férőhely, legnagyobb távolság (mező), ennyit ad az iskolázottsághoz
   const LEVELS = {
-    kindergarten: { share: .06, seats: 60, reach: 14, gain: 10 },
-    school: { share: .12, seats: 180, reach: 20, gain: 30 },
-    highSchool: { share: .07, seats: 220, reach: 30, gain: 25 },
-    university: { share: .06, seats: 500, reach: 60, gain: 25 },
+    kindergarten: { seats: 60, reach: 14, gain: 10 },
+    school: { seats: 180, reach: 20, gain: 30 },
+    highSchool: { seats: 220, reach: 30, gain: 25 },
+    university: { seats: 500, reach: 60, gain: 25 },
   };
   const KINDS = Object.keys(LEVELS);
   const BASE = 10, LIBRARY = 10, LIBRARY_REACH = 16;   // iskola nélkül ennyi; könyvtár közelében ennyivel több
@@ -22,10 +22,10 @@ const Education = (() => {
 
   // Egy iskolafajta férőhelyeinek kiosztása: mindenki a legközelebbi, még nem betelt intézménybe jár.
   function enrol(kind) {
-    const { share, reach } = LEVELS[kind], schools = listOf(kind), map = new Map();
+    const { reach } = LEVELS[kind], schools = listOf(kind), map = new Map();
     let wanted = 0;
     for (const home of homes) {
-      const n = City.residentsOf(home.key) * share;
+      const n = People.pupils(home.key, kind);
       wanted += n;
       let best = null, bestD = reach;
       for (const s of schools) {
@@ -90,7 +90,7 @@ const Education = (() => {
 
   /* --- iskolába járás --- */
   const holiday = () => Seasons.month() === 6 || Seasons.month() === 7;   // nyári szünet
-  const schoolOf = p => { const key = places[p.student]?.get(p.home); return key !== undefined && Sim.buildings.has(key) ? key : null; };
+  const schoolOf = p => { const key = places[People.pupil(p.home)]?.get(p.home); return key !== undefined && Sim.buildings.has(key) ? key : null; };
   const attends = p => !holiday() && Sim.minutes >= p.out && Sim.minutes < p.back && schoolOf(p) !== null;
 
   /* --- hatások --- */
