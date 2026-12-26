@@ -50,9 +50,9 @@ const Develop = (() => {
     for (const name of Object.keys(COVER)) out[name] = new Uint8Array(n);
     out.pollution = new Float32Array(n);
     out.holes = new Uint8Array(n);
-    for (const s of state.structures.values()) {
+    for (const [key, s] of state.structures) {
       const cx = s.x + s.w / 2, cy = s.y + s.h / 2;
-      for (const [name, kinds] of Object.entries(COVER)) if (kinds[s.kind]) stamp(out[name], cx, cy, kinds[s.kind], 1, flat);
+      for (const [name, kinds] of Object.entries(COVER)) if (City.linked(key) && kinds[s.kind]) stamp(out[name], cx, cy, kinds[s.kind], 1, flat);
       if (DIRTY[s.kind]) stamp(out.pollution, cx, cy, DIRTY[s.kind][1], DIRTY[s.kind][0], add);
     }
     for (const [key, lot] of state.lots) {

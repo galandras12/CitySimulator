@@ -200,7 +200,7 @@
     setText('statWater', `${fmt(Math.round(u.water.supply))} m³/h`);
     $('powerChip').classList.toggle('bad', u.problems.power > 0);
     $('waterChip').classList.toggle('bad', u.problems.water > 0);
-    const complaints = u.problems.power + u.problems.water + u.problems.trash;
+    const complaints = u.problems.power + u.problems.water + u.problems.trash + City.unlinked().size;
     $('problemChip').hidden = !complaints;
     setText('statProblems', fmt(complaints));
     updateUtilities();
@@ -530,7 +530,7 @@
     setText('utilSocial', People.care().map(c => `${t(c.kind)}: ${n(c.taken)}/${n(c.seats)} (${t('pupils', { n: n(c.wanted) })})`).join(' · '));
     setText('utilCity', !Council.active ? t('councilLocked') : t('councilLine', { r: Council.rules.length, d: Council.districts.length, c: money(Economy.report.expense.council) }));
     setText('utilTrashNote', !trucks.total ? t('needWasteDepot') : !trucks.dumps ? t('needDump') : '');
-    setText('utilProblems', t('problems', { p: u.problems.power, w: u.problems.water, t: u.problems.trash }));
+    setText('utilProblems', t('problems', { p: u.problems.power, w: u.problems.water, t: u.problems.trash, r: City.unlinked().size }));
     const s = Emergency.stats();
     for (const [id, key] of [['utilMedical', 'medical'], ['utilPolice', 'police'], ['utilFire', 'fire'], ['utilDeath', 'death']])
       setText(id, t('unitLine', { f: s[key].free, n: s[key].total, o: s[key].open }));
@@ -815,9 +815,9 @@
         if (change.moved && !change.fresh) g.label = t('densityChange', { n: change.moved, type: t(['suburb', 'normal', 'dense'][density - 1]) });
       }
     } else if (tool.place) {
-      const plan = City.planStructure(tool.id, a);
-      g = { ...plan.spot, icon: EMOJI[tool.id], status: plan.reason ? 'bad' : plan.occupied ? 'warn' : 'ok',
-        label: plan.reason ? t(plan.reason + 'Short') : plan.occupied ? t('wouldDemolish', { n: plan.occupied }) : t(tool.id) };
+      const plan = City.planStructure(tool.id, a, true);
+      g = { ...plan.spot, icon: EMOJI[tool.id], unlinked: plan.unlinked, status: plan.reason ? 'bad' : plan.occupied || plan.unlinked ? 'warn' : 'ok',
+        label: plan.reason ? t(plan.reason + 'Short') : plan.occupied ? t('wouldDemolish', { n: plan.occupied }) : t(plan.unlinked ? 'noRoadYet' : tool.id) };
       if (!plan.reason && City.PLACEMENT[tool.id] === 'shore' && Ports.KINDS.has(tool.id) && tool.id !== 'ferry' && !Ports.reaches(plan.spot)) Object.assign(g, { status: 'warn', label: t('portNoSeaShort') });
     } else {
       const junctions = tool.light ? City.junctions() : null;
@@ -912,17 +912,19 @@
 
   function placeAt(item, c, demolish) {
     let result;
-    if (!build(() => { result = City.placeStructure(item.id, c, demolish); })) return;
+    if (!build(() => { result = City.placeStructure(item.id, c, demolish, true); })) return;
     Report.log('place ' + item.id, `${cellText(c)} ${result === true ? 'ok' : result ? 'occupied' : 'refused'}`);
     // sikeres lerakás után vissza Mozgatás módba, hogy ne rakjon le véletlenül még egyet
     if (result === true) {
       if (tool === item) select(TOOLS.find(x => x.id === 'pan'));
-      if (item.id === 'townHall') hint(t('hallReady'), 6000);
+      const at = City.structureAt(c.x, c.y);
+      if (at !== null && !City.linked(at)) hint(t('placedNoRoad'), 7000);
+      else if (item.id === 'townHall') hint(t('hallReady'), 6000);
       return;
     }
     if (result) askOccupied(result.occupied, false, () => placeAt(item, c, true));
-    else if (City.planStructure(item.id, c).reason === 'tooSteep') hint(t('tooSteep'), 4500);
-    else hint(t({ river: 'needRiver', bank: 'needBank', rail: 'needRail', tram: 'needTram', ...City.NATURAL, shore: state.terrain.includes(City.TERRAIN.WATER) ? 'needShore' : 'needSea' }[City.PLACEMENT[item.id]] || (item.id === 'townHall' && Council.active ? 'haveHall' : 'needRoom')), 3500);
+    else if (City.planStructure(item.id, c, true).reason === 'tooSteep') hint(t('tooSteep'), 4500);
+    else hint(t({ river: 'needRiver', bank: 'needBank', rail: 'needRail', tram: 'needTram', ...City.NATURAL, shore: state.terrain.includes(City.TERRAIN.WATER) ? 'needShore' : 'needSea' }[City.PLACEMENT[item.id]] || (item.id === 'townHall' && [...state.structures.values()].some(s => s.kind === 'townHall') ? 'haveHall' : 'needRoom')), 3500);
   }
 
   /* --- nézet --- */
@@ -1492,6 +1494,7 @@
         : Ports.KINDS.has(b.type) ? portStatus(inspected, b.type)
         : b.type === 'library' ? t('libraryInfo') : b.type === 'metro' ? metroStatus() : b.type === 'tramDepot' ? tramStatus()
         : sight ? t('sightInfo', { draw: Math.round(sight.draw * 100), ticket: money(sight.ticket) }) : '');
+      if (!City.linked(inspected)) setText('insNext', t('noRoadInfo'));
       $('insRename').hidden = !company && !sight;
       return;
     }
@@ -2161,6 +2164,7 @@
         'emergency units free/total': Object.entries(Emergency.stats()).map(([k, v]) => `${k} ${v.free}/${v.total}`).join(', '),
         'power demand / supply kW': `${Math.round(Utility.totals.power.demand)} / ${Math.round(Utility.totals.power.supply)}`,
         'water demand / supply m3/h': `${Math.round(Utility.totals.water.demand)} / ${Math.round(Utility.totals.water.supply)}`,
+        'placed buildings without road': [...City.unlinked()].map(k => state.structures.get(k).kind).join(', ') || 'none',
         'buildings without power / water / trash': Object.values(Utility.totals.problems).join(' / '),
         'bus stops / lines': `${state.stops.size} / ${state.lines.map(l => `${l.stops.length} stops ${l.buses} buses`).join(', ') || 0}`,
         'undo available': City.canUndo(),

@@ -138,7 +138,7 @@ const Emergency = (() => {
 
   /* --- mentőhelikopter (csak a nagy kórházból) --- */
   const helipad = key => { const s = state.structures.get(key); return middle(s); };
-  const freeHeli = () => [...state.structures].find(([k, s]) => s.kind === 'hospitalBig' && !helicopters.some(h => h.base === k));
+  const freeHeli = () => [...state.structures].find(([k, s]) => s.kind === 'hospitalBig' && City.linked(k) && !helicopters.some(h => h.base === k));
 
   function flight(base, legs, done) {
     const [x, y] = legs[0];

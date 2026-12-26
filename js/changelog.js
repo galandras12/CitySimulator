@@ -2,6 +2,19 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '2.3.1',
+    hu: [
+      'Javítva (#9): az épületeket út nélkül is lerakhatod, és utólag kötheted be őket. Az előnézet sárgán jelzi, hogy még nincs út, a nyíl pedig a bejáratot mutatja.',
+      'A bekötetlen épület fölött 🛣️ buborék látszik, és nem működik, amíg utca nem éri. Elég, ha bármelyik oldalához vezetsz utcát: ha az alaprajza engedi, magától az út felé fordul.',
+      'Üres helyre kattintva az épület már nem akar házat bontani, ha út nélkül is elfér.',
+    ],
+    en: [
+      'Fixed (#9): buildings can be placed without a road and connected later. The preview turns yellow when there is no road yet, and an arrow shows the entrance.',
+      'An unconnected building shows a 🛣️ bubble and does not work until a street reaches it. Any side will do: if its layout allows, it turns to face the road by itself.',
+      'Clicking empty ground no longer offers to demolish houses when the building fits there without a road.',
+    ],
+  },
+  {
     version: '2.3',
     hu: [
       'Új Szabadidő fül 22 sport- és szórakozóhellyel: foci-, amerikaifoci-, baseball-, tenisz- és atlétikai pálya, futópálya, görkorcsolya-, BMX- és terepmotorpálya.',

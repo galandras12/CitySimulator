@@ -18,7 +18,7 @@ const Disasters = (() => {
   const num = (v, min, max, fallback) => Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
 
   // [azonosító, jutalom, teljesült-e, víz kell-e hozzá]
-  const structures = kind => [...state.structures.values()].filter(s => s.kind === kind).length;
+  const structures = kind => City.working().filter(s => s.kind === kind).length;
   const MISSIONS = [
     ['mCentre', 8000, () => structures('stormCentre') > 0],
     ['mBattery', 6000, () => structures('battery') >= 2],
@@ -291,7 +291,7 @@ const Disasters = (() => {
     get mask() { return mask; },
     get blackout() { return active?.type === 'blackout' && active.phase === 'hit'; },
     get storm() { return active?.type === 'storm' && active.phase === 'hit'; },
-    backup: () => BATTERY * [...state.structures.values()].filter(s => s.kind === 'battery').length,
+    backup: () => BATTERY * City.working().filter(s => s.kind === 'battery').length,
     dark: b => outages.some(o => Math.hypot(b.lot.x - o.x, b.lot.y - o.y) < o.r),
     // a riasztás szakaszai közül mennyi van hátra (mp)
     left: () => active ? Math.max(0, Math.ceil(active.length - active.t)) : 0,

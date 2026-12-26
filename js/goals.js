@@ -4,7 +4,7 @@ const Goals = (() => {
   const { state } = City;
   // [lakosság, azonosító, jutalom]
   const RANKS = [[0, 'rank0', 0], [100, 'rank1', 10000], [400, 'rank2', 20000], [1500, 'rank3', 40000], [5000, 'rank4', 80000], [20000, 'rank5', 150000]];
-  const structures = () => [...state.structures.values()];
+  const structures = () => City.working();
   const has = (...kinds) => structures().some(s => kinds.includes(s.kind));
   const lots = (test) => { let n = 0; for (const [k, b] of Sim.buildings) if (!b.structure && b.done && test(k, b)) n++; return n; };
 

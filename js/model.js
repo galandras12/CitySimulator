@@ -188,6 +188,7 @@ const City = (() => {
         if (undoStack.length > 60) undoStack.shift();
         redoStack.length = 0;
         result.cost = cost;
+        faceRoads();
       } else {
         restore(pending.snap);
         result = { ok: false, cost };
@@ -716,8 +717,54 @@ const City = (() => {
     const mid = behind.slice((n - 1) >> 1, (n >> 1) + 1);
     return behind.filter(([x, y]) => water(x, y)).length >= Math.ceil(n * .6) && mid.every(([x, y]) => water(x, y) && water(x - fx, y - fy));
   }
+  /* Útkapcsolat: elég, ha az épületet bármelyik oldalán utca éri. A vízerőműnek nem kell út. */
+  function roadCellsAt(s) {
+    const { road } = masks(), out = [], add = (x, y) => { if (inside(x, y) && road[idx(x, y)]) out.push([x, y]); };
+    for (let x = s.x; x < s.x + s.w; x++) { add(x, s.y - 1); add(x, s.y + s.h); }
+    for (let y = s.y; y < s.y + s.h; y++) { add(s.x - 1, y); add(s.x + s.w, y); }
+    return out;
+  }
+  const roadAhead = (s, dir) => {
+    const [fx, fy] = Lots.FRONT[dir], { road } = masks();
+    return Lots.frontCells({ ...s, dir }).filter(([x, y]) => inside(x + fx, y + fy) && road[idx(x + fx, y + fy)]).length;
+  };
+  let loose = new Set(), looseVersion = -1;       // az út nélküli épületek kulcsai
+  function unlinked() {
+    if (looseVersion !== state.version) {
+      looseVersion = state.version;
+      loose = new Set();
+      for (const [key, s] of state.structures) if (PLACEMENT[s.kind] !== 'river' && !roadCellsAt(s).length) loose.add(key);
+    }
+    return loose;
+  }
+  const linked = key => !unlinked().has(key);
+  const working = () => [...state.structures].filter(([key]) => linked(key)).map(([, s]) => s);
+  // Az utólag odavezetett út felé fordul az épület, ha az alaprajza engedi.
+  function faceRoads() {
+    let turned = false;
+    for (const [key, s] of state.structures) {
+      if (['river', 'shore', 'tram'].includes(PLACEMENT[s.kind]) || roadAhead(s, s.dir) || !roadCellsAt(s).length) continue;
+      const dirs = s.w === s.h ? [0, 1, 2, 3] : [s.dir ^ 1];
+      const dir = dirs.reduce((a, d) => roadAhead(s, d) > roadAhead(s, a) ? d : a, s.dir);
+      if (dir !== s.dir) { state.structures.set(key, { ...s, dir }); turned = true; }
+    }
+    if (turned) state.version++;
+  }
+  // A legközelebbi utca iránya, hogy az út nélkül lerakott épület arra nézzen.
+  function towardsRoad(cell) {
+    const { road } = masks();
+    let best = 0, near = Infinity;
+    for (let y = Math.max(0, cell.y - 15); y <= Math.min(H - 1, cell.y + 15); y++)
+      for (let x = Math.max(0, cell.x - 15); x <= Math.min(W - 1, cell.x + 15); x++) {
+        const dx = x - cell.x, dy = y - cell.y, d = dx * dx + dy * dy;
+        if (road[idx(x, y)] && d < near) { near = d; best = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 2 : 3) : dy > 0 ? 0 : 1; }
+      }
+    return best;
+  }
+
   let built = new Map(), builtVersion = -1;
-  function planStructure(kind, cell) {
+  // free: út nélküli helyre is tervezhet (unlinked: még nem éri utca)
+  function planStructure(kind, cell, free = false) {
     const [along, deep] = STRUCTURES[kind], rule = PLACEMENT[kind] || 'road';
     const { road, taken, rail, tram, struct } = masks(), cliff = steep();
     let rocky = false;
@@ -727,7 +774,8 @@ const City = (() => {
       built = new Map();
       for (const l of state.lots.values()) for (const i of Lots.cellsOf(l, W)) built.set(i, l);
     }
-    let best = null, bestCount = Infinity;
+    let best = null, bestCount = Infinity, far = null, farScore = Infinity;
+    const wish = free ? towardsRoad(cell) : 0;
     const single = kind === 'townHall' && [...state.structures.values()].some(s => s.kind === kind);   // városháza csak egy lehet
     for (let dir = 0; !single && dir < (rule === 'river' ? 2 : 4); dir++) {
       const [fx, fy] = Lots.FRONT[dir];
@@ -740,12 +788,16 @@ const City = (() => {
           if (s.x < 0 || s.y < 0 || s.x + w > W || s.y + h > H) continue;
           const cells = Lots.cellsOf(s, W);
           if (!cells.every(i => !taken[i] && !struct[i])) continue;
+          let offRoad = false;
           const wet = cells.filter(i => state.terrain[i] === TERRAIN.WATER).length;
           if (rule === 'river') {
             if (wet < cells.length / 2) continue;
           } else {
             if (rule === 'shore' ? !fitsShore(s, wet, cells.length) : wet) continue;
-            if (!Lots.frontCells(s).every(([x, y]) => inside(x + fx, y + fy) && road[idx(x + fx, y + fy)])) continue;
+            if (!Lots.frontCells(s).every(([x, y]) => inside(x + fx, y + fy) && road[idx(x + fx, y + fy)])) {
+              if (!free || rule === 'tram') continue;
+              offRoad = true;
+            }
             if (rule === 'tram' && !Lots.frontCells(s).every(([x, y]) => tram[idx(x + fx, y + fy)])) continue;
             if (rule === 'rail' && !cells.some(i => [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => inside(i % W + dx, (i / W | 0) + dy) && rail[idx(i % W + dx, (i / W | 0) + dy)]))) continue;
             if (NATURAL[rule] && !Goods.fits(kind, s)) continue;
@@ -754,10 +806,19 @@ const City = (() => {
           // a szabad hely az első; különben az, amelyik a legkevesebb épületet érinti
           if (cells.some(i => cliff[i])) { rocky = true; continue; }
           const count = new Set(cells.map(i => built.get(i)).filter(Boolean)).size;
+          if (offRoad) {
+            if (count) continue;
+            // a már utcát érő, majd a kattintáshoz középre eső, az utca felé néző hely az első
+            const score = Math.hypot(ox - (w - 1) / 2, oy - (h - 1) / 2) + (dir === wish ? 0 : 3) - (roadCellsAt(s).length ? 20 : 0) - (roadAhead(s, dir) ? 5 : 0);
+            if (score < farScore) { far = s; farScore = score; }
+            continue;
+          }
           if (count < bestCount) { best = s; bestCount = count; }
         }
     }
     const reason = single ? 'haveHall' : rocky && !best ? 'tooSteep' : NATURAL[rule] ? NATURAL[rule] : rule === 'river' ? 'needRiver' : rule === 'bank' ? 'needBank' : rule === 'rail' ? 'needRail' : rule === 'tram' ? 'needTram' : rule === 'shore' ? (hasWater() ? 'needShore' : 'needSea') : 'needRoom';
+    // üres mezőre kattintva inkább út nélkül áll meg, mint hogy házat bontson
+    if (far && (!best || (bestCount && !built.has(idx(cell.x, cell.y))))) return { spot: far, occupied: 0, reason: null, unlinked: !roadCellsAt(far).length };
     if (best) return { spot: best, occupied: bestCount, reason: null };
     // nem fér el: a kattintott mező köré rajzolt, piros körvonalhoz
     const x = Math.max(0, Math.min(W - along, cell.x - (along >> 1))), y = Math.max(0, Math.min(H - deep, cell.y - (deep >> 1)));
@@ -765,8 +826,8 @@ const City = (() => {
   }
 
   // Ha csak meglévő épület helyén férne el, { occupied: n } a válasz; demolish esetén lebontja.
-  function placeStructure(kind, cell, demolish = false) {
-    const { spot, occupied, reason } = planStructure(kind, cell);
+  function placeStructure(kind, cell, demolish = false, free = false) {
+    const { spot, occupied, reason } = planStructure(kind, cell, free);
     if (reason) return false;
     if (occupied && !demolish) return { occupied };
     for (const i of Lots.cellsOf(spot, W)) state.zones.delete(i);
@@ -1149,7 +1210,7 @@ const City = (() => {
   return {
     get W() { return W; }, get H() { return H; }, SIZES, CELL, METERS_PER_CELL, DIRS, ROADS, ROAD_KEYS, ZONES, TERRAIN, state,
     inside, idx, edgeKey, line, addPath, addZone, zoneChange, densityOf, levelOf, levelCap, DENSITY, NATURAL, residentsOf, capacityOf, jobsOf, nearWater, lotsOn, areaCells, pathCells, zoneInfo, planStructure, structureMask: () => masks().struct, edgeBetween, erase, hash, derived,
-    STRUCTURES, PLACEMENT, COMPANIES, SIGHTS, wet, structureAt, placeStructure, toggleLight, roundaboutSpot, toggleRoundabout, allows, armsAt, setOneway, widthOf, setLane, rebuild, rebuildable, takes, edgesOf, overpassSpot, toggleOverpass, interchangeSpot, toggleInterchange, rampCells, calmShare, eraseTunnel, addTramStop, junctions, addStop, addLine, changeLine,
+    STRUCTURES, PLACEMENT, COMPANIES, SIGHTS, wet, structureAt, placeStructure, linked, unlinked, working, roadCellsAt, toggleLight, roundaboutSpot, toggleRoundabout, allows, armsAt, setOneway, widthOf, setLane, rebuild, rebuildable, takes, edgesOf, overpassSpot, toggleOverpass, interchangeSpot, toggleInterchange, rampCells, calmShare, eraseTunnel, addTramStop, junctions, addStop, addLine, changeLine,
     begin, commit, cancel, undo, redo, nodesOf,
     canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0,
     reset, serialize, saveText, load, hasWater, climb, sculptStart, sculpt, MAX_HEIGHT, steep,

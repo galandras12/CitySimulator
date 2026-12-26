@@ -28,7 +28,7 @@ const Council = (() => {
     if (hallAt !== state.version) {
       hallAt = state.version;
       hallKey = null;
-      for (const [key, s] of state.structures) if (s.kind === 'townHall') hallKey = key;
+      for (const [key, s] of state.structures) if (s.kind === 'townHall' && City.linked(key)) hallKey = key;
     }
     return hallKey;
   }

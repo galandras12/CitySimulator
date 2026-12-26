@@ -154,7 +154,7 @@ const Economy = (() => {
       else if (b.done || b.begun) coming += City.residentsOf(key);
     }
     let ownJobs = 0, ownIncome = 0, tickets = 0;
-    for (const s of state.structures.values()) {
+    for (const s of City.working()) {
       const company = City.COMPANIES[s.kind];
       if (company) { ownJobs += company.jobs; ownIncome += company.income; }
       tickets += (City.SIGHTS[s.kind]?.ticket || 0) * (Leisure.KINDS[s.kind] ? Leisure.season(s.kind) : 1);   // a strand télen nem hoz bevételt

@@ -56,7 +56,7 @@ const Utility = (() => {
     const t = empty();
     const waterSum = { pumps: 0, towers: 0, treatment: 0 };
     for (const [key, s] of state.structures) {
-      if (Disasters.flooded(key)) continue;
+      if (Disasters.flooded(key) || !City.linked(key)) continue;
       const kw = output(s.kind) * (s.kind === 'wind' ? 1 + .08 * state.height[key] : 1);   // a magaslaton erősebb a szél
       if (s.kind in POWER) {
         t.power.supply += kw;

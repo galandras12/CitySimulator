@@ -298,9 +298,19 @@ const Sim = (() => {
     const b = buildings.get(i);
     let node = null;
     if (b) {
-      const [fx, fy] = Lots.FRONT[b.lot.dir];
-      const x = Math.floor((b.mouth[0] + fx * 2) / CELL), y = Math.floor((b.mouth[1] + fy * 2) / CELL);
-      if (inside(x, y) && graph.has(idx(x, y))) node = idx(x, y);
+      const [fx, fy] = Lots.FRONT[b.lot.dir], door = b.door || b.mouth;
+      const x = Math.floor((door[0] + fx * 2) / CELL), y = Math.floor((door[1] + fy * 2) / CELL);
+      if (inside(x, y) && graph.has(idx(x, y))) { node = idx(x, y); b.mouth = door; }
+      else if (b.structure) {
+        // más ponton éri az utca: a kapuhoz legközelebbi érintkezésnél lehet be- és kihajtani
+        const l = b.lot, away = ([p, q]) => Math.hypot((p + .5) * CELL - door[0], (q + .5) * CELL - door[1]);
+        const [cell] = City.roadCellsAt(l).filter(([p, q]) => graph.has(idx(p, q))).sort((a, c) => away(a) - away(c));
+        if (cell) {
+          node = idx(...cell);
+          b.door = door;
+          b.mouth = [Math.max(l.x * CELL, Math.min((l.x + l.w) * CELL, (cell[0] + .5) * CELL)), Math.max(l.y * CELL, Math.min((l.y + l.h) * CELL, (cell[1] + .5) * CELL))];
+        }
+      }
     }
     access.set(i, node);
     return node;
@@ -1056,7 +1066,7 @@ const Sim = (() => {
   // A látványosságok több látogatót vonzanak.
   function attraction() {
     let draw = 1;
-    for (const s of City.state.structures.values()) {
+    for (const s of City.working()) {
       const sight = City.SIGHTS[s.kind];
       if (sight && Leisure.season(s.kind) !== 0) draw += sight.draw * (sight.ticket ? Council.appeal('sights') : 1);
     }

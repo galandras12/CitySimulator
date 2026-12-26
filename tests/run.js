@@ -186,6 +186,34 @@ const TESTS = {
     assert.deepStrictEqual(r, { piers: [true, true], boats: 1, went: true, at: 'shop', there: true, carried: true, trouble: [null, null] });
     return errors;
   },
+  async 'út nélkül: az épület lerakható, jelzi a hiányt, és utólag bármelyik oldalról beköthető'(b) {
+    const { p, errors } = await open(b);
+    const r = await p.evaluate(() => {
+      const cx = City.W / 2 | 0, cy = City.H / 2 | 0, do_ = fn => { City.begin(); const v = fn(); City.commit(); Sim.sync(); return v; };
+      City.state.terrain.fill(0);
+      const out = { strict: City.placeStructure('clinic', { x: cx, y: cy + 20 }), sides: [] };
+      for (const kind of ['gas', 'school', 'fireBig', 'parkMedium']) for (let side = 0; side < 4; side++) {
+        const y = cy + 25, before = City.state.structures.size;
+        const ok = do_(() => City.placeStructure(kind, { x: cx, y }, false, true)), key = City.structureAt(cx, y), s = City.state.structures.get(key);
+        const cut = !City.linked(key) && Sim.accessNode(key) === null;
+        const mx = s.x + (s.w >> 1), my = s.y + (s.h >> 1);
+        const [a, z] = [[[mx, s.y + s.h + 6], [mx, my]], [[mx, s.y - 6], [mx, my]], [[s.x + s.w + 6, my], [mx, my]], [[s.x - 6, my], [mx, my]]][side].map(([x, y]) => ({ x, y }));
+        do_(() => City.addPath(City.line(a, z), 'side'));
+        const joined = City.linked(key) && Sim.accessNode(key) !== null;
+        City.undo(); Sim.sync();
+        const back = !City.linked(key);
+        City.undo(); Sim.sync();
+        out.sides.push(ok === true && cut && joined && back && City.state.structures.size === before);
+      }
+      do_(() => City.placeStructure('gas', { x: cx, y: cy + 25 }, false, true));
+      const run = () => { for (let i = 0; i < 30; i++) Sim.update(.1); return Utility.totals.power.supply; };
+      const dead = run(), s = City.state.structures.get(City.structureAt(cx, cy + 25));
+      do_(() => City.addPath(City.line({ x: s.x - 4, y: s.y - 1 }, { x: s.x + 8, y: s.y - 1 }), 'side'));
+      return { ...out, sides: out.sides.every(Boolean), dead, live: run() };
+    });
+    assert.deepStrictEqual(r, { strict: false, sides: true, dead: 0, live: 2000 });
+    return errors;
+  },
   async 'szabadidő: a lakók eljárnak a pályákra, a strand télen zárva van'(b) {
     const { p, errors } = await open(b);
     await town(p);
@@ -231,6 +259,8 @@ const TESTS = {
       Sim.sync();
       const seen = new Set();
       for (let i = 0; i < 9600; i++) { Sim.update(.1); if (i % 5 === 0) for (const m of Sim.movers) if (m.label) seen.add(m.label[1]); }
+      // a feladott küldemény az elosztóban gyűlik, amíg kamion nem jön érte
+      for (let i = 0; i < 20000 && !Post.stats().sent; i++) Sim.update(.1);
       const s = Post.stats(), text = () => JSON.stringify(City.serialize().post), a = text(), stock = JSON.parse(a).stores.every(e => e[1] >= 0 && e[2] >= 0);
       City.load(JSON.parse(City.saveText())); Sim.reset();
       return { built, before, stock, many: s.delivered > 40, sent: s.sent > 0, late: s.late <= s.served * .1, income: Economy.report.income.post > 0,

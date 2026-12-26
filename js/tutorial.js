@@ -4,7 +4,7 @@ const Tutorial = (() => {
   const { state } = City;
   const KEY = 'citysimulator-tutorial';
   const $ = id => document.getElementById(id);
-  const has = (...kinds) => [...state.structures.values()].some(s => kinds.includes(s.kind));
+  const has = (...kinds) => City.working().some(s => kinds.includes(s.kind));
   const zones = type => [...state.lots.values()].filter(l => l.type === type).length;
   const own = () => [...state.roads.keys()].filter(k => !state.fixed.has(k)).length;
 

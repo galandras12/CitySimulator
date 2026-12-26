@@ -502,12 +502,14 @@ const Renderer = (() => {
   }
 
   // Panaszbuborék az áram, víz vagy szemétszállítás nélkül maradt épületek fölött.
-  const PROBLEM = { power: '⚡', water: '💧', trash: '🗑️', fire: '🔥', patient: '🚑', mild: '🤒', crime: '🚨', death: '⚰️', flood: '🌊' };
+  const PROBLEM = { power: '⚡', water: '💧', trash: '🗑️', fire: '🔥', patient: '🚑', mild: '🤒', crime: '🚨', death: '⚰️', flood: '🌊', road: '🛣️' };
   function bubbles(ctx, z, x0, y0, x1, y1) {
     ctx.font = '9px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const loose = City.unlinked();
     for (const [key, b] of Sim.buildings) {
-      const problems = b.alert ? [b.alert.type, ...b.problems || []] : b.problems;
+      const own = b.structure && loose.has(key) ? ['road', ...b.problems || []] : b.problems;
+      const problems = b.alert ? [b.alert.type, ...own || []] : own;
       if (!problems) continue;
       const l = b.lot;
       if (l.x > x1 || l.y > y1 || l.x + l.w < x0 || l.y + l.h < y0) continue;
@@ -2357,6 +2359,11 @@ const Renderer = (() => {
     ctx.fillStyle = `rgba(${color},.25)`; ctx.fillRect(x, y, w, h);
     ctx.strokeStyle = `rgb(${color})`; ctx.lineWidth = 3 / z;
     ctx.setLineDash([8 / z, 5 / z]); ctx.strokeRect(x, y, w, h); ctx.setLineDash([]);
+    if (p.unlinked) {                                      // nyíl mutatja, merre néz a bejárat
+      const [fx, fy] = Lots.FRONT[p.dir], cx = x + w / 2 + fx * w / 2, cy = y + h / 2 + fy * h / 2, r = Math.max(8, 9 / z);
+      ctx.beginPath(); ctx.moveTo(cx + fx * r * 1.3, cy + fy * r * 1.3); ctx.lineTo(cx + fy * r, cy + fx * r); ctx.lineTo(cx - fy * r, cy - fx * r); ctx.closePath();
+      ctx.fillStyle = `rgb(${color})`; ctx.fill();
+    }
     ctx.save();
     ctx.translate(x + w / 2, y + h / 2);
     ctx.scale(1 / z, 1 / z);
