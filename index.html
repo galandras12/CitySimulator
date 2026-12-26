@@ -12,6 +12,7 @@
   <canvas id="map" aria-label="Várostérkép"></canvas>
 
   <div id="info" class="card">
+    <button id="infoToggle" class="fold"></button>
     <div id="brand"><i></i>CitySimulator <span id="versionBadge"></span></div>
     <input id="cityName" maxlength="40" data-i18n-aria="cityName" autocomplete="off" spellcheck="false">
     <div id="stats">
@@ -43,6 +44,7 @@
       <button id="date" data-i18n-title="skipSeason"></button>
       <span id="weather"></span>
     </div>
+    <button id="disasterBar" hidden></button>
   </div>
 
   <div id="menuWrap">
@@ -62,6 +64,7 @@
       <button data-action="goods">🏭 <span data-i18n="goodsTitle"></span></button>
       <button data-action="budget">💰 <span data-i18n="budget"></span></button>
       <button id="creativeButton" data-action="creative">🎨 <span data-i18n="creative"></span>: <b id="creativeState"></b></button>
+      <button data-action="extreme">🌪️ <span data-i18n="extreme"></span>: <b id="extremeState"></b></button>
       <button data-action="goals">🏆 <span data-i18n="goals"></span></button>
       <button data-action="tutorial">🎓 <span data-i18n="tutorial"></span></button>
       <button data-action="sound">🔊 <span data-i18n="sound"></span>: <b id="soundState"></b></button>
@@ -171,6 +174,8 @@
   </div>
 
   <nav id="dock" class="card" data-i18n-aria="toolbar">
+    <button id="dockToggle" class="fold"></button>
+    <button id="dockTool"></button>
     <div id="tabs" role="tablist"></div>
     <div id="subtabs" hidden></div>
     <div id="toolbar"><div id="fixedTools"></div><div id="tools"></div></div>
@@ -199,9 +204,15 @@
         <label><input type="radio" name="terrain" value="river" checked> <span data-i18n="river"></span></label>
         <label><input type="radio" name="terrain" value="flat"> <span data-i18n="flat"></span></label>
       </fieldset>
+      <fieldset><legend data-i18n="relief"></legend>
+        <label><input type="radio" name="relief" value="flat"> <span data-i18n="reliefFlat"></span></label>
+        <label><input type="radio" name="relief" value="hills" checked> <span data-i18n="hills"></span></label>
+        <label><input type="radio" name="relief" value="mountains"> <span data-i18n="mountains"></span></label>
+      </fieldset>
       <p class="note" data-i18n="streetLang"></p>
       <label class="check"><input type="checkbox" name="tutorial"> <span data-i18n="tutNew"></span></label>
       <label class="check"><input type="checkbox" name="creative"> <span data-i18n="creativeNew"></span></label>
+      <label class="check"><input type="checkbox" name="extreme"> <span data-i18n="extremeNew"></span></label>
       <menu>
         <button id="newCancel" value="cancel" formnovalidate data-i18n="cancel"></button>
         <button value="ok" class="primary" data-i18n="start"></button>
@@ -237,6 +248,23 @@
         </table>
         <p id="pplWhy"></p>
         <p class="note" data-i18n="ageNote"></p>
+      </div>
+      <menu><button value="ok" class="primary" data-i18n="ok"></button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="extremeDialog" aria-labelledby="extremeTitle">
+    <form method="dialog">
+      <h2 id="extremeTitle">🌪️ <span data-i18n="extreme"></span></h2>
+      <div class="councilBody" tabindex="0">
+        <label class="ownTax"><input type="checkbox" id="extremeOn"> <span data-i18n="extremeSwitch"></span></label>
+        <p id="extremeNext"></p>
+        <button type="button" id="extremeNow" data-i18n="extremeNow"></button>
+        <h3 data-i18n="missions"></h3>
+        <ul id="missionList" class="rows"></ul>
+        <h3 id="disasterLogTitle" data-i18n="disasterLog"></h3>
+        <ul id="disasterLog" class="rows"></ul>
+        <p class="note" data-i18n="extremeTips"></p>
       </div>
       <menu><button value="ok" class="primary" data-i18n="ok"></button></menu>
     </form>
@@ -423,6 +451,7 @@
   <script src="js/people.js"></script>
   <script src="js/ports.js"></script>
   <script src="js/goods.js"></script>
+  <script src="js/disasters.js"></script>
   <script src="js/goals.js"></script>
   <script src="js/sound.js"></script>
   <script src="js/tutorial.js"></script>

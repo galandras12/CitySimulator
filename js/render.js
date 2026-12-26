@@ -349,6 +349,7 @@ const Renderer = (() => {
     airportSmall: ['#0369a1', '✈'], airport: ['#0369a1', '✈'], port: ['#0e7490', '⚓'], cargoPort: ['#0e7490', '⚓'],
     creche: ['#db2777', '👶'], dayClub: ['#b45309', '☕'], elderHome: ['#0d9488', '👵'], socialCentre: ['#0d9488', '🤝'],
     townHall: ['#1e3a8a', '⚖'],
+    stormCentre: ['#b91c1c', '📡'], floodPump: ['#0369a1', '🌊'], battery: ['#0f766e', '🔋'],
     farm: ['#a16207', '🌾'], forestry: ['#15803d', '🌲'], mine: ['#57534e', '⛏'], foodPlant: ['#c2410c', '🥫'], sawmill: ['#92400e', '🪵'], steelworks: ['#475569', '🔩'], furnitureFactory: ['#9a3412', '🪑'], machineFactory: ['#334155', '⚙'], warehouse: ['#1d4ed8', '📦'],
     trainStation: ['#37474f', '🚉'], cargoTerminal: ['#5d4037', '📦'],
     bakery: ['#c77700', '🥐'], cafe: ['#795548', '☕'], market: ['#1a73e8', '🛒'], fuel: ['#d32f2f', '⛽'], hotel: ['#6a1b9a', '🏨'], office: ['#455a64', '🏢'],
@@ -359,7 +360,7 @@ const Renderer = (() => {
   };
   const circle = (ctx, x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
 
-  const LOOKS = { farm: 'fire', forestry: 'com', mine: 'ind', foodPlant: 'com', sawmill: 'com', steelworks: 'ind', furnitureFactory: 'depot', machineFactory: 'ind', warehouse: 'depot', townHall: 'station', creche: 'com', dayClub: 'res', elderHome: 'station', socialCentre: 'depot', airportSmall: 'depot', airport: 'station', port: 'station', cargoPort: 'ind', tramDepot: 'ind', metro: 'station', kindergarten: 'com', highSchool: 'station', library: 'com', trainStation: 'station', cargoTerminal: 'ind', bakery: 'com', cafe: 'com', market: 'com', fuel: 'com', hotel: 'depot', office: 'depot',
+  const LOOKS = { stormCentre: 'station', floodPump: 'station', battery: 'depot', farm: 'fire', forestry: 'com', mine: 'ind', foodPlant: 'com', sawmill: 'com', steelworks: 'ind', furnitureFactory: 'depot', machineFactory: 'ind', warehouse: 'depot', townHall: 'station', creche: 'com', dayClub: 'res', elderHome: 'station', socialCentre: 'depot', airportSmall: 'depot', airport: 'station', port: 'station', cargoPort: 'ind', tramDepot: 'ind', metro: 'station', kindergarten: 'com', highSchool: 'station', library: 'com', trainStation: 'station', cargoTerminal: 'ind', bakery: 'com', cafe: 'com', market: 'com', fuel: 'com', hotel: 'depot', office: 'depot',
     playground: 'res', fountain: 'station', museum: 'station', church: 'res', stadium: 'depot', zoo: 'res', solar: 'depot', wind: 'station', gas: 'ind', coal: 'ind', nuclear: 'depot', hydro: 'ind', pumpGround: 'station', pumpRiver: 'station',
     tower: 'station', treatment: 'station', wasteDepot: 'ind', landfill: 'ind', recycling: 'station', garage: 'depot', underground: 'depot',
     parkSmall: 'depot', parkMedium: 'depot', parkLarge: 'depot', clinic: 'station', hospitalSmall: 'station', hospitalBig: 'station',
@@ -483,7 +484,7 @@ const Renderer = (() => {
   }
 
   // Panaszbuborék az áram, víz vagy szemétszállítás nélkül maradt épületek fölött.
-  const PROBLEM = { power: '⚡', water: '💧', trash: '🗑️', fire: '🔥', patient: '🚑', mild: '🤒', crime: '🚨', death: '⚰️' };
+  const PROBLEM = { power: '⚡', water: '💧', trash: '🗑️', fire: '🔥', patient: '🚑', mild: '🤒', crime: '🚨', death: '⚰️', flood: '🌊' };
   function bubbles(ctx, z, x0, y0, x1, y1) {
     ctx.font = '9px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -527,7 +528,7 @@ const Renderer = (() => {
   /* --- térhatású épületek ---
      A tető a magasság arányában feljebb tolódik, alatta látszik a déli homlokzat az ablakokkal. */
   const HEIGHTS = { res: [6, 11, 17], com: [7, 12, 18], ind: [8, 10, 13] };
-  const TALL = { farm: 8, forestry: 6, mine: 9, foodPlant: 9, sawmill: 7, steelworks: 13, furnitureFactory: 9, machineFactory: 11, warehouse: 9, townHall: 13, creche: 6, dayClub: 6, elderHome: 11, socialCentre: 8, airportSmall: 7, airport: 12, port: 8, cargoPort: 9, tramDepot: 8, metro: 6, kindergarten: 6, highSchool: 11, library: 9, garage: 14, underground: 4, office: 18, hotel: 14, church: 12, stadium: 9, museum: 9, hospitalSmall: 11, hospitalBig: 15, policeBig: 11, policeSmall: 8,
+  const TALL = { stormCentre: 11, floodPump: 7, battery: 5, farm: 8, forestry: 6, mine: 9, foodPlant: 9, sawmill: 7, steelworks: 13, furnitureFactory: 9, machineFactory: 11, warehouse: 9, townHall: 13, creche: 6, dayClub: 6, elderHome: 11, socialCentre: 8, airportSmall: 7, airport: 12, port: 8, cargoPort: 9, tramDepot: 8, metro: 6, kindergarten: 6, highSchool: 11, library: 9, garage: 14, underground: 4, office: 18, hotel: 14, church: 12, stadium: 9, museum: 9, hospitalSmall: 11, hospitalBig: 15, policeBig: 11, policeSmall: 8,
     fireBig: 11, university: 11, school: 9, nuclear: 12, coal: 12, gas: 10, trainStation: 9, bakery: 6, cafe: 6, fuel: 5, zoo: 5 };
   const WALLS = {
     res: [['#f6ead6', '#f3dcc3', '#ece8e1', '#f8e2cd', '#dfe9ea', '#f2e3a9'], ['#cf9775', '#dfbd95', '#b9c6cc', '#d9a99a'], ['#7ea9c9', '#8cb7b2', '#a2aecb']],
@@ -738,6 +739,7 @@ const Renderer = (() => {
 
   function overlay(ctx, layer, x0, y0, x1, y1, z) {
     if (layer === 'district' || wards) { districts(ctx, x0, y0, x1, y1, z); return; }
+    if (aid) layer = aid;
     if (resources) layer = 'resources';                // termelő épület lerakásakor magától látszik
     if (!layer || layer === 'metro') return;
     const g = Develop.fields();
@@ -769,6 +771,8 @@ const Renderer = (() => {
         return v > 8 ? `rgba(${rgb},${(.12 + v / 100 * .5).toFixed(2)})` : null;
       });
     }
+    else if (layer === 'height') cells(i => state.terrain[i] === TERRAIN.WATER ? null : ['rgba(134,197,94,.35)', 'rgba(190,205,90,.5)', 'rgba(234,200,80,.55)', 'rgba(240,170,70,.6)', 'rgba(230,135,60,.65)', 'rgba(205,100,55,.65)', 'rgba(170,75,55,.7)', 'rgba(130,60,60,.7)', 'rgba(95,55,75,.75)'][state.height[i]]);
+    else if (layer === 'flood') cells(i => [null, 'rgba(147,197,253,.55)', 'rgba(59,130,246,.55)', 'rgba(30,64,175,.6)'][Disasters.risk(i)]);
     else if (layer === 'value') cells(i => scale(Develop.value(i, 'res') / 80));
     else if (layer === 'pollution') cells(i => g.pollution[i] > .5 ? `rgba(120,72,20,${Math.min(.75, g.pollution[i] / 30)})` : null);
     else if (layer === 'education') lots((k, b) => b.type === 'res' && b.occupied ? scale(Education.of(k) / 90) : null);
@@ -1164,7 +1168,9 @@ const Renderer = (() => {
   // Terep "marching squares" eljárással: a mezőközepek alapján egyenes és 45°-os partvonal.
   function terrain(ctx, kind, color, x0, y0, x1, y1, border = .6, inner = 0) {
     const found = terrainMask(kind, inner);
-    if (!found) return;
+    if (found) shape(ctx, found, color, x0, y0, x1, y1, border);
+  }
+  function shape(ctx, found, color, x0, y0, x1, y1, border = .6) {
     const { mask, S } = found, W = City.W, H = City.H;
     const X = x => Math.min(W, Math.max(0, x + .5)) * CELL, Y = y => Math.min(H, Math.max(0, y + .5)) * CELL;
     ctx.fillStyle = ctx.strokeStyle = color;
@@ -1195,6 +1201,110 @@ const Renderer = (() => {
     ctx.fill();
     ctx.lineJoin = 'round';
     ctx.lineWidth = border; // a szomszédos sokszögek közti hajszálrés eltüntetése
+    ctx.stroke();
+  }
+
+  /* --- domborzat: árnyékolás és szintvonalak --- */
+  const HILL_TINT = [[205, 220, 170], [214, 214, 160], [222, 204, 150], [212, 184, 134], [196, 162, 120], [178, 148, 120], [172, 160, 148], [205, 203, 200], [246, 247, 249]];
+  let hills = null, hillsRev = -1, hilly = false;
+  function relief() {
+    if (hillsRev === state.heightRev) return hilly ? hills : null;
+    hillsRev = state.heightRev;
+    const W = City.W, H = City.H, src = state.height;
+    hilly = src.some(v => v);
+    if (!hilly) return null;
+    // simított magasság, hogy a lépcsők lejtőnek látszódjanak
+    let soft = Float32Array.from(src);
+    for (let pass = 0; pass < 2; pass++) {
+     const from = soft;
+     soft = new Float32Array(W * H);
+     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let sum = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++)
+        sum += from[Math.min(H - 1, Math.max(0, y + dy)) * W + Math.min(W - 1, Math.max(0, x + dx))] * (dx || dy ? 1 : 2);
+      soft[y * W + x] = sum / 10;
+     }
+    }
+    const k = W * H > 60000 ? 2 : 4, w = W * k, h = H * k, field = new Float32Array(w * h);
+    for (let py = 0; py < h; py++) {
+      const v = Math.min(H - 1, Math.max(0, (py + .5) / k - .5)), y = Math.min(H - 2, v | 0), fy = v - y;
+      for (let px = 0; px < w; px++) {
+        const u = Math.min(W - 1, Math.max(0, (px + .5) / k - .5)), x = Math.min(W - 2, u | 0), fx = u - x, i = y * W + x;
+        field[py * w + px] = (soft[i] * (1 - fx) + soft[i + 1] * fx) * (1 - fy) + (soft[i + W] * (1 - fx) + soft[i + W + 1] * fx) * fy;
+      }
+    }
+    hills = surface(hills, w, h);
+    const q = hills.getContext('2d'), image = q.createImageData(w, h), d = image.data;
+    for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+      const i = py * w + px, v = field[i];
+      const gx = field[py * w + Math.min(w - 1, px + 1)] - field[py * w + Math.max(0, px - 1)], gy = field[Math.min(h - 1, py + 1) * w + px] - field[Math.max(0, py - 1) * w + px];
+      if (v < .02 && !gx && !gy) continue;
+      const s = Math.max(-.42, Math.min(.42, (gx + gy) * k * .16));      // északnyugati fény
+      const n = Math.min(7, v | 0), f = v - n, base = Math.min(.8, v * .45), a = Math.abs(s), white = s > 0 ? 255 : 30, alpha = base + (1 - base) * a;
+      for (let c = 0; c < 3; c++) {
+        const tint = HILL_TINT[n][c] * (1 - f) + HILL_TINT[n + 1][c] * f;
+        d[i * 4 + c] = (tint * base * (1 - a) + white * a) / (base * (1 - a) + a);
+      }
+      d[i * 4 + 3] = alpha * 255;
+    }
+    q.putImageData(image, 0, 0);
+    return hills;
+  }
+  function drawRelief(ctx) {
+    const image = relief();
+    if (!image) return;
+    ctx.globalAlpha = 1 - .72 * darkNow;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(image, 0, 0, City.W * CELL, City.H * CELL);
+    ctx.globalAlpha = 1;
+  }
+  function contours(ctx, x0, y0, x1, y1, z) {
+    if (!relief()) return;
+    const W = City.W, src = state.height;
+    ctx.strokeStyle = darkNow > .5 ? 'rgba(190,175,140,.22)' : 'rgba(120,84,40,.34)';
+    ctx.lineWidth = Math.max(.8, 1 / z); ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let y = Math.max(0, y0 - 1); y <= Math.min(City.H - 2, y1); y++) for (let x = Math.max(0, x0 - 1); x <= Math.min(W - 2, x1); x++) {
+      const i = y * W + x, v = [src[i], src[i + 1], src[i + W + 1], src[i + W]];
+      if (v[0] === v[1] && v[1] === v[2] && v[2] === v[3]) continue;
+      for (let level = Math.min(...v) + 1; level <= Math.max(...v); level++) {
+        const cut = [];
+        for (let e = 0; e < 4; e++) {
+          const a = v[e], b = v[(e + 1) % 4];
+          if (a >= level === b >= level) continue;
+          const f = (level - .5 - a) / (b - a), [ax, ay] = [[0, 0], [1, 0], [1, 1], [0, 1]][e], [bx, by] = [[1, 0], [1, 1], [0, 1], [0, 0]][e];
+          cut.push([(x + .5 + ax + (bx - ax) * f) * CELL, (y + .5 + ay + (by - ay) * f) * CELL]);
+        }
+        for (let n = 0; n + 1 < cut.length; n += 2) { ctx.moveTo(...cut[n]); ctx.lineTo(...cut[n + 1]); }
+      }
+    }
+    ctx.stroke();
+  }
+  // Gátak: a szomszédos mezőket összekötő töltés.
+  function levees(ctx) {
+    if (!state.levees.size) return;
+    const path = new Path2D(), W = City.W;
+    for (const i of state.levees) {
+      const x = i % W, y = i / W | 0, cx = (x + .5) * CELL, cy = (y + .5) * CELL;
+      path.moveTo(cx, cy); path.lineTo(cx + .01, cy);
+      for (const [dx, dy] of DIRS) if (inside(x + dx, y + dy) && state.levees.has(i + dx + dy * W)) { path.moveTo(cx, cy); path.lineTo(cx + dx * CELL, cy + dy * CELL); }
+    }
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (const [w, color] of darkNow > .5 ? [[17, '#2b2a22'], [13, '#4b4636'], [5, '#777058']] : [[17, 'rgba(60,45,20,.35)'], [13, '#8a9a5b'], [5, '#d9c9a0']]) { ctx.lineWidth = w; ctx.strokeStyle = color; ctx.stroke(path); }
+  }
+  // Árvíz: áttetsző, hullámzó vízfelület a házak körül.
+  function flood(ctx, x0, y0, x1, y1) {
+    const found = Disasters.mask;
+    if (!found) return;
+    shape(ctx, found, darkNow > .5 ? 'rgba(40,90,140,.5)' : 'rgba(74,134,186,.5)', x0, y0, x1, y1, .01);
+    ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 1; ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = idx(x, y);
+      if (!found.mask[(y + 1) * found.S + x + 1] || hash(i, 230) > .3) continue;
+      const cx = (x + .2) * CELL + Math.sin(Sim.now * 1.3 + i) * 5, cy = (y + hash(i, 231)) * CELL;
+      ctx.moveTo(cx, cy); ctx.quadraticCurveTo(cx + 4, cy - 3, cx + 8, cy); ctx.quadraticCurveTo(cx + 12, cy + 3, cx + 16, cy);
+    }
     ctx.stroke();
   }
 
@@ -1245,6 +1355,7 @@ const Renderer = (() => {
     }
     const seam = Math.max(.6, 1.2 / z);      // kizoomolva is fedje el a sorok közti réseket
     terrain(ctx, TERRAIN.PARK, C.park, x0, y0, x1, y1, seam);
+    drawRelief(ctx);
     terrain(ctx, TERRAIN.WATER, C.sand, x0, y0, x1, y1, 9);
     terrain(ctx, TERRAIN.WATER, C.water, x0, y0, x1, y1, seam);
     terrain(ctx, TERRAIN.WATER, C.deep, x0, y0, x1, y1, seam, 1);
@@ -1268,6 +1379,8 @@ const Renderer = (() => {
         x += n;
       }
 
+    if (z > .45) contours(ctx, x0, y0, x1, y1, z);
+    levees(ctx);
     const { roads, paths, lanes: strips } = runs(), list = visible([x0, y0, x1, y1]);
     stroke(ctx, paths, 7, C.pathEdge);
     stroke(ctx, paths, 5, C.path);
@@ -1471,6 +1584,7 @@ const Renderer = (() => {
         living(ctx, b, z > .7, dark);
       }
     if (z > .5) barriers(ctx);
+    flood(ctx, x0, y0, x1, y1);
     if (followed) routeLine(ctx, followed);
     overlay(ctx, layer, x0, y0, x1, y1, z);
     fires(ctx);
@@ -2149,9 +2263,11 @@ const Renderer = (() => {
     ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(150,205,245,.45)'; ctx.stroke(ice);
   }
 
+  const calmSky = matchMedia('(prefers-reduced-motion: reduce)').matches;   // villanás nélkül
   // Lehulló hó, eső, levelek, szirmok és köd a képernyő koordinátáiban.
   function sky(ctx, width, height, dark) {
-    const t = performance.now() / 1000, w = Seasons.weather, season = Seasons.season();
+    const t = performance.now() / 1000, w = Seasons.weather, season = Seasons.season(), gale = Disasters.storm;
+    if (gale) rect(ctx, 0, 0, width, height, 'rgba(25,32,52,.28)');
     const drift = (n, salt, speed, sway) => [
       ((hash(n, salt) * width + Math.sin(t + n) * sway + t * speed * .25) % (width + 20)) - 10,
       ((hash(n, salt + 1) * height + t * speed * (.8 + hash(n, salt + 2) * .5)) % (height + 20)) - 10,
@@ -2160,12 +2276,12 @@ const Renderer = (() => {
       ctx.strokeStyle = dark > .5 ? 'rgba(160,190,230,.35)' : 'rgba(70,110,170,.35)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      for (let n = 0; n < (w === 'storm' ? 260 : 150); n++) {
+      for (let n = 0; n < (gale ? 420 : w === 'storm' ? 260 : 150); n++) {
         const [x, y] = drift(n, 140, 620, 0);
-        ctx.moveTo(x, y); ctx.lineTo(x - 3, y - 11);
+        ctx.moveTo(x, y); ctx.lineTo(x - (gale ? 12 : 3), y - 11);
       }
       ctx.stroke();
-      if (w === 'storm' && t % 7 < .12) rect(ctx, 0, 0, width, height, 'rgba(255,255,255,.3)');
+      if (w === 'storm' && !calmSky && t % (gale ? 4.5 : 7) < .12) rect(ctx, 0, 0, width, height, 'rgba(255,255,255,.3)');
     } else if (w === 'snow') {
       for (let n = 0; n < 170; n++) circle(ctx, ...drift(n, 150, 45, 14), 1 + hash(n, 153) * 1.6, 'rgba(255,255,255,.9)');
     } else if (w === 'fog') rect(ctx, 0, 0, width, height, dark > .5 ? 'rgba(90,100,120,.32)' : 'rgba(225,230,236,.38)');
@@ -2234,8 +2350,9 @@ const Renderer = (() => {
     ctx.restore();
   }
 
+  let aid = null;                      // domborzateszközökhöz: magasság vagy árvízveszély
   let resources = false;               // farm, erdészet, bánya lerakásakor a természeti kincsek látszanak
   let wards = false;                   // kerület-eszköz: a kerületek mindig látszanak
   let layer = null, deep = false;      // deep: metróépítés közben is a felszín alatti nézet látszik
-  return { draw, sees, set wards(v) { wards = v; }, set resources(v) { resources = v; }, set deep(v) { deep = v; }, get deep() { return deep || layer === 'metro'; }, vehicle: drawVehicle, set effects(v) { effects = v; }, invalidate() { base.version = -1; }, get layer() { return layer; }, set layer(v) { layer = v; } };
+  return { draw, sees, set aid(v) { aid = v; }, set wards(v) { wards = v; }, set resources(v) { resources = v; }, set deep(v) { deep = v; }, get deep() { return deep || layer === 'metro'; }, vehicle: drawVehicle, set effects(v) { effects = v; }, invalidate() { base.version = -1; }, get layer() { return layer; }, set layer(v) { layer = v; } };
 })();

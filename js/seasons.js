@@ -73,6 +73,8 @@ const Seasons = (() => {
     f -= .4 * snowOn(key);
     if (!salt(key) && ice()) f -= .2;
     if (state.potholes.has(key)) f -= .35;
+    f -= .08 * Math.min(3, City.climb(key));
+    if (Disasters.wetRoad(key)) return .25;
     return Math.max(.3, f);
   }
   const accidentRisk = () => (1 - .5 * City.calmShare()) * (1 + 2 * state.snow + (ice() ? 2.5 : 0) + (weather === 'rain' || weather === 'storm' ? .8 : 0) +

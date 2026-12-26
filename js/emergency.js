@@ -253,12 +253,17 @@ const Emergency = (() => {
   }
 
   function destroy(inc) {
-    const l = inc.b.lot;
     resolve(inc);
+    raze(inc.key, inc.b);
+  }
+  // Az épület megsemmisül: rom marad a helyén, a zóna is megszűnik.
+  function raze(key, b) {
+    const l = b.lot;
     ruins.push({ x: l.x, y: l.y, w: l.w, h: l.h, until: Sim.now + 120 });
     for (const i of Lots.cellsOf(l, City.W)) state.zones.delete(i);
-    state.lots.delete(inc.key);
+    state.lots.delete(key);
     state.version++;
+    Disasters.lose();
   }
 
   function burn(inc, dt) {
@@ -383,7 +388,8 @@ const Emergency = (() => {
   Sim.extensions.push({ sync, update, reset });
 
   return {
-    BASES, GRAVES, crash, mourn,
+    BASES, GRAVES, crash, mourn, raze,
+    ignite: (key, b) => { if (!b.alert) ignite(key, b); }, alarm: (key, b) => { if (!b.alert) raise('crime', key, b); },
     get helicopters() { return helicopters; },
     get ruins() { return ruins; },
     get incidents() { return incidents; },

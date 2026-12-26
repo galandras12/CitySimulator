@@ -396,6 +396,22 @@ const Lots = (() => {
         bays(2);
         dock();
         return true;
+      case 'stormCentre':
+        flat('yard');
+        part(l + 6, back + 6, L * .6, D * .5);
+        part(L / 2 - 26, back + 6, 18, 18, 'annex');
+        deco('chimney', L / 2 - 17, back + 15, { r: 4 });       // rádiótorony
+        deco('tree', l + 9, front - 9, { r: 5 });
+        bays(4);
+        return true;
+      case 'floodPump':
+        part(l + 6, back + 6, L * .5, D * .5);
+        for (const u of [L / 2 - 14, L / 2 - 14]) deco('tank', u, back + 16, { r: 9, color: '#0284c7' });
+        return true;
+      case 'battery':
+        flat('yard');
+        for (let n = 0; n < 4; n++) deco('box', l + 8 + n * 15, back + 8, { w: 11, h: D * .5, color: n % 2 ? '#0f766e' : '#14b8a6' });
+        return true;
       case 'bakery':
       case 'cafe':
         part(l + 5, back + 6, L - 10, D * .5);

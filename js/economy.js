@@ -22,7 +22,7 @@ const Economy = (() => {
     garden: [3000, 40], school: [16000, 450], university: [60000, 1500],
     kindergarten: [7000, 180], highSchool: [26000, 700], library: [9000, 160], tramDepot: [22000, 400], metro: [45000, 550],
     creche: [8000, 200], dayClub: [6000, 140], elderHome: [28000, 650], socialCentre: [14000, 300],
-    townHall: [30000, 500],
+    townHall: [30000, 500], stormCentre: [24000, 420], floodPump: [12000, 160], battery: [15000, 140],
     farm: [14000, 140], forestry: [10000, 120], mine: [18000, 220], foodPlant: [16000, 260], sawmill: [14000, 240], steelworks: [28000, 380],
     furnitureFactory: [22000, 320], machineFactory: [45000, 600], warehouse: [9000, 120],
     airportSmall: [90000, 1900], airport: [260000, 5600], port: [60000, 1000], cargoPort: [95000, 1700],
@@ -58,10 +58,16 @@ const Economy = (() => {
   const RAIL = [300, 20];          // sín: építés, havi fenntartás
   const LANE = { busLanes: [120, 1.5], bikeways: [80, 1] };
   const TRAM = [250, 7], TUNNEL = [1200, 22], TRAM_STOP = 400;
-  const span = key => City.wet(key) ? 5 : 1;   // a híd ötször drágább
+  const SCULPT = 60, WATERWORK = 300, LEVEE = [250, .5];   // tereprendezés szintenként, vízfelület mezőnként, gát: építés, fenntartás
+  const span = key => City.wet(key) ? 5 : 1 + .5 * City.climb(key);   // a híd ötször drágább, a kaptató szintenként másfélszeres
   // Mennyibe került, ami a korábbi állapot (before) óta épült?
   function price(before) {
     let cost = 0;
+    for (let i = 0; i < state.height.length; i++) {
+      if (state.terrain[i] !== before.terrain[i]) cost += WATERWORK;
+      else if (state.height[i] !== before.height[i]) cost += SCULPT * Math.abs(state.height[i] - before.height[i]);
+    }
+    for (const i of state.levees) if (!before.levees.has(i)) cost += LEVEE[0];
     for (const [key, type] of state.roads) {
       const old = before.roads.get(key);
       if (old !== type) cost += Math.max(0, ROAD[type][0] - (old ? ROAD[old][0] : 0)) * span(key);
@@ -88,6 +94,7 @@ const Economy = (() => {
   };
   function roadPrice(points, type) {
     let cost = 0;
+    if (type === 'levee') return LEVEE[0] * points.filter(([x, y]) => { const i = City.idx(x, y); return !state.levees.has(i) && state.terrain[i] !== City.TERRAIN.WATER && City.structureAt(x, y) === null; }).length;
     for (let n = 1; n < points.length; n++) {
       const key = City.edgeBetween(...points[n - 1], ...points[n]);
       if (type === 'walk') cost += state.paths.has(key) ? 0 : ROAD.walk[0] * span(key);
@@ -183,7 +190,7 @@ const Economy = (() => {
     for (const key of state.trams) roads += TRAM[1] * span(key);
     for (const kind of ['busLanes', 'bikeways']) for (const key of state[kind]) roads += LANE[kind][1] * span(key);
     roads += state.tunnels.size * TUNNEL[1] + state.tramStops.size * 12 + state.roundabouts.size * 30 + state.overpasses.size * 60;
-    roads += state.paths.size * ROAD.walk[1] + state.lights.size * 20 + state.stops.size * 10;
+    roads += state.levees.size * LEVEE[1] + state.paths.size * ROAD.walk[1] + state.lights.size * 20 + state.stops.size * 10;
     for (const s of state.structures.values()) buildings += BUILD[s.kind][1];
     const expense = { roads, buildings, city: Math.max(0, population - FREE_CITIZENS) * PER_CITIZEN, buses: state.lines.reduce((n, l) => n + l.buses, 0) * BUS, interest: e.loan * INTEREST, council: Council.cost(total, wards), imports: Goods.imports() };
     const sum = o => Object.values(o).reduce((a, v) => a + v, 0);

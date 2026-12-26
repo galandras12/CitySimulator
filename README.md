@@ -21,6 +21,9 @@ Nincs build lépés és külső függőség.
 - **Városvezetés:** városháza, 9 rendelet, kerületek saját adóval és helyi rendeletekkel, jegyárak
 - **Villamos** (utakon futó pálya, megállók, kocsiszín) és **metró** (állomások, alagutak, felszín alatti nézet)
 - **Repülőtér** (kis és nemzetközi) le- és felszálló gépekkel, **kikötő** (személy- és teherkikötő) a folyón közlekedő hajókkal
+- **Domborzat:** sík, dombos vagy hegyvidéki térkép, tereprendezés, vízfelületek ásása és feltöltése
+- **Extrém mód** (választható): árvíz, vihar, áramszünet, gátak és más védművek, küldetések csillagokkal
+- **Összecsukható** adatkártya és eszköztár kis kijelzőkhöz
 - **Íves utak**, **útátépítés** egy húzással, **buszsáv** és **kerékpárút**
 - **Körforgalom** elsőbbségadással, **egyirányú utak**, **felüljárók** (út és vasút fölött)
 - **Termelési láncok:** farm, erdészet, bánya, feldolgozó üzemek, raktár; természeti kincsek, import és kivitel

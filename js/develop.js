@@ -83,7 +83,7 @@ const Develop = (() => {
   // Telekérték 0..100 egy mezőn.
   function value(i, type) {
     const g = fields();
-    let v = 12 * (g.police[i] + g.fire[i] + g.health[i]) + 14 * g.school[i] + 6 * g.highSchool[i] + 10 * g.university[i] + 25 * g.green[i] + 8 * g.rail[i] + 10 * g.culture[i] + (nearWater(i) ? 10 : 0);
+    let v = 12 * (g.police[i] + g.fire[i] + g.health[i]) + 14 * g.school[i] + 6 * g.highSchool[i] + 10 * g.university[i] + 25 * g.green[i] + 8 * g.rail[i] + 10 * g.culture[i] + (nearWater(i) ? 10 : 0) + Math.min(8, 2 * state.height[i]);   // a domboldal kilátása
     if (type !== 'ind') v -= g.pollution[i];
     return Math.round(Math.max(0, Math.min(100, v)));
   }
@@ -93,7 +93,7 @@ const Develop = (() => {
     const g = fields(), i = centre(b.lot), type = b.type;
     const list = [['fBase', 50]];
     const push = (name, v) => v && list.push([name, Math.round(v)]);
-    for (const p of b.problems || []) push({ power: 'fNoPower', water: 'fNoWater', trash: 'fTrash' }[p], -10);
+    for (const p of b.problems || []) push({ power: 'fNoPower', water: 'fNoWater', trash: 'fTrash', flood: 'fFlood' }[p], -10);
     push('orderGroup', 8 * g.police[i]);
     push('disasterGroup', 8 * g.fire[i]);
     push('healthGroup', 8 * g.health[i]);

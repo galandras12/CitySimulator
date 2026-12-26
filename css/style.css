@@ -439,3 +439,48 @@ body.night #districtNameRow input { background: #1a212c; border-color: #3a4556; 
 #goodsDialog th { color: var(--muted); font-weight: 500; }
 #goodsDialog td:first-child { text-align: left; }
 #goodsMoney { font-size: 14px; }
+
+/* ===== 2.0: extrém mód, összecsukható kártya és eszköztár ===== */
+.fold { position: absolute; width: 28px; height: 28px; border-radius: 50%; background: var(--line); color: var(--muted); line-height: 1; }
+.fold::before { content: ''; display: block; width: 8px; height: 8px; margin: 0 auto; border: solid currentColor; border-width: 2px 0 0 2px; transform: translateY(2px) rotate(45deg); }
+#infoToggle { top: 6px; right: 6px; }
+#infoToggle[aria-expanded="false"]::before, #dockToggle[aria-expanded="true"]::before { transform: translateY(-2px) rotate(225deg); }
+#brand, #cityName { padding-right: 30px; }
+#dockToggle { top: 5px; right: 8px; z-index: 1; }
+#tabs { margin-right: 36px; }
+#dockTool { display: none; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; background: var(--grad); color: #fff; font-size: 12px; font-weight: 600; white-space: nowrap; }
+#dockTool .art { display: flex; align-items: center; height: 26px; font-size: 18px; }
+#dockTool svg { width: 20px; height: 20px; }
+#dockTool canvas { width: 34px; height: 22px; }
+
+body.minidock, body.minidock.services { --toolbar-h: 52px; }
+body.minidock #tabs, body.minidock #subtabs, body.minidock #tools, body.minidock #utilPanel, body.minidock #fixedTools .tool span:last-child { display: none; }
+body.minidock #dock { width: auto; flex-direction: row; align-items: center; padding: 6px 44px 6px 6px; }
+body.minidock #dockTool { display: flex; order: 2; height: 36px; }
+body.minidock #dockToggle { top: 11px; }
+body.minidock #fixedTools .tool { flex-basis: 42px; }
+body.minidock #toolbar { height: 38px; flex: none; }
+
+body.miniinfo #info { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; padding: 6px 40px 6px 8px; }
+body.miniinfo #brand, body.miniinfo #cityName, body.miniinfo #calendar, body.miniinfo #statDemand, body.miniinfo #statRank, body.miniinfo #statHappy,
+body.miniinfo #dayNight, body.miniinfo #speed, body.miniinfo #stats > :not(#statPeople):not(#problemChip) { display: none; }
+body.miniinfo #clock, body.miniinfo #money { margin: 0; }
+body.miniinfo #infoToggle { top: 50%; margin-top: -14px; }
+
+#disasterBar { display: block; width: 100%; margin-top: 6px; padding: 6px 10px; border-radius: 12px; background: #b45309; color: #fff; font-size: 12px; font-weight: 700; text-align: left; }
+#disasterBar[hidden] { display: none; }
+#disasterBar[data-phase="hit"] { background: #b91c1c; }
+#disasterBar[data-phase="recover"] { background: #0f766e; }
+body.miniinfo #disasterBar { margin: 0; }
+.rows { list-style: none; margin: 4px 0; padding: 0; font-size: 13px; }
+.rows li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; margin: 0; }
+.rows li.done { color: #188038; }
+body.night .rows li.done { color: #6ee7a0; }
+.rows small { white-space: nowrap; color: var(--muted); }
+#extremeDialog h3 { margin: 12px 0 4px; font-size: 14px; }
+#extremeNow { padding: 8px 16px; border-radius: 999px; background: var(--line); font-weight: 600; }
+#extremeNow:disabled { opacity: .5; }
+@media (pointer: coarse) { .fold { width: 34px; height: 34px; } #dockToggle { top: 2px; } body.minidock #dockToggle { top: 9px; } #infoToggle { top: 4px; right: 4px; } body.miniinfo #infoToggle { margin-top: -17px; } #extremeNow { min-height: 40px; } }
+/* sok mező esetén az új játék ablaka görgethető */
+#newDialog { max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; }
+@media (min-width: 420px) { #newDialog fieldset { display: flex; flex-wrap: wrap; gap: 0 16px; } }

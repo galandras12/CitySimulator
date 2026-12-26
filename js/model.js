@@ -43,6 +43,7 @@ const City = (() => {
     creche: [2, 2], dayClub: [2, 2], elderHome: [4, 3], socialCentre: [3, 2],
     townHall: [4, 3],
     farm: [6, 5], forestry: [4, 4], mine: [4, 4], foodPlant: [4, 3], sawmill: [4, 3], steelworks: [5, 4], furnitureFactory: [4, 3], machineFactory: [5, 4], warehouse: [4, 3],
+    stormCentre: [4, 3], floodPump: [3, 2], battery: [3, 2],
   };
   // Saját céges épületek: munkahely, havi bevétel (teli állománynál), üzlet-e
   const COMPANIES = {
@@ -85,6 +86,10 @@ const City = (() => {
     terrain: new Uint8Array(W * H),
     zones: new Map(),   // mezőindex -> zónatípus
     density: new Map(), // zónamező -> sűrűség (1 vagy 3); ami hiányzik, az normál
+    height: new Uint8Array(W * H), // mező -> magassági szint 0..MAX_HEIGHT
+    heightRev: 0,       // a domborzat változásait számolja (a rajzolás gyorsítótárához)
+    levees: new Set(),  // mező: árvízvédelmi gát
+    extreme: null,      // extrém mód állása (disasters.js)
     seed: 0,            // a természeti kincsek térképének magja
     goods: null,        // termelési láncok (goods.js)
     roads: new Map(),   // élkulcs -> úttípus
@@ -132,9 +137,11 @@ const City = (() => {
   let pending = null;
 
   const copyLines = lines => lines.map(l => ({ stops: [...l.stops], buses: l.buses }));
-  const snapshot = () => ({ structures: new Map(state.structures), stops: new Set(state.stops), lights: new Set(state.lights), lines: copyLines(state.lines), wards: state.wards.slice(), districts: [...Council.districts], terrain: state.terrain.slice(), lots: new Map(state.lots), zones: new Map(state.zones), density: new Map(state.density), roads: new Map(state.roads), paths: new Set(state.paths), rails: new Set(state.rails), trams: new Set(state.trams), tramStops: new Set(state.tramStops), tunnels: new Set(state.tunnels), roundabouts: new Set(state.roundabouts), busLanes: new Set(state.busLanes), bikeways: new Set(state.bikeways), oneway: new Map(state.oneway), overpasses: new Map(state.overpasses) });
+  const snapshot = () => ({ structures: new Map(state.structures), stops: new Set(state.stops), lights: new Set(state.lights), lines: copyLines(state.lines), wards: state.wards.slice(), districts: [...Council.districts], terrain: state.terrain.slice(), height: state.height.slice(), levees: new Set(state.levees), lots: new Map(state.lots), zones: new Map(state.zones), density: new Map(state.density), roads: new Map(state.roads), paths: new Set(state.paths), rails: new Set(state.rails), trams: new Set(state.trams), tramStops: new Set(state.tramStops), tunnels: new Set(state.tunnels), roundabouts: new Set(state.roundabouts), busLanes: new Set(state.busLanes), bikeways: new Set(state.bikeways), oneway: new Map(state.oneway), overpasses: new Map(state.overpasses) });
   function restore(s) {
     state.terrain = s.terrain.slice();
+    if (state.height.length !== s.height.length || state.height.some((v, i) => v !== s.height[i])) { state.height = s.height.slice(); state.heightRev++; }
+    state.levees = new Set(s.levees);
     state.zones = new Map(s.zones);
     state.density = new Map(s.density);
     state.lots = new Map(s.lots);
@@ -217,7 +224,67 @@ const City = (() => {
     return state.terrain[i] === TERRAIN.WATER || state.terrain[i + dx + dy * W] === TERRAIN.WATER;
   }
 
+  /* --- domborzat --- */
+  const MAX_HEIGHT = 8;
+  // Szintkülönbség egy él két vége között: a meredek út drágább és lassabb.
+  const climb = key => { const i = key >> 2, [dx, dy] = DIRS[key & 3]; return Math.abs(state.height[i] - state.height[i + dx + dy * W]); };
+  // Meredek mező: valamelyik szomszédja legalább két szinttel más; ide nem épülhet ház.
+  function steepAt(i) {
+    const h = state.height, x = i % W, y = i / W | 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++)
+      if (inside(x + dx, y + dy) && Math.abs(h[idx(x + dx, y + dy)] - h[i]) > 1) return true;
+    return false;
+  }
+  let steepCache = null, steepRev = -1;
+  function steep() {
+    if (steepRev === state.heightRev && steepCache.length === W * H) return steepCache;
+    steepCache = new Uint8Array(W * H);
+    if (state.height.some(v => v > 1)) for (let i = 0; i < W * H; i++) if (steepAt(i)) steepCache[i] = 1;
+    steepRev = state.heightRev;
+    return steepCache;
+  }
+  // Egy ecsetvonás: minden érintett mező egyszer változik. A beépített mezők érintetlenek maradnak.
+  let stroke = null;
+  function sculptStart(mode, x, y) {
+    const blocked = occupiedCells();
+    for (const i of state.zones.keys()) blocked.add(i);
+    stroke = { mode, blocked, seen: new Set(), target: state.height[idx(x, y)] };
+  }
+  function sculpt(cx, cy) {
+    if (!stroke) return;
+    const { mode, blocked, seen, target } = stroke, r = mode === 'dig' || mode === 'fill' ? 1 : 2;
+    let changed = false;
+    for (let y = cy - r; y <= cy + r; y++) for (let x = cx - r; x <= cx + r; x++) {
+      if (!inside(x, y) || Math.hypot(x - cx, y - cy) > r + .3) continue;
+      const i = idx(x, y), water = state.terrain[i] === TERRAIN.WATER;
+      if (seen.has(i) || blocked.has(i)) continue;
+      seen.add(i);
+      const old = state.height[i];
+      if (mode === 'dig') { if (water) continue; state.terrain[i] = TERRAIN.WATER; state.height[i] = 0; }
+      else if (mode === 'fill') { if (!water) continue; state.terrain[i] = TERRAIN.LAND; }
+      else {
+        if (water) continue;
+        const h = mode === 'raise' ? Math.min(MAX_HEIGHT, old + 1) : mode === 'lower' ? Math.max(0, old - 1) : target;
+        if (h === old) continue;
+        state.height[i] = h;
+      }
+      changed = true;
+    }
+    if (changed) { state.version++; state.heightRev++; }
+  }
+  // Gát mezősora; utcán is átvezethető (kapu), épületen és vízen nem.
+  function addLevee(points) {
+    for (const [x, y] of points) {
+      const i = idx(x, y);
+      if (state.levees.has(i) || state.terrain[i] === TERRAIN.WATER || structureAt(x, y) !== null) continue;
+      state.levees.add(i);
+      state.zones.delete(i);
+      state.version++;
+    }
+  }
+
   function addPath(points, type) {
+    if (type === 'levee') { addLevee(points); return; }
     for (let i = 1; i < points.length; i++) {
       const [ax, ay] = points[i - 1], [bx, by] = points[i];
       const key = edgeBetween(ax, ay, bx, by);
@@ -375,33 +442,34 @@ const City = (() => {
   const pathCells = points => new Set(points.map(([x, y]) => idx(x, y)));
   // Zóna előnézete: hány mező használható, és van-e a közelükben utca.
   function zoneInfo(a, b) {
-    const used = nodesOf(state.roads.keys());
-    for (const i of nodesOf(state.paths)) used.add(i); for (const i of nodesOf(state.rails)) used.add(i);
-    for (const s of state.structures.values()) for (const i of Lots.cellsOf(s, W)) used.add(i);
+    const used = occupiedCells(), cliff = steep();
     const roadCells = nodesOf(state.roads.keys(), k => state.roads.get(k) !== 'highway');
-    let usable = 0, nearRoad = false;
+    let usable = 0, nearRoad = false, rocky = 0;
     for (const i of areaCells(a, b)) {
       if (used.has(i) || state.terrain[i] === TERRAIN.WATER) continue;
+      if (cliff[i]) { rocky++; continue; }
       usable++;
       const x = i % W, y = (i / W) | 0;
       for (const [dx, dy] of Lots.FRONT)
         for (let n = 1; n <= 2 && !nearRoad; n++)
           if (inside(x + dx * n, y + dy * n) && roadCells.has(idx(x + dx * n, y + dy * n))) nearRoad = true;
     }
-    return { usable, nearRoad };
+    return { usable, nearRoad, rocky };
   }
 
   function occupiedCells() {
     const used = nodesOf(state.roads.keys());
     for (const i of nodesOf(state.paths)) used.add(i); for (const i of nodesOf(state.rails)) used.add(i);
     for (const s of state.structures.values()) for (const i of Lots.cellsOf(s, W)) used.add(i);
+    for (const i of state.levees) used.add(i);
     return used;
   }
   // Mi változna a zóna kijelölésekor? Új mezők száma, átsorolt sűrűségű mezők száma és az ár.
   function zoneChange(a, b, type, density = 2) {
-    const used = occupiedCells(), out = { fresh: 0, moved: 0, cost: 0 };
+    const used = occupiedCells(), cliff = steep(), out = { fresh: 0, moved: 0, cost: 0 };
     for (const i of areaCells(a, b)) {
       if (used.has(i) || state.terrain[i] === TERRAIN.WATER) continue;
+      if (cliff[i] && !state.zones.has(i)) continue;
       if (state.zones.get(i) !== type) out.fresh++;
       else if (densityOf(i) !== density) out.moved++;
       else continue;
@@ -413,11 +481,11 @@ const City = (() => {
   // skip: ezeket a mezőket (a meglévő épületeket) érintetlenül hagyja
   // density: az azonos típusú, már kijelölt területnek csak a sűrűségét írja át, az épületek maradnak
   function addZone(a, b, type, skip, density = 2) {
-    const used = occupiedCells();
+    const used = occupiedCells(), cliff = steep();
     for (let y = Math.min(a.y, b.y); y <= Math.max(a.y, b.y); y++) {
       for (let x = Math.min(a.x, b.x); x <= Math.max(a.x, b.x); x++) {
         const i = idx(x, y);
-        if (skip?.has(i) || used.has(i) || state.terrain[i] === TERRAIN.WATER || (state.zones.get(i) === type && densityOf(i) === density)) continue;
+        if (skip?.has(i) || used.has(i) || (cliff[i] && !state.zones.has(i)) || state.terrain[i] === TERRAIN.WATER || (state.zones.get(i) === type && densityOf(i) === density)) continue;
         state.zones.set(i, type);
         if (density === 2) state.density.delete(i); else state.density.set(i, density);
         state.version++;
@@ -431,6 +499,7 @@ const City = (() => {
     if (structure !== null) { state.structures.delete(structure); changed = true; }
     if (state.stops.delete(idx(x, y))) changed = true;
     if (state.tramStops.delete(idx(x, y))) changed = true;
+    if (state.levees.delete(idx(x, y))) changed = true;
     for (let d = 0; d < 4; d++) {
       const [dx, dy] = DIRS[d];
       for (const [ox, oy] of [[x, y], [x - dx, y - dy]]) {
@@ -556,6 +625,7 @@ const City = (() => {
     paint(state.paths, taken);
     paint(state.rails, taken, rail);
     paint(state.trams, tram);
+    for (const i of state.levees) taken[i] = 1;
     // road: az a (száraz) mező, amelyre épület nézhet; autópálya nem
     for (const [key, type] of state.roads) if (type !== 'highway') paint([key], road);
     for (let i = 0; i < n; i++) if (road[i] && state.terrain[i] === TERRAIN.WATER) road[i] = 0;
@@ -582,7 +652,8 @@ const City = (() => {
   let built = new Map(), builtVersion = -1;
   function planStructure(kind, cell) {
     const [along, deep] = STRUCTURES[kind], rule = PLACEMENT[kind] || 'road';
-    const { road, taken, rail, tram, struct } = masks();
+    const { road, taken, rail, tram, struct } = masks(), cliff = steep();
+    let rocky = false;
     derived();
     if (builtVersion !== state.version) {
       builtVersion = state.version;
@@ -614,11 +685,12 @@ const City = (() => {
             if (rule === 'bank' && hasWater() && !cells.some(i => nearWater(i % W, (i / W) | 0, 3))) continue;
           }
           // a szabad hely az első; különben az, amelyik a legkevesebb épületet érinti
+          if (cells.some(i => cliff[i])) { rocky = true; continue; }
           const count = new Set(cells.map(i => built.get(i)).filter(Boolean)).size;
           if (count < bestCount) { best = s; bestCount = count; }
         }
     }
-    const reason = single ? 'haveHall' : NATURAL[rule] ? NATURAL[rule] : rule === 'river' ? 'needRiver' : rule === 'bank' ? 'needBank' : rule === 'rail' ? 'needRail' : rule === 'tram' ? 'needTram' : rule === 'shore' ? (hasWater() ? 'needShore' : 'needSea') : 'needRoom';
+    const reason = single ? 'haveHall' : rocky && !best ? 'tooSteep' : NATURAL[rule] ? NATURAL[rule] : rule === 'river' ? 'needRiver' : rule === 'bank' ? 'needBank' : rule === 'rail' ? 'needRail' : rule === 'tram' ? 'needTram' : rule === 'shore' ? (hasWater() ? 'needShore' : 'needSea') : 'needRoom';
     if (best) return { spot: best, occupied: bestCount, reason: null };
     // nem fér el: a kattintott mező köré rajzolt, piros körvonalhoz
     const x = Math.max(0, Math.min(W - along, cell.x - (along >> 1))), y = Math.max(0, Math.min(H - deep, cell.y - (deep >> 1)));
@@ -710,13 +782,16 @@ const City = (() => {
   }
 
   /* --- új játék, mentés, betöltés --- */
-  function reset(name, kind, size = 'medium', streetLang = 'hu') {
+  function reset(name, kind, size = 'medium', streetLang = 'hu', relief = 'flat') {
     [W, H] = SIZES[size] || SIZES.medium;
     state.name = name || '';
     state.streetLang = streetLang;
     Streets.restore([]);
     state.time = 390;
     state.terrain = new Uint8Array(W * H);
+    state.height = new Uint8Array(W * H);
+    state.levees = new Set();
+    state.extreme = null;
     state.density = new Map();
     state.seed = 1 + Math.floor(Math.random() * 1e6);
     state.goods = null;
@@ -749,8 +824,45 @@ const City = (() => {
     state.entry = null;
     if (kind === 'river') generateTerrain(Math.random() * 1000);
     if (name) state.entry = generateEntry();  // a névtelen háttértérképre nem kell
+    if (relief !== 'flat') generateRelief(relief, 1 + Math.random() * 1e6 | 0);
+    state.heightRev++;
     undoStack.length = redoStack.length = 0;
     state.version++;
+  }
+
+  // Dombok vagy hegyek több rétegű zajból. A vízpart és a bevezető út környéke lapos marad.
+  function generateRelief(kind, seed) {
+    const n = W * H, height = state.height, high = kind === 'mountains';
+    const smooth = t => t * t * (3 - 2 * t);
+    const noise = (x, y, size, salt) => {
+      const gx = Math.floor(x / size), gy = Math.floor(y / size), fx = smooth(x / size - gx), fy = smooth(y / size - gy);
+      const at = (a, b) => hash((gy + b) * 4099 + gx + a, seed + salt);
+      return (at(0, 0) * (1 - fx) + at(1, 0) * fx) * (1 - fy) + (at(0, 1) * (1 - fx) + at(1, 1) * fx) * fy;
+    };
+    const far = new Int16Array(n).fill(-1);
+    let front = [];
+    for (let i = 0; i < n; i++) if (state.terrain[i] === TERRAIN.WATER) { far[i] = 0; front.push(i); }
+    for (const i of nodesOf(state.roads.keys())) if (far[i]) { far[i] = 0; front.push(i); }
+    for (let d = 1; front.length; d++) {
+      const next = [];
+      for (const i of front) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const x = i % W + dx, y = (i / W | 0) + dy;
+        if (inside(x, y) && far[idx(x, y)] < 0) { far[idx(x, y)] = d; next.push(idx(x, y)); }
+      }
+      front = next;
+    }
+    const values = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = i % W, y = i / W | 0;
+      values[i] = .62 * noise(x, y, high ? 34 : 28, 1) + .28 * noise(x, y, 14, 2) + .1 * noise(x, y, 6, 3);
+    }
+    // a küszöböt a térkép saját eloszlásához igazítjuk, így mindig marad elég sík terület
+    const sorted = Float32Array.from(values).sort(), low = sorted[Math.floor(n * (high ? .42 : .38))], top = sorted[Math.floor(n * .985)];
+    const levels = high ? MAX_HEIGHT : 3;
+    for (let i = 0; i < n; i++) {
+      const v = Math.max(0, Math.min(1, (values[i] - low) / (top - low))), cap = far[i] < 0 ? levels : Math.max(0, Math.floor((far[i] - 5) / 2));
+      height[i] = Math.min(cap, Math.round((high ? v ** 1.25 : v) * levels));
+    }
   }
 
   function generateTerrain(seed) {
@@ -777,6 +889,7 @@ const City = (() => {
     return {
       width: W, height: H,
       terrain: rle(state.terrain),
+      relief: state.height.some(v => v) ? rle(state.height) : undefined, levees: state.levees.size ? [...state.levees] : undefined,
       zones: [...state.zones].map(([i, t]) => [i, ZONE_KEYS.indexOf(t)]),
       density: [...state.density].filter(([i]) => state.zones.has(i)), seed: state.seed,
       lots: [...state.lots.values()].map(l => [l.x, l.y, l.w, l.h, l.dir]),
@@ -805,7 +918,7 @@ const City = (() => {
       levels: [...state.levels].filter(([k]) => state.lots.has(k)),
       people: People.save(), vital: state.vital || undefined,
       vacant: [...Sim.buildings].filter(([, b]) => b.type === 'res' && b.done && !b.occupied).map(([k]) => k),
-      goals: state.goals ? [...state.goals] : undefined, goods: Goods.save(),
+      goals: state.goals ? [...state.goals] : undefined, goods: Goods.save(), extreme: Disasters.save(),
     };
   }
 
@@ -893,6 +1006,14 @@ const City = (() => {
       if (!Array.isArray(run) || !Number.isInteger(run[0]) || run[0] < 0 || run[0] > 250 || !Number.isInteger(run[1]) || run[1] < 1 || pos + run[1] > total) fail('errData');
       wards.fill(run[0], pos, pos += run[1]);
     }
+    // 2.0 előtti mentésekben nincs domborzat: a térkép sík
+    const height = new Uint8Array(total);
+    pos = 0;
+    for (const run of list(data.relief)) {
+      if (!Array.isArray(run) || !Number.isInteger(run[0]) || run[0] < 0 || run[0] > MAX_HEIGHT || !Number.isInteger(run[1]) || run[1] < 1 || pos + run[1] > total) fail('errData');
+      height.fill(run[0], pos, pos += run[1]);
+    }
+    const levees = new Set(list(data.levees).map(cellIndex));
     const people = People.read(list(data.people), cellIndex), vacant = new Set(list(data.vacant).map(cellIndex));
     // 1.3 előtti mentésekben ezek hiányoznak
     const trams = new Set(list(data.trams).map(validEdge).filter(k => roads.has(k) && roads.get(k) !== 'highway'));
@@ -914,6 +1035,10 @@ const City = (() => {
     state.streetLang = data.streetLang === 'en' ? 'en' : 'hu'; // a 0.3 előtti mentések magyarok
     state.time = Number.isFinite(data.time) && data.time >= 0 && data.time < 1440 ? data.time : 390;
     state.terrain = terrain;
+    state.height = height;
+    state.heightRev++;
+    state.levees = levees;
+    state.extreme = Disasters.read(data.extreme);
     state.zones = zones;
     state.density = density;
     state.seed = seed;
@@ -957,6 +1082,6 @@ const City = (() => {
     STRUCTURES, PLACEMENT, COMPANIES, SIGHTS, wet, structureAt, placeStructure, toggleLight, roundaboutSpot, toggleRoundabout, allows, armsAt, setOneway, widthOf, setLane, rebuild, rebuildable, takes, edgesOf, overpassSpot, toggleOverpass, calmShare, eraseTunnel, addTramStop, junctions, addStop, addLine, changeLine,
     begin, commit, cancel, undo, redo, nodesOf,
     canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0,
-    reset, serialize, saveText, load,
+    reset, serialize, saveText, load, hasWater, climb, sculptStart, sculpt, MAX_HEIGHT, steep,
   };
 })();

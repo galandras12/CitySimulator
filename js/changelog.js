@@ -2,6 +2,29 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '2.0',
+    hu: [
+      'Extrém mód (választható): árvíz, vihar és áramszünet, előzetes riasztással. Új játéknál vagy a menüben (🌪️) kapcsolható be.',
+      '10 küldetés, és minden katasztrófa után 0–3 csillag a veszteség szerint; a csillagok pénzt érnek.',
+      'Védelem: gát, szivattyútelep, katasztrófavédelmi központ és energiatároló.',
+      'Új Domborzat fül: emelés, süllyesztés, egyengetés, víz ásása és feltöltése.',
+      'Új játéknál sík, dombos vagy hegyvidéki térkép választható, árnyékolással és szintvonalakkal.',
+      'Meredek terepre nem épülhet ház. A hegyi út drágább és lassabb, a szélerőmű viszont a magaslaton többet termel.',
+      'A bal felső kártya és az eszköztár kis méretre összecsukható (nyíl gomb vagy H billentyű).',
+      'Két új térképréteg: magasság és árvízveszély.',
+    ],
+    en: [
+      'Extreme mode (optional): floods, storms and blackouts, each with a warning. Switch it on for a new game or in the menu (🌪️).',
+      '10 missions, plus 0–3 stars after each disaster depending on your losses; stars earn money.',
+      'Defences: levee, pumping station, disaster centre and battery storage.',
+      'New Landscape tab: raise, lower and level the ground, dig and fill in water.',
+      'New games can have a flat, hilly or mountainous map, with shading and contour lines.',
+      'Nothing can be built on steep ground. Hill roads cost more and are slower, but wind turbines produce more up high.',
+      'The top-left card and the toolbar can be collapsed (arrow button or the H key).',
+      'Two new map layers: height and flood risk.',
+    ],
+  },
+  {
     version: '1.9',
     hu: [
       'Természeti kincsek: termőföld, erdő és vasérc a térképen (🗺️ → Kincsek). A meglévő városokban is megjelennek.',

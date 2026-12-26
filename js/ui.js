@@ -41,6 +41,7 @@
     curve: '↪️', rebuild: '🚧', busLanes: '🚌', bikeways: '🚲', roundabout: '🔄', oneway: '➡️', overpass: '🌉', tram: '🚋', tramStop: '🚏', tramDepot: '🏭', tunnel: '🚇', metro: 'Ⓜ️', kindergarten: '🧸', highSchool: '📐', library: '📚',
     roadDepot: '🚜', treatmentRiver: '🏞️', garden: '🌳', school: '🏫', university: '🎓',
     farm: '🌾', forestry: '🌲', mine: '⛏️', foodPlant: '🥫', sawmill: '🪚', steelworks: '🔩', furnitureFactory: '🪑', machineFactory: '⚙️', warehouse: '📦',
+    raise: '⛰️', lower: '🕳️', flatten: '📐', dig: '💧', fill: '🟫', levee: '🧱', stormCentre: '📡', battery: '🔋', floodPump: '🌊',
     suburb: '🏡', normal: '🏠', dense: '🏙️',
     townHall: '⚖️', district: '🗺️', creche: '👶', dayClub: '☕', elderHome: '👵', socialCentre: '🤝',
     clinic: '🩺', hospitalSmall: '🏥', hospitalBig: '🚁', policeSmall: '🚓', policeBig: '👮', fireSmall: '🚒', fireBig: '🧯', crematorium: '⚱️', cemetery: '🪦',
@@ -63,6 +64,10 @@
     { id: 'com', key: '9', cat: 'zones', zone: true, hint: 'zoneHint' },
     { id: 'ind', key: 'r', cat: 'zones', zone: true, hint: 'zoneHint' },
     ...['suburb', 'normal', 'dense'].map((id, n) => ({ id, cat: 'zones', group: 'densityGroup', density: n + 1, hint: id + 'Hint' })),
+    ...['raise', 'lower', 'flatten'].map(id => ({ id, cat: 'land', group: 'reliefGroup', sculpt: true, hint: id + 'Hint' })),
+    ...['dig', 'fill'].map(id => ({ id, cat: 'land', group: 'waterfrontGroup', sculpt: true, hint: id + 'Hint' })),
+    { id: 'levee', key: 'g', cat: 'land', group: 'defenceGroup', hint: 'leveeHint' },
+    ...placed('land', 'defenceGroup', ['floodPump', 'stormCentre', 'battery']),
     { id: 'district', key: 'k', cat: 'zones', ward: true, hint: 'districtHint' },
     { id: 'taxi', key: 't', cat: 'transit', group: 'taxiGroup', place: true, hint: 'placeHint' },
     { id: 'depot', key: 'd', cat: 'transit', group: 'busGroup', place: true, hint: 'placeHint' },
@@ -97,7 +102,7 @@
     ...placed('services', 'cityGroup', ['townHall']),
   ];
   const SERVICE_GROUPS = ['cityGroup', 'powerGroup', 'waterGroup', 'wasteGroup', 'healthGroup', 'orderGroup', 'disasterGroup', 'deathGroup', 'roadGroup', 'eduGroup', 'socialGroup', 'gardenGroup'];
-  const CATEGORIES = ['roads', 'zones', 'transit', 'services', 'own'];
+  const CATEGORIES = ['roads', 'zones', 'transit', 'services', 'own', 'land'];
 
   const view = { x: City.W * CELL / 2, y: City.H * CELL / 2, zoom: 1.2 };
   let width = 0, height = 0, dpr = 1;
@@ -177,6 +182,7 @@
     const d = Sim.stats(), fmt = n => n.toLocaleString(t('locale'));
     setText('statPop', fmt(d.population));
     setText('statJobs', fmt(d.jobs));
+    updateDisaster();
     setText('statCars', fmt(d.cars));
     setText('statWalk', fmt(d.walkers));
     setText('statVisitors', fmt(d.visitors));
@@ -491,6 +497,7 @@
   function showCategory(cat) {
     for (const tab of tabs.children) tab.setAttribute('aria-selected', String(tab.dataset.tab === cat));
     for (const [id, panel] of Object.entries(panels)) panel.hidden = id !== cat;
+    tabs.querySelector(`[data-tab="${cat}"]`).scrollIntoView({ block: 'nearest', inline: 'center' });
     strip.scrollLeft = 0;
     $('utilPanel').hidden = subtabs.hidden = cat !== 'services';
     document.body.classList.toggle('services', cat === 'services');
@@ -560,6 +567,7 @@
   function markTools() {
     const chosen = tool.zone ? ['suburb', 'normal', 'dense'][density - 1] : null;
     for (const b of toolbar.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', String(b.dataset.tool === tool.id || b.dataset.tool === drawMode || b.dataset.tool === chosen));
+    renderDockTool();
   }
   function select(item) {
     if (item.mode) { setMode(item); return; }
@@ -582,6 +590,7 @@
     canvas.style.cursor = item.id === 'pan' ? 'grab' : 'crosshair';
     Renderer.deep = item.group === 'metroGroup';
     Renderer.wards = !!item.ward;
+    Renderer.aid = item.sculpt ? 'height' : item.id === 'levee' || item.id === 'floodPump' ? 'flood' : null;
     Renderer.resources = !!City.NATURAL[City.PLACEMENT[item.id]];
     renderLines();
     renderDistricts();
@@ -762,7 +771,7 @@
     if (tool.zone) {
       const info = City.zoneInfo(a, b), hit = City.lotsOn(City.areaCells(a, b), tool.id).length;
       g = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x) + 1, h: Math.abs(a.y - b.y) + 1 };
-      if (!info.usable) Object.assign(g, { status: 'bad', label: t('cantHere') });
+      if (!info.usable) Object.assign(g, { status: 'bad', label: t(info.rocky ? 'tooSteepShort' : 'cantHere') });
       else if (hit) Object.assign(g, { status: 'warn', label: t('wouldDemolish', { n: hit }) });
       else if (!info.nearRoad) Object.assign(g, { status: 'warn', label: t('noRoadNear') });
       else Object.assign(g, { status: 'ok' });
@@ -875,6 +884,7 @@
       return;
     }
     if (result) askOccupied(result.occupied, false, () => placeAt(item, c, true));
+    else if (City.planStructure(item.id, c).reason === 'tooSteep') hint(t('tooSteep'), 4500);
     else hint(t({ river: 'needRiver', bank: 'needBank', rail: 'needRail', tram: 'needTram', ...City.NATURAL, shore: state.terrain.includes(City.TERRAIN.WATER) ? 'needShore' : 'needSea' }[City.PLACEMENT[item.id]] || (item.id === 'townHall' && Council.active ? 'haveHall' : 'needRoom')), 3500);
   }
 
@@ -928,7 +938,7 @@
   // felszín alatti nézetben csak az alagút bontható
   const eraseAt = (x, y) => Renderer.deep ? City.eraseTunnel(x, y) : City.erase(x, y);
   function cancelDrag() {
-    if (drag && drag.kind === 'erase') { City.cancel(); changed(); }
+    if (drag && (drag.kind === 'erase' || drag.kind === 'sculpt')) { City.cancel(); changed(); }
     drag = null;
     redraw();
   }
@@ -957,6 +967,12 @@
         eraseAt(c.x, c.y);
         drag = { kind: 'erase', id: e.pointerId, a: c, b: c, start: c };
         changed();
+      } else if (tool.sculpt) {
+        City.begin();
+        City.sculptStart(tool.id, c.x, c.y);
+        City.sculpt(c.x, c.y);
+        drag = { kind: 'sculpt', id: e.pointerId, a: c, b: c, start: c };
+        redraw();
       } else if (tool.ward) {
         if (!Council.active) { hint(t('councilLocked'), 4500); return; }
         if (brush === null) { brush = Council.districts[0]?.id ?? Council.add()?.id ?? null; renderDistricts(); }
@@ -1012,6 +1028,7 @@
         for (const [x, y] of City.line(drag.b, c)) eraseAt(x, y);
         changed();
       }
+      if (drag.kind === 'sculpt') for (const [x, y] of City.line(drag.b, c)) City.sculpt(x, y);
       if (drag.kind === 'ghost') pending = { a: c, b: c };
       else if (drag.kind === 'move') {
         const dx = c.x - drag.from.x, dy = c.y - drag.from.y;
@@ -1038,12 +1055,21 @@
     if (e.type === 'pointercancel') { drag = d; cancelDrag(); return; }
     if (d.kind === 'pan' && d.tap && tool.id === 'pan') { if (d.hit && !d.hit.done) follow(d.hit); else inspect(toCell(e)); }
     if (d.kind === 'ghost' || d.kind === 'rect' || d.kind === 'move') { updateConfirm(); redraw(); }
+    else if (d.kind === 'sculpt') {
+      const before = state.heightRev, result = City.commit();
+      changed(); updateHud();
+      Report.log('sculpt ' + tool.id, `${cellText(d.start)} → ${cellText(d.b)}, ${result.cost} €`);
+      if (!refused(result)) {
+        if (result.cost) { Sound.play('build'); hint(t('sculpted', { cost: money(result.cost) }), 2500); }
+        else if (before === state.heightRev) hint(t('sculptNone'), 3500);
+      }
+    }
     else if (d.kind === 'ward') paintWard(d.a, d.b);
     else if (d.kind === 'click') clickTool(d.b);
     else if (d.kind === 'line') {
       const item = tool, points = linePoints(d);
       if (rebuilding()) { applyRebuild(d, points); return; }
-      if (points.length < 2 && d.hit && !d.hit.done) { follow(d.hit); return; }
+      if (points.length < 2 && d.hit && !d.hit.done && item.id !== 'levee') { follow(d.hit); return; }
       if (item.lane) { applyLane(d, points); return; }
       if (item.oneway) { applyOneway(d.a, d.b); return; }
       const draw = () => {
@@ -1108,6 +1134,7 @@
     if (action === 'people') openPeople();
     if (action === 'council') openCouncil();
     if (action === 'goods') openGoods();
+    if (action === 'extreme') openExtreme();
     if (action === 'budget') openBudget();
     if (action === 'creative') askCreative();
     if (action === 'help') $('helpDialog').showModal();
@@ -1196,10 +1223,102 @@
     changed();
     hint(t('creativeStarted'), 5000);
   });
+  /* --- extrém mód --- */
+  const DISASTER_ICON = { flood: '🌊', storm: '🌪️', blackout: '🔌' };
+  const stars = n => '★'.repeat(n) + '☆'.repeat(3 - n);
+  function updateDisaster() {
+    const a = Disasters.active, bar = $('disasterBar');
+    bar.hidden = !a;
+    setText('extremeState', t(Disasters.on ? 'on' : 'off'));
+    if (a) {
+      const text = `${DISASTER_ICON[a.type]} ${t(a.type)} ${'❗'.repeat(a.level)} · ${t('phase_' + a.phase, { n: Disasters.left() })}`;
+      if (bar.textContent !== text) bar.textContent = text;
+      bar.dataset.phase = a.phase;
+    }
+    if ($('extremeDialog').open) renderExtreme();
+  }
+  let extremeText = '';
+  function renderExtreme() {
+    const a = Disasters.active, on = Disasters.on;
+    $('extremeOn').checked = on;
+    $('extremeNow').disabled = !on || !!a || !Disasters.ready();
+    setText('extremeNext', !on ? t('extremeOff') : a ? `${DISASTER_ICON[a.type]} ${t(a.type)} · ${t('phase_' + a.phase, { n: Disasters.left() })}`
+      : !Disasters.ready() ? t('extremeWait', { n: Disasters.MIN_POPULATION }) : t('extremeCalm', { n: Disasters.count }));
+    const missions = Disasters.missions(), log = Disasters.log, key = JSON.stringify([missions, log, I18N.lang]);
+    if (key === extremeText && $('missionList').children.length) return;
+    extremeText = key;
+    $('missionList').replaceChildren(...missions.map(m => {
+      const li = el('li', m.done ? 'done' : '');
+      li.append(el('span', '', { textContent: `${m.done ? '✅' : '⬜'} ${t(m.id)}` }), el('small', '', { textContent: money(m.reward) }));
+      return li;
+    }));
+    $('disasterLogTitle').hidden = !log.length;
+    $('disasterLog').replaceChildren(...log.map(e => {
+      const li = el('li');
+      li.append(el('span', '', { textContent: `${DISASTER_ICON[e.type]} ${t(e.type)} ${e.level}/3 · ${t('disasterLoss', { n: e.lost, cost: money(e.cost) })}` }), el('small', '', { textContent: stars(e.stars) }));
+      li.lastChild.setAttribute('aria-label', `${e.stars}/3`);
+      return li;
+    }));
+  }
+  function openExtreme() {
+    renderExtreme();
+    $('extremeDialog').showModal();
+    Report.log('open extreme mode');
+  }
+  function setExtreme(on) {
+    Disasters.setOn(on);
+    Report.log('extreme mode', on ? 'on' : 'off');
+    updateDisaster();
+    changed();
+  }
+  $('extremeOn').addEventListener('change', e => setExtreme(e.target.checked));
+  $('extremeNow').addEventListener('click', () => { Disasters.start(); $('extremeDialog').close(); });
+  $('disasterBar').addEventListener('click', openExtreme);
+  Disasters.onChange = (event, d) => {
+    Report.log('disaster ' + event, d.id || `${d.type} level ${d.level}${event === 'done' ? `, stars ${d.stars}, lost ${d.lost}` : ''}`);
+    if (event === 'mission') { Sound.play('goal'); hint(`🎖️ ${t('missionDone')}: ${t(d.id)}${d.reward ? ` · +${money(d.reward)}` : ''}`, 7000); }
+    else if (event === 'done') { Sound.play(d.stars > 1 ? 'goal' : 'error'); hint(`${DISASTER_ICON[d.type]} ${t('disasterOver', { s: stars(d.stars), n: d.lost })}${d.reward ? ` · +${money(d.reward)}` : ''}`, 9000); }
+    else { Sound.play('alarm'); hint(`${DISASTER_ICON[d.type]} ${t(d.type + (event === 'warn' ? 'Warn' : 'Hit'))}`, 8000); }
+    updateHud();
+    changed();
+  };
+
+  /* --- összecsukható kártya és eszköztár --- */
+  const COMPACT_KEY = 'citysimulator-compact';
+  const compact = { info: false, dock: false };
+  try { Object.assign(compact, JSON.parse(localStorage.getItem(COMPACT_KEY))); } catch (e) { /* privát mód */ }
+  function applyCompact() {
+    document.body.classList.toggle('miniinfo', !!compact.info);
+    document.body.classList.toggle('minidock', !!compact.dock);
+    for (const [id, on] of [['infoToggle', compact.info], ['dockToggle', compact.dock]]) {
+      $(id).setAttribute('aria-expanded', String(!on));
+      $(id).title = t(on ? 'expand' : 'collapse');
+      $(id).setAttribute('aria-label', $(id).title);
+    }
+    renderDockTool();
+  }
+  function setCompact(part, on) {
+    compact[part] = on;
+    try { localStorage.setItem(COMPACT_KEY, JSON.stringify(compact)); } catch (e) { /* privát mód */ }
+    Report.log('compact ' + part, on ? 'on' : 'off');
+    applyCompact();
+  }
+  // Összecsukva az aktuális eszköz látszik; rákoppintva kinyílik az eszköztár.
+  function renderDockTool() {
+    const source = toolbar.querySelector(`[data-tool="${tool.id}"] .art`), box = $('dockTool');
+    if (!source) return;
+    const art = source.cloneNode(true), from = source.querySelector('canvas');
+    if (from) art.querySelector('canvas').getContext('2d').drawImage(from, 0, 0);
+    box.replaceChildren(art, el('span', '', { textContent: t(tool.id) }));
+  }
+  $('infoToggle').addEventListener('click', () => setCompact('info', !compact.info));
+  $('dockToggle').addEventListener('click', () => setCompact('dock', !compact.dock));
+  $('dockTool').addEventListener('click', () => setCompact('dock', false));
+
   Economy.onBroke = () => hint(t('broke'), 6000);
 
   /* --- térképrétegek --- */
-  const LAYERS = [['', '🗺️'], ['happiness', '😊'], ['level', '🏙️'], ['value', '💎'], ['pollution', '🏭'], ['traffic', '🚦'], ['district', '📍'], ['density', '🏘️'], ['resources', '⛏️'],
+  const LAYERS = [['', '🗺️'], ['happiness', '😊'], ['level', '🏙️'], ['value', '💎'], ['pollution', '🏭'], ['traffic', '🚦'], ['district', '📍'], ['density', '🏘️'], ['height', '⛰️'], ['flood', '🌊'], ['resources', '⛏️'],
     ['power', '⚡'], ['water', '💧'], ['trash', '🗑️'], ['police', '🚓'], ['fire', '🚒'], ['health', '🏥'], ['education', '🎓'], ['age', '🎂'], ['green', '🌳'], ['metro', '🚇']];
   const layersButton = el('button');
   layersButton.id = 'layersBtn';
@@ -1643,6 +1762,8 @@
     renderDistricts();
     $('eventsState').textContent = t(Emergency.enabled ? 'on' : 'off');
     renderSound();
+    applyCompact();
+    updateDisaster();
     Tutorial.render();
     renderChangelog();
     renderHelp();
@@ -1712,6 +1833,7 @@
     const dlg = $('newDialog');
     dlg.querySelector('form').elements.city.value = '';
     dlg.querySelector('form').elements.creative.checked = false;
+    dlg.querySelector('form').elements.extreme.checked = false;
     dlg.querySelector('form').elements.tutorial.checked = !Tutorial.seen();
     $('newWarn').hidden = $('newCancel').hidden = !hasCity;
     dlg.returnValue = '';
@@ -1724,10 +1846,11 @@
     const dlg = $('newDialog');
     if (dlg.returnValue !== 'ok') { if (!hasCity) openNewGame(); return; }
     const f = dlg.querySelector('form').elements;
-    City.reset(f.city.value.trim(), f.terrain.value, f.size.value, I18N.lang);
+    City.reset(f.city.value.trim(), f.terrain.value, f.size.value, I18N.lang, f.relief.value);
+    if (f.extreme.checked) Disasters.setOn(true);
     if (f.creative.checked) Economy.enableCreative();
     hasCity = true;
-    Report.log('new game', `size=${f.size.value} (${City.W}×${City.H}) terrain=${f.terrain.value} streets=${state.streetLang}`);
+    Report.log('new game', `size=${f.size.value} (${City.W}×${City.H}) terrain=${f.terrain.value} relief=${f.relief.value} extreme=${f.extreme.checked} streets=${state.streetLang}`);
     afterReplace(t('started'));
     hint(t('entryHint'), 7000);
     if (f.tutorial.checked) Tutorial.start(); else Tutorial.stop();
@@ -1911,6 +2034,9 @@
         'goods stock': Goods.table().map(g => `${g.good} ${Math.round(g.stock)}`).join(', '),
         'production problems': [...state.structures].filter(([k]) => Goods.trouble(k)).map(([k, s]) => `${s.kind} ${Goods.trouble(k)}`).join(', ') || 'none',
         'goods sales / imports a month': `${Math.round(Goods.income())} / ${Math.round(Goods.imports())}`,
+        'relief (highest / hilly squares) / levees': `${state.height.reduce((a, v) => Math.max(a, v), 0)} / ${state.height.reduce((n, v) => n + (v > 0), 0)} / ${state.levees.size}`,
+        'extreme mode': `${Disasters.on ? 'on' : 'off'}, active ${Disasters.active ? `${Disasters.active.type} ${Disasters.active.phase}` : 'none'}, survived ${Disasters.count}`,
+        'compact HUD': `info ${compact.info}, toolbar ${compact.dock}`,
         lots: count([...state.lots.values()].map(l => l.type)),
         'buildings finished': `${buildings.filter(b => b.done).length}/${buildings.length}`,
         'population / jobs / waiting houses': `${s.population} / ${s.jobs} / ${s.waiting}`,
@@ -1992,6 +2118,7 @@
     if (k === 'enter' && pending && e.target.tagName !== 'BUTTON') { confirmPending(); return; }
     if (k === 'escape') { clearPending(); cancelDrag(); closeMenu(); stopFollow(); if (lineDraft || tool.ward) select(TOOLS[0]); return; }
     if (k === 'p') { $('pause').click(); return; }
+    if (k === 'h') { const all = !(compact.info && compact.dock); setCompact('info', all); setCompact('dock', all); return; }
     const item = TOOLS.find(x => x.key === k);
     if (item) select(item);
   });

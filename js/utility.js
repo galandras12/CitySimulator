@@ -55,8 +55,9 @@ const Utility = (() => {
   function balance() {
     const t = empty();
     const waterSum = { pumps: 0, towers: 0, treatment: 0 };
-    for (const s of state.structures.values()) {
-      const kw = output(s.kind);
+    for (const [key, s] of state.structures) {
+      if (Disasters.flooded(key)) continue;
+      const kw = output(s.kind) * (s.kind === 'wind' ? 1 + .08 * state.height[key] : 1);   // a magaslaton erősebb a szél
       if (s.kind in POWER) {
         t.power.supply += kw;
         t.power.sources[s.kind] = (t.power.sources[s.kind] || 0) + kw;
@@ -71,6 +72,7 @@ const Utility = (() => {
     t.water.supply = Math.min(waterSum.pumps, waterSum.towers, waterSum.treatment);
 
     // állandó sorrend, hogy ne villogjon, ki marad szolgáltatás nélkül
+    if (Disasters.blackout) t.power.supply = Disasters.backup();     // csak a tárolók adnak áramot
     if (stale) arrange();
     let power = t.power.supply, water = t.water.supply;
     const collectable = depots().length > 0 && dumps().length > 0;
@@ -82,7 +84,8 @@ const Utility = (() => {
       if (Council.on('saver', key)) { want.power *= .88; want.water *= .88; }
       t.power.demand += want.power;
       t.water.demand += want.water;
-      b.power = want.power <= power;
+      const wet = Disasters.flooded(key);
+      b.power = !wet && want.power <= power && !Disasters.dark(b);
       if (b.power) power -= want.power;
       b.water = want.water <= water;
       if (b.water) water -= want.water;
@@ -92,6 +95,7 @@ const Utility = (() => {
       if (!b.power) { list.push('power'); t.problems.power++; }
       if (!b.water) { list.push('water'); t.problems.water++; }
       if ((b.trash || 0) > (collectable ? 1.5 : .4)) { list.push('trash'); t.problems.trash++; }
+      if (wet) list.push('flood');
       if (list.length) b.problems = list;
     }
     totals = t;
