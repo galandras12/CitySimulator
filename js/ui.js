@@ -33,6 +33,7 @@
     light: '🚦', parkSmall: '🅿️', parkMedium: '🚘', parkLarge: '🚗', garage: '🏢', underground: '⬇️',
     solar: '☀️', wind: '🌬️', gas: '🔥', coal: '⛏️', hydro: '🌊', nuclear: '☢️',
     pumpGround: '⛲', pumpRiver: '🚰', tower: '🗼', treatment: '🧪', wasteDepot: '🚛', landfill: '🗑️', recycling: '♻️',
+    clinic: '🩺', hospitalSmall: '🏥', hospitalBig: '🚁', policeSmall: '🚓', policeBig: '👮', fireSmall: '🚒', fireBig: '🧯', crematorium: '⚱️', cemetery: '🪦',
   };
   const placed = (cat, group, ids) => ids.map(id => ({ id, cat, group, place: true, hint: City.PLACEMENT[id] ? City.PLACEMENT[id] + 'Hint' : 'placeHint' }));
 
@@ -53,7 +54,12 @@
     ...placed('services', 'powerGroup', ['solar', 'wind', 'gas', 'coal', 'hydro', 'nuclear']),
     ...placed('services', 'waterGroup', ['pumpGround', 'pumpRiver', 'tower', 'treatment']),
     ...placed('services', 'wasteGroup', ['wasteDepot', 'landfill', 'recycling']),
+    ...placed('services', 'healthGroup', ['clinic', 'hospitalSmall', 'hospitalBig']),
+    ...placed('services', 'orderGroup', ['policeSmall', 'policeBig']),
+    ...placed('services', 'disasterGroup', ['fireSmall', 'fireBig']),
+    ...placed('services', 'deathGroup', ['crematorium', 'cemetery']),
   ];
+  const SERVICE_GROUPS = ['powerGroup', 'waterGroup', 'wasteGroup', 'healthGroup', 'orderGroup', 'disasterGroup', 'deathGroup'];
   const CATEGORIES = ['roads', 'zones', 'transit', 'services', 'own'];
   const LOCKED = ['companies', 'sights'];
 
@@ -127,11 +133,12 @@
   }
 
   /* --- jármű vagy gyalogos követése --- */
+  const BODY_ICON = { ambulance: '🚑', police: '🚓', firetruck: '🚒', hearse: '⚰️' };
   const KIND_ICON = { garbage: '🚛', car: '🚗', truck: '🚚', taxi: '🚕', bus: '🚌', walk: '🚶', bike: '🚲' };
   function describe(m) {
     const [from, to] = m.label;
     if (m.kind === 'bus') return `🚌 ${t('busLine', { n: m.lineNumber })} · ${t('riders', { n: m.bus.riders.length })}`;
-    return `${KIND_ICON[m.kind]} ${t(from)} ${t(to)}`;
+    return `${BODY_ICON[m.body] || KIND_ICON[m.kind]} ${t(from)} ${t(to)}`;
   }
   function follow(m) {
     Report.log('follow', `${m.kind} ${m.label.join('→')} at ${cellText({ x: m.x / CELL | 0, y: m.y / CELL | 0 })}`);
@@ -297,6 +304,23 @@
     }
     target.appendChild(toolButton(item));
   }
+  const subtabs = $('subtabs');
+  for (const id of SERVICE_GROUPS) {
+    const chip = el('button', 'chip');
+    chip.dataset.group = id;
+    chip.appendChild(i18nSpan(id));
+    chip.addEventListener('click', () => showGroup(id));
+    subtabs.appendChild(chip);
+  }
+  function showGroup(id) {
+    for (const chip of subtabs.children) chip.setAttribute('aria-selected', String(chip.dataset.group === id));
+    for (const g of SERVICE_GROUPS) groups[g].parentElement.hidden = g !== id;
+    for (const row of document.querySelectorAll('#utilPanel [data-for]')) row.hidden = row.dataset.for !== id;
+    subtabs.querySelector(`[data-group="${id}"]`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    strip.scrollLeft = 0;
+  }
+  showGroup('powerGroup');
+
   // A készülő „Saját épületek” kategóriák: szürkén, még nem választhatók.
   for (const id of LOCKED) {
     const b = el('button', 'tool locked');
@@ -312,7 +336,8 @@
     for (const tab of tabs.children) tab.setAttribute('aria-selected', String(tab.dataset.tab === cat));
     for (const [id, panel] of Object.entries(panels)) panel.hidden = id !== cat;
     strip.scrollLeft = 0;
-    $('utilPanel').hidden = cat !== 'services';
+    $('utilPanel').hidden = subtabs.hidden = cat !== 'services';
+    document.body.classList.toggle('services', cat === 'services');
     updateUtilities();
   }
 
@@ -327,6 +352,9 @@
     setText('utilTrash', t('trashTrucks', { n: trucks.busy, m: trucks.total }));
     setText('utilTrashNote', !trucks.total ? t('needWasteDepot') : !trucks.dumps ? t('needDump') : '');
     setText('utilProblems', t('problems', { p: u.problems.power, w: u.problems.water, t: u.problems.trash }));
+    const s = Emergency.stats();
+    for (const [id, key] of [['utilMedical', 'medical'], ['utilPolice', 'police'], ['utilFire', 'fire'], ['utilDeath', 'death']])
+      setText(id, t('unitLine', { f: s[key].free, n: s[key].total, o: s[key].open }));
     $('utilPower').className = u.power.demand > u.power.supply ? 'bad' : '';
     $('utilWater').className = u.water.demand > u.water.supply ? 'bad' : '';
   }
@@ -337,6 +365,7 @@
     tool = item;
     lineDraft = item.line ? [] : null;
     if (item.cat !== 'fixed') showCategory(item.cat);
+    if (item.cat === 'services') showGroup(item.group);
     for (const b of toolbar.querySelectorAll('[data-tool]')) b.setAttribute('aria-pressed', b.dataset.tool === item.id);
     toolbar.querySelector(`[data-tool="${item.id}"]`).scrollIntoView({ block: 'nearest', inline: 'nearest' });
     canvas.style.cursor = item.id === 'pan' ? 'grab' : 'crosshair';
@@ -627,9 +656,19 @@
     if (action === 'new') openNewGame();
     if (action === 'save') save();
     if (action === 'load') $('fileInput').click();
+    if (action === 'events') setEvents(!Emergency.enabled);
     if (action === 'help') $('helpDialog').showModal();
     if (action === 'changelog') showChangelog();
   });
+
+  /* --- véletlen események --- */
+  const EVENTS_KEY = 'citysimulator-events';
+  function setEvents(on) {
+    Emergency.enabled = on;
+    try { localStorage.setItem(EVENTS_KEY, on ? '1' : '0'); } catch (e) { /* privát mód */ }
+    $('eventsState').textContent = t(on ? 'on' : 'off');
+    redraw();
+  }
 
   /* --- nyelv --- */
   function setLanguage(lang) {
@@ -641,6 +680,7 @@
       b.title = item.key ? `${t(item.id)} (${item.key.toUpperCase()})` : t(item.id);
     }
     renderLines();
+    $('eventsState').textContent = t(Emergency.enabled ? 'on' : 'off');
     renderChangelog();
     renderHelp();
     if (followed) $('followText').textContent = describe(followed);
@@ -813,6 +853,9 @@
         'motorway entries': Sim.gateways.length,
         structures: count([...state.structures.values()].map(x => x.kind)),
         'traffic lights': state.lights.size,
+        'random events': Emergency.enabled ? 'on' : 'off',
+        'open incidents': count(Emergency.incidents.map(i => i.type)),
+        'emergency units free/total': Object.entries(Emergency.stats()).map(([k, v]) => `${k} ${v.free}/${v.total}`).join(', '),
         'power demand / supply kW': `${Math.round(Utility.totals.power.demand)} / ${Math.round(Utility.totals.power.supply)}`,
         'water demand / supply m3/h': `${Math.round(Utility.totals.water.demand)} / ${Math.round(Utility.totals.water.supply)}`,
         'buildings without power / water / trash': Object.values(Utility.totals.problems).join(' / '),
@@ -872,6 +915,7 @@
   /* --- indulás: nyelv → változásnapló → (ha kell) új játék --- */
   Report.log('--- session start', 'v' + APP_VERSION);
   $('versionBadge').textContent = 'v' + APP_VERSION;
+  try { Emergency.enabled = localStorage.getItem('citysimulator-events') !== '0'; } catch (e) { /* privát mód */ }
   showCategory('roads');
   let restored = false, stored = null;
   try {

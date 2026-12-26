@@ -45,6 +45,7 @@
       <button data-action="save">💾 <span data-i18n="save"></span></button>
       <button data-action="load">📂 <span data-i18n="load"></span></button>
       <hr>
+      <button data-action="events">🎲 <span data-i18n="events"></span>: <b id="eventsState"></b></button>
       <button data-action="changelog">📋 <span data-i18n="changelog"></span></button>
       <button data-action="help">❔ <span data-i18n="help"></span></button>
       <hr>
@@ -86,17 +87,22 @@
   </div>
 
   <div id="utilPanel" class="card" hidden>
-    <p>⚡ <b data-i18n="powerTitle"></b> <b id="utilPower"></b></p>
-    <p class="note" id="utilSources"></p>
-    <p>💧 <b data-i18n="waterTitle"></b> <b id="utilWater"></b></p>
-    <p class="note" id="utilWaterParts"></p>
-    <p>🚛 <b data-i18n="wasteTitle"></b> <b id="utilTrash"></b></p>
-    <p class="note" id="utilTrashNote"></p>
+    <p data-for="powerGroup">⚡ <b data-i18n="powerTitle"></b> <b id="utilPower"></b></p>
+    <p data-for="powerGroup" class="note" id="utilSources"></p>
+    <p data-for="waterGroup">💧 <b data-i18n="waterTitle"></b> <b id="utilWater"></b></p>
+    <p data-for="waterGroup" class="note" id="utilWaterParts"></p>
+    <p data-for="wasteGroup">🚛 <b data-i18n="wasteTitle"></b> <b id="utilTrash"></b></p>
+    <p data-for="wasteGroup" class="note" id="utilTrashNote"></p>
     <p class="note" id="utilProblems"></p>
+    <p data-for="healthGroup">🚑 <b data-i18n="healthGroup"></b> <span id="utilMedical"></span></p>
+    <p data-for="orderGroup">🚓 <b data-i18n="orderGroup"></b> <span id="utilPolice"></span></p>
+    <p data-for="disasterGroup">🚒 <b data-i18n="disasterGroup"></b> <span id="utilFire"></span></p>
+    <p data-for="deathGroup">⚰️ <b data-i18n="deathGroup"></b> <span id="utilDeath"></span></p>
   </div>
 
   <nav id="dock" class="card" data-i18n-aria="toolbar">
     <div id="tabs" role="tablist"></div>
+    <div id="subtabs" hidden></div>
     <div id="toolbar"><div id="fixedTools"></div><div id="tools"></div></div>
   </nav>
 
@@ -201,6 +207,7 @@
   <script src="js/sim.js"></script>
   <script src="js/transit.js"></script>
   <script src="js/utility.js"></script>
+  <script src="js/emergency.js"></script>
   <script src="js/render.js"></script>
   <script src="js/ui.js"></script>
 </body>

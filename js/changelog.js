@@ -2,6 +2,27 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '0.6',
+    hu: [
+      'Egészségügy: orvosi rendelő, kis és nagy kórház, mentőautók kék-piros jelzéssel, mentőhelikopter a nagy kórházból.',
+      'Közrend: kis és nagy rendőrállomás, járőrözés, riasztásra kék jelzéssel.',
+      'Katasztrófavédelem: kis és nagy tűzoltóság; a tűz átterjedhet, és ha nem oltják el, lerombolja az épületet.',
+      'Holtak: krematórium és temető, halottas kocsival; a temető sírhelyei betelnek.',
+      'A közszolgáltatások alkategóriák szerint választhatók.',
+      'Véletlen események a menüben ki- és bekapcsolhatók.',
+      'Figyelem: régebbi városban is kitörhet tűz, amíg nincs tűzoltóság.',
+    ],
+    en: [
+      'Health: GP surgery, small and large hospital, ambulances with red and blue lights, air ambulance from the large hospital.',
+      'Police: small and large station, patrols, blue lights on call-outs.',
+      'Fire and rescue: small and large fire station; fires can spread and destroy buildings if not put out.',
+      'Deathcare: crematorium and cemetery with hearses; cemetery plots fill up.',
+      'Public services are organised into subcategories.',
+      'Random events can be switched off in the menu.',
+      'Note: older cities can catch fire too until you build a fire station.',
+    ],
+  },
+  {
     version: '0.5.1',
     hu: [
       'Meglévő épület helyére nem épít kérdés nélkül: lebontás, csak szabad mezők vagy mégse.',

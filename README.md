@@ -15,6 +15,7 @@ Nincs build lépés és külső függőség.
 - **Bevezető autópálya:** a lakosok a térkép széléről költöznek be; turisták és teherforgalom is erre érkezik
 - **Parkolás:** véges számú hely, látható parkoló autók
 - **Közművek:** erőművek, vízellátás, szemétszállítás, panaszbuborékok
+- **Vészhelyzeti szolgálatok:** mentő és mentőhelikopter, rendőrség, tűzoltóság, halottszállítás
 - **Parkolók, parkolóházak, mélygarázs; közlekedési lámpák**
 - **Gyalogosok, kerékpárosok, taxi és busz** (depó, állomás, megállók, szerkeszthető járatok)
 - **Autós forgalom:** a lakók a házaktól az üzletekig és gyárakig autóznak; egy autó végig követhető

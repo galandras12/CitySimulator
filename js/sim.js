@@ -21,8 +21,8 @@ const Sim = (() => {
   let graph = new Map(), routes = new Map(), access = new Map(), gateways = [];
   let lightAxis = new Map(), traffic = new Map();
   let seenVersion = -1, instantNext = true, nextVisitor = 10;
-  const DRIVING = ['car', 'truck', 'taxi', 'bus', 'garbage'];
-  const LENGTHS = { sedan: 9.4, hatch: 7.8, wagon: 10, suv: 9.4, pickup: 10.4, taxi: 9.4, van: 11, truck: 15, semi: 22, bus: 20, garbage: 14 };
+  const DRIVING = ['car', 'truck', 'taxi', 'bus', 'garbage', 'service'];
+  const LENGTHS = { sedan: 9.4, hatch: 7.8, wagon: 10, suv: 9.4, pickup: 10.4, taxi: 9.4, van: 11, truck: 15, semi: 22, bus: 20, garbage: 14, ambulance: 11, police: 9.4, firetruck: 17, hearse: 11 };
   const PARKING = new Set(['parkSmall', 'parkMedium', 'parkLarge', 'garage', 'underground']);
   const PARKING_REACH = 14;       // ennyi mezőn belül keres nyilvános parkolót
   const extensions = [];          // transit.js: { sync, update, reset }
@@ -100,7 +100,10 @@ const Sim = (() => {
     for (const [i, b] of buildings) {
       const l = b.structure ? state.structures.get(i) : state.lots.get(i);
       const same = l && sameLot(l, b.lot) && (b.structure ? l.kind === b.type : l.type === b.type);
-      if (!same) buildings.delete(i);
+      if (!same) {
+        b.residents?.forEach(unpark);    // a lebontott ház lakóinak autója felszabadítja a helyet
+        buildings.delete(i);
+      }
     }
     for (const [i, lot] of state.lots) {
       if (buildings.has(i)) continue;
@@ -322,7 +325,7 @@ const Sim = (() => {
       const speed = b.v * CELL * mover.factor * mover.flow;
       // piros lámpánál a megállási vonalnál vár (aki már túljutott rajta, továbbmegy)
       let limit = len;
-      if (b.node !== undefined && lightAxis.has(b.node) && greenGroup(b.node) !== groupOf(b.node, b.heading)) {
+      if (!mover.siren && b.node !== undefined && lightAxis.has(b.node) && greenGroup(b.node) !== groupOf(b.node, b.heading)) {
         const line = Math.max(0, len - (LENGTHS[mover.body] || 9) / 2);
         if (mover.t <= line + .5) limit = line;
       }
@@ -351,7 +354,7 @@ const Sim = (() => {
   }
   // 1 = szabad út, 0 = megállt az előtte haladó mögött. Csak az azonos sávban, azonos irányba haladók számítanak.
   function headway(m, dt) {
-    if (!DRIVING.includes(m.kind) || !onRoad(m) || now < m.ignoreUntil) return 1;
+    if (m.siren || !DRIVING.includes(m.kind) || !onRoad(m) || now < m.ignoreUntil) return 1;
     const hx = Math.cos(m.angle), hy = Math.sin(m.angle), own = (LENGTHS[m.body] || 9) / 2;
     const cx = m.x / 32 | 0, cy = m.y / 32 | 0;
     let flow = 1;
@@ -433,6 +436,7 @@ const Sim = (() => {
     mover.slot = slot;
     mover.onArrive = () => {
       if (buildings.get(spot.key) !== lot) { settle(person, person.home, 'home'); return; }
+      if (!buildings.has(person.home)) { slot.car = null; return; }  // közben lebontották az otthonát
       slot.car = person.car;
       person.slot = slot;
       person.carAt = spot.key;

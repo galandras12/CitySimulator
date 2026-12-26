@@ -285,7 +285,63 @@ const Lots = (() => {
       for (let n = 0; n < (kind === 'garage' ? 60 : 80); n++) p.slots.push({ u: 0, v: front - 12, a: -Math.PI / 2, hidden: true });
       return true;
     }
+    const bays = (n, step, u0 = l + 10) => {
+      for (let k = 0; k < n; k++) {
+        const u = u0 + k * step;
+        deco('stall', u - step / 2, front - 17, { h: 15 });
+        p.slots.push({ u, v: front - 9, a: -Math.PI / 2 });
+      }
+    };
     switch (kind) {
+      case 'clinic':
+        part(l + 5, back + 5, L - 10, D - 16);
+        deco('cross', 0, back + 5 + (D - 16) / 2, { r: 7, color: '#2e7d32' });
+        return true;
+      case 'hospitalSmall':
+        part(l + 6, back + 6, L - 12, D * .5);
+        part(l + 6, back + 6, 22, D - 34, 'annex');
+        deco('cross', 6, back + 6 + D * .25, { r: 11, color: '#e53935' });
+        bays(2, 14, L / 2 - 30);
+        return true;
+      case 'hospitalBig':
+        part(l + 6, back + 6, L * .52, D - 34);
+        part(l + 6 + L * .52, back + 22, L * .12, D - 66, 'annex');
+        deco('cross', l + 6 + L * .26, back + 6 + (D - 34) / 2, { r: 17, color: '#e53935' });
+        deco('helipad', L / 2 - 30, back + 30, { r: 22 });
+        bays(5, 13);
+        return true;
+      case 'policeSmall':
+      case 'policeBig': {
+        const n = kind === 'policeBig' ? 5 : 2;
+        part(l + 5, back + 5, L - 10, D - 28);
+        deco('badge', 0, back + 5 + (D - 28) / 2, { r: kind === 'policeBig' ? 9 : 6 });
+        bays(n, 13);
+        return true;
+      }
+      case 'fireSmall':
+      case 'fireBig': {
+        const n = kind === 'fireBig' ? 4 : 2;
+        part(l + 5, back + 4, L - 10, D - 30);
+        if (kind === 'fireBig') part(L / 2 - 17, back + 6, 10, 10, 'annex');   // szárítótorony
+        for (let k = 0; k < n; k++) deco('gate', l + 8 + k * 18, front - 28, {});
+        bays(n, 18, l + 15);
+        return true;
+      }
+      case 'crematorium':
+        flat('yard');
+        part(l + 10, back + 12, L - 30, D * .45);
+        deco('chimney', L / 2 - 12, back + 16, { r: 4.5, smoke: true });
+        for (const u of [l + 9, L / 2 - 9]) deco('tree', u, front - 9, { r: 5 });
+        bays(1, 14, -6);
+        return true;
+      case 'cemetery':
+        flat('yard');
+        p.ground.push({ u: -4, v: back + 2, w: 8, h: D - 4, k: 'walk' });
+        part(L / 2 - 26, front - 22, 20, 14, 'annex');        // ravatalozó
+        deco('graves', l + 6, back + 6, { w: L - 12, h: D - 34 });
+        for (let u = l + 8; u < L / 2 - 30; u += 18) deco('tree', u, front - 5, { r: 4 });
+        bays(2, 14, l + 12);
+        return true;
       case 'solar':
         flat('yard');
         for (let v = back + 4; v + 7 < front - 2; v += 11)

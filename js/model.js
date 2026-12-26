@@ -32,6 +32,8 @@ const City = (() => {
     solar: [2, 2], wind: [2, 2], gas: [3, 3], coal: [4, 3], hydro: [4, 3], nuclear: [6, 5],
     pumpGround: [2, 2], pumpRiver: [2, 2], tower: [2, 2], treatment: [3, 3],
     wasteDepot: [3, 3], landfill: [5, 4], recycling: [3, 3],
+    clinic: [2, 2], hospitalSmall: [4, 4], hospitalBig: [6, 5], policeSmall: [3, 2], policeBig: [4, 3],
+    fireSmall: [3, 2], fireBig: [5, 3], crematorium: [3, 3], cemetery: [6, 5],
   };
   const PLACEMENT = { hydro: 'river', pumpRiver: 'bank', treatment: 'bank' };
   const STRUCTURE_KEYS = Object.keys(STRUCTURES);
@@ -404,7 +406,7 @@ const City = (() => {
       roads: [...state.roads].map(([k, t]) => [k, ROAD_KEYS.indexOf(t)]),
       paths: [...state.paths],
       fixed: [...state.fixed],
-      structures: [...state.structures.values()].map(s => [STRUCTURE_KEYS.indexOf(s.kind), s.x, s.y, s.w, s.h, s.dir]),
+      structures: [...state.structures.values()].map(s => [STRUCTURE_KEYS.indexOf(s.kind), s.x, s.y, s.w, s.h, s.dir, s.graves || 0]),
       stops: [...state.stops],
       lights: [...state.lights],
       lines: state.lines.map(l => [l.buses, ...l.stops]),
@@ -463,12 +465,12 @@ const City = (() => {
     // 0.4 előtti mentésekben ezek hiányoznak
     const list = v => Array.isArray(v) ? v : [];
     const fixed = new Set(list(data.fixed).map(validEdge));
-    const structures = new Map(list(data.structures).map(([k, x, y, sw, sh, dir]) => {
+    const structures = new Map(list(data.structures).map(([k, x, y, sw, sh, dir, graves]) => {
       const kind = STRUCTURE_KEYS[k];
       const ok = kind && [x, y, sw, sh, dir].every(Number.isInteger) && x >= 0 && y >= 0 && sw >= 1 && sh >= 1 && sw <= 6 && sh <= 6 &&
         x + sw <= w && y + sh <= h && dir >= 0 && dir <= 3;
       if (!ok) fail('errData');
-      return [y * w + x, { kind, x, y, w: sw, h: sh, dir }];
+      return [y * w + x, { kind, x, y, w: sw, h: sh, dir, graves: Math.max(0, Math.min(999, graves | 0)) }];
     }));
     const cellIndex = i => Number.isInteger(i) && i >= 0 && i < total ? i : fail('errData');
     const stops = new Set(list(data.stops).map(cellIndex));

@@ -223,3 +223,16 @@ body.night #stats .bad, body.night #utilPanel .bad { color: #fca5a5; }
 @media (max-width: 600px) { #tabs { justify-content: flex-start; gap: 2px; } .tab { padding: 3px 7px; font-size: 10.5px; } }
 
 #occupiedDialog menu { flex-wrap: wrap; }
+
+/* ===== 0.6: közszolgáltatási alkategóriák ===== */
+body.services { --toolbar-h: 148px; }
+#subtabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 0 0 auto; max-width: 100%; }
+#subtabs[hidden] { display: none; }
+.chip { flex: 0 0 auto; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--line); font-size: 11px; font-weight: 600; color: var(--muted); }
+.chip[aria-selected="true"] { border-color: var(--blue); color: var(--blue); }
+#dock #tools .group[hidden] { display: none; }
+body.services #tools .group { border-left: 0; margin-left: 0; padding-left: 0; }
+body.services #tools .group small { display: none; }
+body.services #tools .tool { flex-basis: 86px; }
+#utilPanel { max-height: calc(100vh - var(--toolbar-h) - 260px); overflow: auto; }
+@media (max-width: 600px), (max-height: 500px) { #utilPanel { max-height: 24vh; } body.services #tools .tool { flex-basis: 70px; } }

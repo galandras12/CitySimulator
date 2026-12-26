@@ -30,6 +30,7 @@ const Renderer = (() => {
     drive: ['#cfd3d8', '#3d4a5c'], walk: ['#e6dfd1', '#43506a'], parking: ['#e4e6ea', '#333e50'], stall: ['#ffffff', '#6b7890'],
     yard: ['#dcd9e3', '#35354a'], pool: ['#81d4fa', '#1f5673'], tree: ['#a5cf9c', '#2f5443'], door: ['#8d6e63', '#c59a7a'],
     stationB: ['#cfe0fb', '#34466a'], stationBE: ['#8fb0e8', '#5674a8'], depotB: ['#c9d6e8', '#38445a'], depotBE: ['#96a9c6', '#56688a'],
+    fireB: ['#f5b7b1', '#6e3a3a'], fireBE: ['#d9776d', '#9a5552'],
     taxiB: ['#ffe9a8', '#6b5a26'], taxiBE: ['#e0b83c', '#a88a2e'], shadow: ['#b9b4aa', '#111722'],
     res: ['#dcefd9', '#27393a'], resEdge: ['#81b978', '#4f7a58'], com: ['#fdf0d5', '#3a3732'], comEdge: ['#e3b04b', '#8a7240'],
     ind: ['#e6e1ee', '#302f41'], indEdge: ['#9d8cbc', '#655a85'],
@@ -99,7 +100,7 @@ const Renderer = (() => {
   }
 
   // [hossz, szélesség]
-  const SIZES = { sedan: [9.4, 4.6], hatch: [7.8, 4.6], wagon: [10, 4.6], suv: [9.4, 5.2], pickup: [10.4, 5], taxi: [9.4, 4.6], van: [11, 5.2], truck: [15, 5.6], semi: [22, 5.6], bus: [20, 6], garbage: [14, 5.8] };
+  const SIZES = { sedan: [9.4, 4.6], hatch: [7.8, 4.6], wagon: [10, 4.6], suv: [9.4, 5.2], pickup: [10.4, 5], taxi: [9.4, 4.6], van: [11, 5.2], truck: [15, 5.6], semi: [22, 5.6], bus: [20, 6], garbage: [14, 5.8], ambulance: [11, 5.4], police: [9.4, 4.8], firetruck: [17, 6], hearse: [11, 4.8] };
   const GLASS = '#22303a';
   function round(ctx, x, y, w, h, r, fill, edge) {
     ctx.beginPath();
@@ -122,6 +123,30 @@ const Renderer = (() => {
       if (body === 'semi') for (let s = x0 + 4; s < l / 2 - cab - 2; s += 4) round(ctx, s, y0 + .5, .5, w - 1, .2, '#b0b8c0');
       round(ctx, l / 2 - cab, y0 + .1, cab, w - .2, 1.4, color, edge);
       round(ctx, l / 2 - 1.8, y0 + .7, 1.2, w - 1.4, .5, GLASS);
+    } else if (body === 'firetruck') {
+      round(ctx, x0, y0, l, w, 1.2, color, edge);
+      round(ctx, l / 2 - 2.2, y0 + .7, 1.4, w - 1.4, .4, GLASS);
+      round(ctx, x0 + 1, -1.6, l - 7, .7, .2, '#eceff1');                 // tolólétra
+      round(ctx, x0 + 1, .9, l - 7, .7, .2, '#eceff1');
+      for (let s = x0 + 2; s < l / 2 - 7; s += 2) round(ctx, s, -1.2, .5, 2.4, .1, '#eceff1');
+    } else if (body === 'ambulance') {
+      round(ctx, x0, y0, l, w, 1.5, color, edge);
+      round(ctx, l / 2 - 3, y0 + .6, 1.5, w - 1.2, .4, GLASS);
+      round(ctx, x0 + .6, y0 + .5, l - 4.5, .9, .2, '#e53935');
+      round(ctx, x0 + .6, -y0 - 1.4, l - 4.5, .9, .2, '#e53935');
+      round(ctx, -2.6, -.6, 3.4, 1.2, .2, '#e53935');
+      round(ctx, -1.5, -1.7, 1.2, 3.4, .2, '#e53935');
+    } else if (body === 'police') {
+      round(ctx, x0, y0, l, w, 1.6, color, edge);
+      round(ctx, x0 + .4, y0 + .4, 2.6, w - .8, .8, '#1a3fa0');
+      round(ctx, l / 2 - 2.8, y0 + .4, 2.4, w - .8, .8, '#1a3fa0');
+      round(ctx, -2.4, y0 + .5, 4.6, w - 1, 1, GLASS);
+      round(ctx, -1.5, y0 + .9, 2.8, w - 1.8, .7, color);
+    } else if (body === 'hearse') {
+      round(ctx, x0, y0, l, w, 1.6, color, edge);
+      round(ctx, l / 2 - 4.2, y0 + .5, 1.8, w - 1, .6, '#60707c');
+      round(ctx, x0 + 1, y0 + .9, l - 6.5, w - 1.8, .8, '#3b3d44');
+      round(ctx, x0 + 2.5, -.3, 3.5, .6, .2, '#c9a227');
     } else if (body === 'bus') {
       round(ctx, x0, y0, l, w, 2, color, edge);
       round(ctx, x0 + 1.5, y0 + 1.1, l - 5, w - 2.2, 1, '#f5f7fa');
@@ -146,6 +171,70 @@ const Renderer = (() => {
     ctx.restore();
   }
 
+  // Villogó megkülönböztető jelzés a tetőn: 'redblue', 'blue' vagy 'red'.
+  function siren(ctx, x, y, angle, mode) {
+    if (!mode) return;
+    const phase = Math.floor(performance.now() / 160) % 2;
+    const colors = mode === 'redblue' ? ['#1e66ff', '#ff1f1f'] : mode === 'blue' ? ['#1e66ff', '#1e66ff'] : ['#ff1f1f', '#ff1f1f'];
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    for (const [n, dy] of [[0, -1.6], [1, 1.6]]) {
+      const on = phase === n;
+      if (on) { ctx.globalAlpha = .35; circle(ctx, 1, dy, 7, colors[n]); ctx.globalAlpha = 1; }
+      circle(ctx, 1, dy, 1.3, on ? colors[n] : '#475569');
+    }
+    ctx.restore();
+  }
+
+  function helicopter(ctx, h) {
+    const spin = performance.now() / 40;
+    const body = (x, y, color, accent) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(h.angle);
+      round(ctx, -16, -1, 12, 2, 1, color);
+      round(ctx, -17, -4, 2, 8, 1, accent || color);
+      round(ctx, -7, -5, 16, 10, 5, color);
+      if (accent) { round(ctx, 3, -3.5, 5, 7, 3, GLASS); round(ctx, -4, -.8, 5, 1.6, .3, accent); round(ctx, -2.3, -2.5, 1.6, 5, .3, accent); }
+      ctx.restore();
+    };
+    body(h.x + 14, h.y + 18, 'rgba(0,0,0,.2)');          // árnyék
+    body(h.x, h.y, '#fdd835', '#c62828');
+    ctx.save();
+    ctx.translate(h.x, h.y);
+    ctx.rotate(spin);
+    ctx.strokeStyle = 'rgba(55,65,81,.7)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(-17, 0); ctx.lineTo(17, 0); ctx.moveTo(0, -17); ctx.lineTo(0, 17); ctx.stroke();
+    ctx.restore();
+    if (Math.floor(performance.now() / 200) % 2) circle(ctx, h.x, h.y, 2.2, '#ff1f1f');
+  }
+
+  // Lángok és füst az égő épületen; a romok helyén elszenesedett törmelék.
+  function fires(ctx) {
+    const t = performance.now() / 130;
+    for (const inc of Emergency.incidents) {
+      if (inc.type !== 'fire' || inc.over) continue;
+      const l = inc.b.lot, n = 4 + Math.round(inc.heat * 10);
+      for (let k = 0; k < n; k++) {
+        const x = (l.x + .1 + hash(inc.key + k, 101) * (l.w - .2)) * CELL, y = (l.y + .15 + hash(inc.key + k, 102) * (l.h - .3)) * CELL;
+        const r = (2 + inc.heat * 4) * (1 + .25 * Math.sin(t + k * 2.1));
+        circle(ctx, x, y, r * 1.35, 'rgba(255,87,34,.75)');
+        circle(ctx, x, y - r * .25, r * .8, '#ff9800');
+        circle(ctx, x, y - r * .4, r * .38, '#ffeb3b');
+      }
+      const k = (t / 14) % 1;
+      circle(ctx, (l.x + l.w / 2) * CELL + k * 22, (l.y + l.h / 2) * CELL - k * 30, 6 + k * 9, `rgba(70,70,74,${.6 * (1 - k) * inc.heat})`);
+    }
+  }
+  function ruins(ctx) {
+    for (const r of Emergency.ruins) {
+      rect(ctx, r.x * CELL + 2, r.y * CELL + 2, r.w * CELL - 4, r.h * CELL - 4, 'rgba(62,48,40,.45)');
+      for (let k = 0; k < r.w * r.h * 5; k++)
+        rect(ctx, (r.x + hash(k + r.x, 103) * (r.w - .2)) * CELL, (r.y + hash(k + r.y, 104) * (r.h - .2)) * CELL, 3 + hash(k, 105) * 4, 2.5, '#3f3a37');
+    }
+  }
+
   const PINS = [['#4285f4', '€'], ['#f29900', '☕'], ['#1e8e3e', '✚'], ['#4285f4', 'P']];
   const STRUCTURE_PINS = {
     taxi: ['#f29900', '🚕'], depot: ['#1a73e8', '🚌'], station: ['#1a73e8', '🚏'],
@@ -153,12 +242,15 @@ const Renderer = (() => {
     solar: ['#f9ab00', '⚡'], wind: ['#f9ab00', '⚡'], gas: ['#e8710a', '⚡'], coal: ['#5f6368', '⚡'], hydro: ['#f9ab00', '⚡'], nuclear: ['#188038', '☢'],
     pumpGround: ['#039be5', '💧'], pumpRiver: ['#039be5', '💧'], tower: ['#039be5', '💧'], treatment: ['#0277bd', '💧'],
     wasteDepot: ['#2e7d32', '🚛'], landfill: ['#795548', '🗑'], recycling: ['#2e7d32', '♻'],
+    clinic: ['#2e7d32', '✚'], hospitalSmall: ['#e53935', 'H'], hospitalBig: ['#e53935', 'H'], policeSmall: ['#1a3fa0', '★'], policeBig: ['#1a3fa0', '★'],
+    fireSmall: ['#d32f2f', '🔥'], fireBig: ['#d32f2f', '🔥'], crematorium: ['#546e7a', '⚱'], cemetery: ['#546e7a', '✝'],
   };
   const circle = (ctx, x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
 
   const LOOKS = { solar: 'depot', wind: 'station', gas: 'ind', coal: 'ind', nuclear: 'depot', hydro: 'ind', pumpGround: 'station', pumpRiver: 'station',
     tower: 'station', treatment: 'station', wasteDepot: 'ind', landfill: 'ind', recycling: 'station', garage: 'depot', underground: 'depot',
-    parkSmall: 'depot', parkMedium: 'depot', parkLarge: 'depot' };
+    parkSmall: 'depot', parkMedium: 'depot', parkLarge: 'depot', clinic: 'station', hospitalSmall: 'station', hospitalBig: 'station',
+    policeSmall: 'depot', policeBig: 'depot', fireSmall: 'fire', fireBig: 'fire', crematorium: 'ind', cemetery: 'station' };
   function partColors(type, kind) {
     type = LOOKS[type] || type;
     return kind === 'annex' ? [C[type === 'ind' ? 'indRoof' : type + 'B'], C[type + 'BE']] : [C[type + 'B'], C[type + 'BE']];
@@ -195,7 +287,20 @@ const Renderer = (() => {
       circle(ctx, d.u, d.v, d.r, '#cfd8dc');
       circle(ctx, d.u, d.v, d.r * .62, '#78909c');
       smoke(ctx, d.u, d.v, d.r * .45);
-    } else if (d.kind === 'bin') rect(ctx, d.u, d.v, 11, 13, d.color, 'rgba(0,0,0,.35)');
+    } else if (d.kind === 'cross') {
+      circle(ctx, d.u, d.v, d.r + 2, '#fff');
+      rect(ctx, d.u - d.r * .25, d.v - d.r * .75, d.r * .5, d.r * 1.5, d.color);
+      rect(ctx, d.u - d.r * .75, d.v - d.r * .25, d.r * 1.5, d.r * .5, d.color);
+    } else if (d.kind === 'helipad') {
+      circle(ctx, d.u, d.v, d.r, '#546e7a');
+      circle(ctx, d.u, d.v, d.r - 3, '#78909c');
+      for (const x of [-6, 3.5]) rect(ctx, d.u + x, d.v - 8, 2.6, 16, '#fff');
+      rect(ctx, d.u - 5, d.v - 1.3, 10, 2.6, '#fff');
+    } else if (d.kind === 'badge') {
+      circle(ctx, d.u, d.v, d.r, '#1a3fa0');
+      circle(ctx, d.u, d.v, d.r * .45, '#ffd54f');
+    } else if (d.kind === 'gate') rect(ctx, d.u, d.v, 14, 3, '#7f1d1d', '#fecaca');
+    else if (d.kind === 'bin') rect(ctx, d.u, d.v, 11, 13, d.color, 'rgba(0,0,0,.35)');
   }
 
   // Kis felirat az épület alján (teljesítmény, foglaltság).
@@ -238,22 +343,23 @@ const Renderer = (() => {
   }
 
   // Panaszbuborék az áram, víz vagy szemétszállítás nélkül maradt épületek fölött.
-  const PROBLEM = { power: '⚡', water: '💧', trash: '🗑️' };
+  const PROBLEM = { power: '⚡', water: '💧', trash: '🗑️', fire: '🔥', patient: '🚑', mild: '🤒', crime: '🚨', death: '⚰️' };
   function bubbles(ctx, z, x0, y0, x1, y1) {
     ctx.font = '9px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const [key, b] of Sim.buildings) {
-      if (!b.problems) continue;
+      const problems = b.alert ? [b.alert.type, ...b.problems || []] : b.problems;
+      if (!problems) continue;
       const l = b.lot;
       if (l.x > x1 || l.y > y1 || l.x + l.w < x0 || l.y + l.h < y0) continue;
       const x = (l.x + l.w / 2) * CELL, y = (l.y + l.h / 2) * CELL - 6 + Math.sin(performance.now() / 350 + key) * 1.5;
       if (z < .7) { circle(ctx, x, y, 5, '#ef4444'); continue; }
-      const w = b.problems.length * 11 + 5;
+      const w = problems.length * 11 + 5;
       ctx.fillStyle = '#fff'; ctx.strokeStyle = '#ef4444'; ctx.lineWidth = 1;
       ctx.beginPath(); ctx.roundRect(x - w / 2, y - 8, w, 14, 7); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(x - 3, y + 6); ctx.lineTo(x, y + 10); ctx.lineTo(x + 3, y + 6); ctx.fillStyle = '#ef4444'; ctx.fill();
       ctx.fillStyle = '#111';
-      b.problems.forEach((p, n) => ctx.fillText(PROBLEM[p], x - w / 2 + 8 + n * 11, y - .5));
+      problems.forEach((p, n) => ctx.fillText(PROBLEM[p], x - w / 2 + 8 + n * 11, y - .5));
     }
   }
 
@@ -264,6 +370,18 @@ const Renderer = (() => {
     ctx.rotate(Lots.ANGLE[lot.dir]);
     fn();
     ctx.restore();
+  }
+
+  // A temető sírhelyei: a foglaltak sírkővel, a többi kijelölt parcella.
+  function graves(ctx, lot, d) {
+    const taken = state.structures.get(lot.y * City.W + lot.x)?.graves || 0;
+    let n = 0;
+    for (let v = d.v; v + 7 <= d.v + d.h; v += 11)
+      for (let u = d.u; u + 5 <= d.u + d.w; u += 9) {
+        if (u + 5 > -6 && u < 6) continue;              // a középső sétány
+        if (n++ < taken) { rect(ctx, u, v, 5, 7, '#9e9e9e', '#616161'); rect(ctx, u + 2, v + 1, 1, 4, '#fafafa'); rect(ctx, u + 1, v + 2, 3, 1, '#fafafa'); }
+        else rect(ctx, u + 1, v + 2, 3, 3, 'rgba(120,120,110,.3)');
+      }
   }
 
   function building(ctx, b, detail) {
@@ -290,7 +408,8 @@ const Renderer = (() => {
         else if (d.kind === 'chimney') {
           circle(ctx, d.u, d.v, d.r, C.chimney);
           if (d.smoke) smoke(ctx, d.u, d.v, d.r);
-        } else utilityDeco(ctx, d);
+        } else if (d.kind === 'graves') graves(ctx, lot, d);
+        else utilityDeco(ctx, d);
       }
     });
     if (detail) {
@@ -388,11 +507,17 @@ const Renderer = (() => {
           ctx.restore();
         }
         vehicle(ctx, m.x, m.y, m.angle, m.body, m.color);
+        siren(ctx, m.x, m.y, m.angle, m.siren);
       }
       if (m === followed) {
         ctx.strokeStyle = '#1a73e8'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(m.x, m.y, 12 + Math.sin(performance.now() / 200), 0, Math.PI * 2); ctx.stroke();
       }
+    }
+    // helyszínen álló szolgálati járművek
+    for (const u of Emergency.onScene()) {
+      vehicle(ctx, u.x, u.y, u.angle, u.body, u.color);
+      siren(ctx, u.x, u.y, u.angle, u.siren);
     }
     // depóban, megállóban álló buszok
     for (const b of Transit.buses)
@@ -549,6 +674,7 @@ const Renderer = (() => {
         }
     if (z > .4) lit.forEach(list => windows(ctx, list));
 
+    ruins(ctx);
     const { roads, paths } = runs();
     stroke(ctx, paths, 7, C.pathEdge);
     stroke(ctx, paths, 5, C.path);
@@ -572,10 +698,12 @@ const Renderer = (() => {
 
     if (z > .75) labels(ctx, roads);
     if (followed) routeLine(ctx, followed);
+    fires(ctx);
     if (z > .4) movers(ctx, dark, followed, z, x0, y0, x1, y1);
     if (z > .55) lights(ctx, z, x0, y0, x1, y1);
     transit(ctx, z, lineDraft, !!lineDraft);
     if (z > .35) bubbles(ctx, z, x0, y0, x1, y1);
+    for (const h of Emergency.helicopters) helicopter(ctx, h);
     if (preview) drawPreview(ctx, preview, z);
 
     ctx.strokeStyle = C.border;
