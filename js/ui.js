@@ -133,6 +133,7 @@
     const m = Math.floor(Sim.minutes), night = Sim.darkness() > .5;
     setText('time', String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60 - m % 5).padStart(2, '0'));
     setText('dayNight', night ? '🌙' : '☀️');
+    updateEconomy();
     const months = I18N.list('months');
     setText('date', `${Seasons.year()}. ${months[Seasons.month()]}`);
     setText('weather', `${Seasons.ICONS[Seasons.weather]} ${Seasons.temperature()}°`);
@@ -207,6 +208,7 @@
     Report.log('speed', speed + '×');
   });
   $('date').addEventListener('click', () => {
+    if (!Economy.creative) { hint(t('skipCreative'), 3500); return; }
     Seasons.skip();
     Report.log('skip season', Seasons.season());
     updateHud();
@@ -464,18 +466,27 @@
     else redraw();
   });
 
+  const money = v => `${Math.round(v).toLocaleString(I18N.lang === 'en' ? 'en-GB' : 'hu-HU')} €`;
+  function refused(result) {
+    if (result.ok) return false;
+    Report.log('no money', `cost ${result.cost}, have ${Math.round(Economy.money)}`);
+    hint(t('noMoney', { cost: money(result.cost), money: money(Economy.money) }), 4500);
+    return true;
+  }
   function build(run) {
     City.begin();
     run();
-    City.commit();
+    const result = City.commit();
     changed();
+    updateHud();
+    return !refused(result);
   }
 
   /* --- előnézet és megerősítés --- */
   const nearby = c => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy })).filter(p => City.inside(p.x, p.y));
   let ghostCache = null, ghostKey = '';
   function ghostFor(a, b) {
-    const key = `${tool.id} ${a.x} ${a.y} ${b.x} ${b.y} ${state.version} ${I18N.lang}`;
+    const key = `${tool.id} ${a.x} ${a.y} ${b.x} ${b.y} ${state.version} ${I18N.lang} ${Economy.creative || Economy.money >= Economy.itemPrice(tool.id)}`;
     if (key === ghostKey) return ghostCache;
     ghostKey = key;
     let g;
@@ -486,6 +497,12 @@
       else if (hit) Object.assign(g, { status: 'warn', label: t('wouldDemolish', { n: hit }) });
       else if (!info.nearRoad) Object.assign(g, { status: 'warn', label: t('noRoadNear') });
       else Object.assign(g, { status: 'ok' });
+      // ár: csak az újonnan övezetbe sorolt mezők
+      if (info.usable && !Economy.creative) {
+        let fresh = 0;
+        for (const i of City.areaCells(a, b)) if (state.zones.get(i) !== tool.id && state.terrain[i] !== City.TERRAIN.WATER) fresh++;
+        g.cost = Economy.zonePrice(Math.min(fresh, info.usable));
+      }
     } else if (tool.place) {
       const plan = City.planStructure(tool.id, a);
       g = { ...plan.spot, icon: EMOJI[tool.id], status: plan.reason ? 'bad' : plan.occupied ? 'warn' : 'ok',
@@ -497,6 +514,11 @@
       const spot = nearby(a).find(p => (junctions || roads).has(City.idx(p.x, p.y)));
       const p = spot || a;
       g = { x: p.x, y: p.y, w: 1, h: 1, status: spot ? 'ok' : 'bad', label: spot ? t(tool.id) : t(tool.light ? 'needJunction' : 'needRoadStop') };
+    }
+    if (tool.place || tool.stop || tool.light) g.cost = Economy.itemPrice(tool.id);
+    if (!Economy.creative && g.cost && g.status !== 'bad') {
+      if (!Economy.afford(g.cost)) Object.assign(g, { status: 'bad', label: t('noMoneyShort') });
+      g.label = `${g.label ? g.label + ' · ' : ''}${money(g.cost)}`;
     }
     return (ghostCache = { ...g, kind: 'box' });
   }
@@ -555,15 +577,16 @@
       const near = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ x: c.x + dx, y: c.y + dy })).filter(p => City.inside(p.x, p.y));
       ok = near.some(p => City.addStop(p));
     }
-    City.commit();
+    const result = City.commit();
+    if (refused(result)) return;
     Report.log('place ' + tool.id, `${cellText(c)} ${ok ? 'ok' : 'refused'}`);
-    if (ok) changed();
+    if (ok) { changed(); updateHud(); }
     else hint(t(tool.light ? 'needJunction' : 'needRoadStop'), 3500);
   }
 
   function placeAt(item, c, demolish) {
     let result;
-    build(() => { result = City.placeStructure(item.id, c, demolish); });
+    if (!build(() => { result = City.placeStructure(item.id, c, demolish); })) return;
     Report.log('place ' + item.id, `${cellText(c)} ${result === true ? 'ok' : result ? 'occupied' : 'refused'}`);
     if (result === true) return;
     if (result) askOccupied(result.occupied, false, () => placeAt(item, c, true));
@@ -691,6 +714,10 @@
       } else if (drag.kind === 'rect') pending = { a: drag.a, b: c };
       if (pending && drag.kind !== 'erase') updateConfirm();
       drag.b = drag.kind === 'move' ? drag.b : c;
+      if (drag.kind === 'line' && !Economy.creative) {
+        const cost = Economy.roadPrice(City.line(drag.a, drag.b), tool.id);
+        hint(t(Economy.afford(cost) ? 'priceTag' : 'noMoney', { cost: money(cost), money: money(Economy.money) }), 2500);
+      }
     }
     redraw();
   });
@@ -751,6 +778,8 @@
     if (action === 'save') save();
     if (action === 'load') $('fileInput').click();
     if (action === 'events') setEvents(!Emergency.enabled);
+    if (action === 'budget') openBudget();
+    if (action === 'creative') askCreative();
     if (action === 'help') $('helpDialog').showModal();
     if (action === 'changelog') showChangelog();
   });
@@ -765,6 +794,72 @@
   }
 
   Seasons.onSeason = season => { hint(t(season + 'Hint'), 6000); Report.log('season', season); };
+
+  /* --- gazdaság --- */
+  function updateEconomy() {
+    const creative = Economy.creative, r = Economy.report;
+    setText('statMoney', creative ? '💰 ∞' : `💰 ${money(Economy.money)}`);
+    $('statMoney').classList.toggle('bad', !creative && (Economy.money < 0 || (r.net < 0 && Economy.money < -12 * r.net)));
+    setText('statHappy', `${r.happiness >= 60 ? '😊' : r.happiness >= 35 ? '😐' : '😠'} ${r.happiness}%`);
+    for (const type of ['res', 'com', 'ind']) {
+      const bar = $('bar-' + type), v = r.demand[type];
+      bar.style.height = `${Math.round(Math.abs(v) / 100 * 9) + 1}px`;
+      bar.classList.toggle('neg', v <= 0);
+    }
+    $('statMoney').title = $('statDemand').title = t('budget');
+    $('creativeState').textContent = t(creative ? 'creativeOn' : 'off');
+    $('creativeButton').disabled = creative;
+    if ($('budgetDialog').open) renderBudget();
+  }
+  function renderBudget() {
+    const creative = Economy.creative, r = Economy.report;
+    const signed = v => `${v >= 0 ? '+' : '−'}${money(Math.abs(v))}`;
+    setText('budMoney', creative ? '∞' : money(Economy.money));
+    setText('budNet', creative ? '—' : signed(r.net));
+    for (const k of ['res', 'com', 'ind']) { setText('inc-' + k, '+' + money(r.income[k])); setText('taxv-' + k, Economy.tax[k] + '%'); setText('dem-' + k, (r.demand[k] > 0 ? '+' : '') + r.demand[k]); }
+    for (const k of ['roads', 'buildings', 'buses', 'interest']) setText('exp-' + k, '−' + money(r.expense[k]));
+    setText('budWork', t('workLine', { w: r.workforce, j: r.jobs, h: r.happiness }));
+    setText('budLoan', money(Economy.loan));
+    $('loanTake').disabled = creative || Economy.loan + Economy.LOAN_STEP > Economy.LOAN_MAX;
+    $('loanPay').disabled = creative || !Economy.loan || Economy.money < Math.min(Economy.loan, Economy.LOAN_STEP);
+    $('budCreative').hidden = !creative;
+  }
+  function openBudget() {
+    Economy.refresh();
+    for (const k of ['res', 'com', 'ind']) $('tax-' + k).value = Economy.tax[k];
+    renderBudget();
+    $('budgetDialog').showModal();
+    Report.log('open budget');
+  }
+  for (const id of ['statMoney', 'statDemand', 'statHappy']) $(id).addEventListener('click', openBudget);
+  for (const k of ['res', 'com', 'ind']) $('tax-' + k).addEventListener('input', e => {
+    Economy.setTax(k, +e.target.value);
+    updateEconomy();
+    changed();
+  });
+  for (const [id, action] of [['loanTake', 'borrow'], ['loanPay', 'repay']]) $(id).addEventListener('click', () => {
+    Economy[action]();
+    Report.log(action, `loan ${Economy.loan}`);
+    updateEconomy();
+    changed();
+  });
+  // Kreatív mód: visszavonhatatlan, ezért megerősítést kér és mentést ajánl.
+  function askCreative() {
+    if (Economy.creative) return;
+    $('creativeSaved').textContent = '';
+    $('creativeDialog').returnValue = '';
+    $('creativeDialog').showModal();
+  }
+  $('creativeSave').addEventListener('click', () => { save(); $('creativeSaved').textContent = t('savedShort'); });
+  $('creativeDialog').addEventListener('close', () => {
+    if ($('creativeDialog').returnValue !== 'ok') return;
+    Economy.enableCreative();
+    Report.log('creative mode enabled');
+    updateEconomy();
+    changed();
+    hint(t('creativeStarted'), 5000);
+  });
+  Economy.onBroke = () => hint(t('broke'), 6000);
 
   /* --- nyelv --- */
   function setLanguage(lang) {
@@ -844,6 +939,7 @@
   function openNewGame() {
     const dlg = $('newDialog');
     dlg.querySelector('form').elements.city.value = '';
+    dlg.querySelector('form').elements.creative.checked = false;
     $('newWarn').hidden = $('newCancel').hidden = !hasCity;
     dlg.returnValue = '';
     dlg.showModal();
@@ -856,6 +952,7 @@
     if (dlg.returnValue !== 'ok') { if (!hasCity) openNewGame(); return; }
     const f = dlg.querySelector('form').elements;
     City.reset(f.city.value.trim(), f.terrain.value, f.size.value, I18N.lang);
+    if (f.creative.checked) Economy.enableCreative();
     hasCity = true;
     Report.log('new game', `size=${f.size.value} (${City.W}×${City.H}) terrain=${f.terrain.value} streets=${state.streetLang}`);
     afterReplace(t('started'));
@@ -948,6 +1045,7 @@
         'parking used': Object.values(Sim.parkingUsage()).join(' / '),
         'motorway entries': Sim.gateways.length,
         structures: count([...state.structures.values()].map(x => x.kind)),
+        economy: `${Economy.creative ? 'creative' : 'money ' + Math.round(Economy.money)}, loan ${Economy.loan}, tax ${Object.values(Economy.tax).join('/')}, happiness ${Economy.report.happiness}, demand ${Object.values(Economy.report.demand).join('/')}, net ${Math.round(Economy.report.net)}`,
         season: `${Seasons.season()} (month ${state.month}), ${Seasons.weather}, ${Seasons.temperature()} C, snow ${state.snow.toFixed(2)}, potholes ${state.potholes.size}`,
         'preview open': !!pending,
         'traffic lights': state.lights.size,

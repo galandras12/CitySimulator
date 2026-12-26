@@ -550,7 +550,7 @@ const Sim = (() => {
     for (const [key, b] of buildings) {
       if (!b.done || !b.residents) continue;
       if (!b.occupied) {
-        if (!b.movingIn && moves > 0 && now >= b.retry) { moves--; moveIn(key, b); }
+        if (!b.movingIn && moves > 0 && now >= b.retry && (Economy.creative || Economy.report.happiness >= 25)) { moves--; moveIn(key, b); }
         continue;
       }
       for (const p of b.residents) {
@@ -732,7 +732,12 @@ const Sim = (() => {
     setTime(next);
     const workplaces = [], shops = [], factories = [];
     for (const [i, b] of buildings) {
-      if (!b.done && now >= b.start + b.duration) b.done = true;
+      // építkezés csak kereslet esetén kezdődik el
+      if (!b.done && !b.begun && now >= b.start) {
+        if (b.structure || Economy.allows(b.type)) { b.begun = true; b.start = now; Economy.started(); }
+        else b.start = now + rnd(2, 5);
+      }
+      if (!b.done && b.begun && now >= b.start + b.duration) b.done = true;
       if (!b.done || b.structure || b.type === 'res') continue;
       workplaces.push(i);
       (b.type === 'com' ? shops : factories).push(i);
@@ -767,9 +772,9 @@ const Sim = (() => {
     for (const [i, b] of buildings) {
       if (!b.done || b.structure) continue;
       if (b.type === 'res') {
-        if (b.occupied) population += 3 + Math.floor(hash(i, 7) * 8);
+        if (b.occupied) population += City.residentsOf(i);
         else waiting++;
-      } else jobs += Math.ceil(b.cells * (b.type === 'com' ? 4.5 : 7));
+      } else jobs += City.jobsOf(b);
     }
     return {
       population, jobs, waiting, meters: City.derived().meters,

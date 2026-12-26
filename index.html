@@ -27,6 +27,11 @@
       <span id="problemChip" data-i18n-title="problemStat" class="bad" hidden>❗ <b id="statProblems">0</b></span>
       <span id="waitingChip" data-i18n-title="waiting" hidden>📦 <b id="statWaiting">0</b></span>
     </div>
+    <div id="money">
+      <button id="statMoney"></button>
+      <button id="statDemand" aria-label="RCI"><i id="bar-res"></i><i id="bar-com"></i><i id="bar-ind"></i></button>
+      <button id="statHappy"></button>
+    </div>
     <div id="clock">
       <button id="dayNight" data-i18n-title="dayNight">☀️</button>
       <b id="time">06:30</b>
@@ -49,6 +54,8 @@
       <button data-action="save">💾 <span data-i18n="save"></span></button>
       <button data-action="load">📂 <span data-i18n="load"></span></button>
       <hr>
+      <button data-action="budget">💰 <span data-i18n="budget"></span></button>
+      <button id="creativeButton" data-action="creative">🎨 <span data-i18n="creative"></span>: <b id="creativeState"></b></button>
       <button data-action="events">🎲 <span data-i18n="events"></span>: <b id="eventsState"></b></button>
       <button data-action="changelog">📋 <span data-i18n="changelog"></span></button>
       <button data-action="help">❔ <span data-i18n="help"></span></button>
@@ -141,6 +148,7 @@
         <label><input type="radio" name="terrain" value="flat"> <span data-i18n="flat"></span></label>
       </fieldset>
       <p class="note" data-i18n="streetLang"></p>
+      <label class="check"><input type="checkbox" name="creative"> <span data-i18n="creativeNew"></span></label>
       <menu>
         <button id="newCancel" value="cancel" formnovalidate data-i18n="cancel"></button>
         <button value="ok" class="primary" data-i18n="start"></button>
@@ -153,6 +161,44 @@
       <h2 id="changelogTitle" data-i18n="changelog"></h2>
       <div id="changelogList" tabindex="0"></div>
       <menu><button value="ok" class="primary" autofocus data-i18n="ok"></button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="budgetDialog" aria-labelledby="budgetTitle">
+    <form method="dialog">
+      <h2 id="budgetTitle" data-i18n="budget"></h2>
+      <p id="budCreative" class="note" data-i18n="creativeNote" hidden></p>
+      <p class="big"><span data-i18n="balance"></span> <b id="budMoney"></b></p>
+      <p><span data-i18n="monthly"></span> <b id="budNet"></b></p>
+      <table>
+        <tr><th data-i18n="incomeTitle"></th><th></th></tr><tr><td data-i18n="taxOf_res"></td><td id="inc-res"></td></tr><tr><td data-i18n="taxOf_com"></td><td id="inc-com"></td></tr><tr><td data-i18n="taxOf_ind"></td><td id="inc-ind"></td></tr>
+        <tr><th data-i18n="expenseTitle"></th><th></th></tr><tr><td data-i18n="exp_roads"></td><td id="exp-roads"></td></tr><tr><td data-i18n="exp_buildings"></td><td id="exp-buildings"></td></tr><tr><td data-i18n="exp_buses"></td><td id="exp-buses"></td></tr><tr><td data-i18n="exp_interest"></td><td id="exp-interest"></td></tr>
+      </table>
+      <fieldset><legend data-i18n="taxes"></legend>
+        <label class="taxrow"><span data-i18n="res"></span><input type="range" id="tax-res" min="0" max="20" step="1"><b id="taxv-res"></b><small><span data-i18n="demandWord"></span> <b id="dem-res"></b></small></label>
+        <label class="taxrow"><span data-i18n="com"></span><input type="range" id="tax-com" min="0" max="20" step="1"><b id="taxv-com"></b><small><span data-i18n="demandWord"></span> <b id="dem-com"></b></small></label>
+        <label class="taxrow"><span data-i18n="ind"></span><input type="range" id="tax-ind" min="0" max="20" step="1"><b id="taxv-ind"></b><small><span data-i18n="demandWord"></span> <b id="dem-ind"></b></small></label>
+      </fieldset>
+      <p id="budWork" class="note"></p>
+      <fieldset><legend data-i18n="loanTitle"></legend>
+        <p><span data-i18n="debt"></span> <b id="budLoan"></b></p>
+        <button type="button" id="loanTake" data-i18n="loanTake"></button>
+        <button type="button" id="loanPay" data-i18n="loanPay"></button>
+      </fieldset>
+      <menu><button value="ok" class="primary" data-i18n="ok"></button></menu>
+    </form>
+  </dialog>
+
+  <dialog id="creativeDialog" aria-labelledby="creativeTitle">
+    <form method="dialog">
+      <h2 id="creativeTitle" data-i18n="creativeTitle"></h2>
+      <p data-i18n="creativeText"></p>
+      <p><b data-i18n="creativeWarn"></b></p>
+      <p><button type="button" id="creativeSave" class="primary">💾 <span data-i18n="saveNow"></span></button> <span id="creativeSaved" class="note"></span></p>
+      <menu>
+        <button value="cancel" data-i18n="cancel" autofocus></button>
+        <button value="ok" data-i18n="creativeEnable"></button>
+      </menu>
     </form>
   </dialog>
 
@@ -220,6 +266,7 @@
   <script src="js/utility.js"></script>
   <script src="js/emergency.js"></script>
   <script src="js/seasons.js"></script>
+  <script src="js/economy.js"></script>
   <script src="js/render.js"></script>
   <script src="js/ui.js"></script>
 </body>

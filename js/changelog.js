@@ -2,6 +2,25 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '0.8',
+    hu: [
+      'Gazdaság: kezdőtőke, építési árak, havi fenntartás, állítható adók és hitel.',
+      'Lakó-, üzleti és ipari kereslet, elégedettség és munkaerő: új épület csak kereslet esetén épül.',
+      'Kreatív mód végtelen pénzzel; bekapcsolása visszavonhatatlan, előtte mentést ajánlunk.',
+      'Lerakás előtt és útépítés közben látszik az ár.',
+      'Reálisabb álláshelyszámok az üzletekben és gyárakban.',
+      'Figyelem: a régebbi mentések kezdőtőkét kapnak és gazdasági módban folytatódnak; évszakot ugrani csak kreatív módban lehet.',
+    ],
+    en: [
+      'Economy: starting funds, building prices, monthly upkeep, adjustable taxes and loans.',
+      'Residential, business and industrial demand, happiness and workforce: new buildings need demand.',
+      'Creative mode with unlimited money; switching it on is permanent and a save is recommended first.',
+      'Prices are shown before placing and while drawing roads.',
+      'More realistic job numbers in shops and factories.',
+      'Note: older saves get starting funds and continue in economy mode; seasons can only be skipped in creative mode.',
+    ],
+  },
+  {
     version: '0.7',
     hu: [
       'Évszakok, hónap és év, hőmérséklet és időjárás (eső, hó, köd, vihar, hőség).',

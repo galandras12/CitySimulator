@@ -103,20 +103,46 @@ const City = (() => {
     state.version++;
   }
   function begin() { pending = { snap: snapshot(), version: state.version }; }
+  const residentsOf = i => 3 + Math.floor(hash(i, 7) * 8);
+  const jobsOf = b => Math.ceil(b.cells * (b.type === 'com' ? 1 : 1.2));
+
+  // Lezárja a műveletet és levonja az árát. { ok: false, cost } esetén nincs rá pénz, visszaállít.
   function commit() {
+    let result = { ok: true, cost: 0 };
     if (pending && pending.version !== state.version) {
-      undoStack.push(pending.snap);
-      if (undoStack.length > 60) undoStack.shift();
-      redoStack.length = 0;
+      const cost = Economy.price(pending.snap);
+      if (Economy.charge(cost)) {
+        undoStack.push({ snap: pending.snap, cost });
+        if (undoStack.length > 60) undoStack.shift();
+        redoStack.length = 0;
+        result.cost = cost;
+      } else {
+        restore(pending.snap);
+        result = { ok: false, cost };
+      }
     }
     pending = null;
+    return result;
   }
   function cancel() {
     if (pending && pending.version !== state.version) restore(pending.snap);
     pending = null;
   }
-  function undo() { if (undoStack.length) { redoStack.push(snapshot()); restore(undoStack.pop()); } }
-  function redo() { if (redoStack.length) { undoStack.push(snapshot()); restore(redoStack.pop()); } }
+  // a visszavonás visszaadja az árat, az újbóli végrehajtás ismét levonja
+  function undo() {
+    const step = undoStack.pop();
+    if (!step) return;
+    redoStack.push({ snap: snapshot(), cost: step.cost });
+    restore(step.snap);
+    Economy.refund(step.cost);
+  }
+  function redo() {
+    const step = redoStack[redoStack.length - 1];
+    if (!step || !Economy.charge(step.cost)) return;
+    redoStack.pop();
+    undoStack.push({ snap: snapshot(), cost: step.cost });
+    restore(step.snap);
+  }
 
   /* --- szerkesztés --- */
   // Útvonal két mező között: előbb 45°-os, majd egyenes szakasz.
@@ -404,6 +430,7 @@ const City = (() => {
     state.month = 3;
     state.snow = 0;
     state.lines = [];
+    state.economy = Economy.fresh();
     state.entry = null;
     if (kind === 'river') generateTerrain(Math.random() * 1000);
     if (name) state.entry = generateEntry();  // a névtelen háttértérképre nem kell
@@ -445,6 +472,7 @@ const City = (() => {
       lights: [...state.lights],
       month: state.month, snow: Math.round(state.snow * 100) / 100, potholes: [...state.potholes],
       lines: state.lines.map(l => [l.buses, ...l.stops]),
+      economy: state.economy,
     };
   }
 
@@ -529,6 +557,7 @@ const City = (() => {
     state.stops = stops;
     state.lights = lights;
     state.potholes = potholes;
+    state.economy = Economy.restore(data.economy);
     state.month = Number.isInteger(data.month) && data.month >= 0 && data.month < 12000 ? data.month : 3;
     state.snow = data.snow > 0 && data.snow <= 1 ? data.snow : 0;
     state.lines = lines;
@@ -541,7 +570,7 @@ const City = (() => {
 
   return {
     get W() { return W; }, get H() { return H; }, SIZES, CELL, METERS_PER_CELL, DIRS, ROADS, ROAD_KEYS, ZONES, TERRAIN, state,
-    inside, idx, edgeKey, line, addPath, addZone, lotsOn, areaCells, pathCells, zoneInfo, planStructure, edgeBetween, erase, hash, derived,
+    inside, idx, edgeKey, line, addPath, addZone, residentsOf, jobsOf, lotsOn, areaCells, pathCells, zoneInfo, planStructure, edgeBetween, erase, hash, derived,
     STRUCTURES, PLACEMENT, structureAt, placeStructure, toggleLight, junctions, addStop, addLine, changeLine,
     begin, commit, cancel, undo, redo,
     canUndo: () => undoStack.length > 0, canRedo: () => redoStack.length > 0,

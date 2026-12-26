@@ -246,3 +246,26 @@ body.services #tools .tool { flex-basis: 86px; }
 #confirm button.primary { background: var(--grad); color: #fff; }
 #confirm button:disabled { opacity: .4; cursor: default; }
 @media (max-width: 600px) { #confirmText { flex: 1; min-width: 0; font-size: 11px; } #confirm { width: calc(100vw - 2 * var(--gap)); justify-content: flex-end; } }
+
+/* ===== 0.8: gazdaság ===== */
+#money { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 12px; font-weight: 700; }
+#money button { padding: 3px 9px; border-radius: 999px; background: var(--line); white-space: nowrap; height: 24px; }
+#statMoney.bad { color: #d93025; }
+#statDemand { display: flex; align-items: flex-end; gap: 3px; }
+#statDemand i { display: block; width: 6px; border-radius: 2px; }
+#bar-res { background: #34a853; } #bar-com { background: #4285f4; } #bar-ind { background: #f9ab00; }
+#statDemand i.neg { background: #9aa0a6; }
+#budgetDialog table { width: 100%; border-collapse: collapse; font-size: 13px; }
+#budgetDialog th { text-align: left; padding-top: 8px; }
+#budgetDialog td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+#budgetDialog .big { font-size: 18px; }
+.taxrow { display: grid !important; grid-template-columns: 64px 1fr 40px 90px; align-items: center; gap: 6px; }
+.taxrow input { width: 100%; }
+#budgetDialog fieldset button { padding: 6px 12px; border-radius: 999px; background: var(--line); }
+#budgetDialog button:disabled, #menu button:disabled, [data-action]:disabled { opacity: .5; cursor: default; }
+#newDialog label.check { display: flex; flex-direction: row; align-items: center; gap: 6px; }
+.taxrow { width: 100%; flex: 0 0 100%; box-sizing: border-box; margin: 2px 0; }
+.taxrow input[type="range"] { min-width: 0; margin: 0; }
+@media (max-width: 420px) { .taxrow { grid-template-columns: 44px 1fr 36px 84px; } }
+#budgetDialog fieldset { display: block; min-width: 0; }
+#budgetDialog .taxrow { display: grid !important; }
