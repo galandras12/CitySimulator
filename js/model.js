@@ -207,7 +207,7 @@ const City = (() => {
     if (!step) return;
     redoStack.push({ snap: snapshot(), cost: step.cost });
     restore(step.snap);
-    Economy.refund(step.cost);
+    Economy.unbuild(step.cost);
   }
   function redo() {
     const step = redoStack[redoStack.length - 1];

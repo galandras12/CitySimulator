@@ -1160,6 +1160,7 @@
     if (action === 'load') $('fileInput').click();
     if (action === 'slots') openSlots();
     if (action === 'events') setEvents(!Emergency.enabled);
+    if (action === 'monthly') { setMonthly(!monthly); Report.log('monthly summary', monthly ? 'on' : 'off'); }
     if (action === 'goals') openGoals();
     if (action === 'tutorial') Tutorial.start();
     if (action === 'sound' || action === 'music') { const k = action === 'sound' ? 'effects' : 'music'; Sound.unlock(); Sound[k] = !Sound[k]; renderSound(); }
@@ -1188,6 +1189,56 @@
     $('eventsState').textContent = t(on ? 'on' : 'off');
     redraw();
   }
+
+  /* --- havi pénzügyi összesítő --- */
+  const MONTHLY_KEY = 'citysimulator-monthly', MONTH_CARD_MS = 6500;
+  let monthly = true, monthTimer = null;
+  function setMonthly(on) {
+    monthly = on;
+    try { localStorage.setItem(MONTHLY_KEY, on ? '1' : '0'); } catch (e) { /* privát mód */ }
+    setText('monthlyState', t(on ? 'on' : 'off'));
+    if (!on) hideMonth();
+  }
+  function hideMonth() { clearTimeout(monthTimer); $('monthCard').hidden = true; }
+  // A bal kártya és a jobb felső gombok közé kerül; ha ott nem fér el, a kártya alá.
+  function placeMonth() {
+    if ($('monthCard').hidden) return;
+    const card = $('monthCard'), info = $('info').getBoundingClientRect(), menu = $('topButtons').getBoundingClientRect(), gap = 8;
+    const left = info.right + gap, room = menu.left - gap - left, beside = room >= 230;
+    card.style.maxWidth = `${beside ? room : width - info.left - gap}px`;
+    card.style.left = '0px';
+    // a jobb szélső gombokat sem takarhatja el
+    const side = $('side').getBoundingClientRect();
+    if (!beside && side.top < info.bottom + gap + card.offsetHeight + gap) card.style.maxWidth = `${side.left - info.left - gap}px`;
+    const w = card.offsetWidth;
+    const x = beside ? Math.max(left, Math.min(left + room - w, (width - w) / 2)) : info.left;
+    let y = beside ? info.top : info.bottom + gap;
+    // a felül megjelenő követés- és oktatósáv alá húzódik
+    for (const id of ['follow', 'tutorial']) {
+      const r = $(id).getBoundingClientRect();
+      if (r.width && r.top < y + card.offsetHeight && r.bottom > y && r.left < x + w && r.right > x) y = r.bottom + gap;
+    }
+    card.style.left = `${x}px`;
+    card.style.top = `${y}px`;
+  }
+  Economy.onMonth = r => {
+    if (!monthly) return;
+    const card = $('monthCard'), net = Math.round(r.income) - Math.round(r.expense), name = I18N.list('months')[r.month % 12];
+    const signed = v => `${v >= 0 ? '+' : '−'}${money(Math.abs(v))}`, part = (text, cls = '') => el('span', cls, { textContent: text });
+    card.textContent = '';
+    card.append(el('b', '', { textContent: `📅 ${name[0].toUpperCase()}${name.slice(1)}` }), part(`📈 ${signed(Math.round(r.income))}`), part(`📉 ${signed(-Math.round(r.expense))}`));
+    if (!r.creative && Math.round(r.build)) card.append(part(`🏗️ ${signed(-Math.round(r.build))}`));
+    card.append(part(`💰 ${signed(net)}`, net < 0 ? 'loss' : 'gain'));
+    if (r.creative) card.append(part(t('creative'), 'tag'));
+    card.hidden = false;
+    placeMonth();
+    clearTimeout(monthTimer);
+    monthTimer = setTimeout(hideMonth, MONTH_CARD_MS);
+  };
+  $('monthCard').addEventListener('click', () => { hideMonth(); openBudget(); });
+  window.addEventListener('resize', placeMonth);
+  const monthWatch = new ResizeObserver(placeMonth);
+  for (const id of ['info', 'follow', 'tutorial']) monthWatch.observe($(id));
 
   Seasons.onSeason = season => { hint(t(season + 'Hint'), 6000); Report.log('season', season); };
 
@@ -1339,6 +1390,7 @@
   function setCompact(part, on) {
     compact[part] = on;
     try { localStorage.setItem(COMPACT_KEY, JSON.stringify(compact)); } catch (e) { /* privát mód */ }
+    placeMonth();
     Report.log('compact ' + part, on ? 'on' : 'off');
     applyCompact();
   }
@@ -1850,6 +1902,7 @@
     renderLines();
     renderDistricts();
     $('eventsState').textContent = t(Emergency.enabled ? 'on' : 'off');
+    $('monthlyState').textContent = t(monthly ? 'on' : 'off');
     renderSound();
     applyCompact();
     updateDisaster();
@@ -2237,6 +2290,7 @@
   /* --- indulás: nyelv → változásnapló → (ha kell) új játék --- */
   Report.log('--- session start', 'v' + APP_VERSION);
   $('versionBadge').textContent = 'v' + APP_VERSION;
+  try { monthly = localStorage.getItem(MONTHLY_KEY) !== '0'; } catch (e) { /* privát mód */ }
   try { Emergency.enabled = localStorage.getItem('citysimulator-events') !== '0'; } catch (e) { /* privát mód */ }
   showCategory('roads');
   (async () => {

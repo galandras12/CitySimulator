@@ -538,3 +538,13 @@ body.night .rows li.done { color: #6ee7a0; }
 #trafficClose { position: absolute; top: 6px; right: 8px; width: 28px; height: 28px; border-radius: 50%; }
 .pace { flex: none; width: 16px; border-radius: 4px; }
 .pace.p0 { height: 3px; background: #16a34a; } .pace.p1 { height: 5px; background: #f59e0b; } .pace.p2 { height: 7px; background: #dc2626; } .pace.p3 { height: 9px; background: #7f1d1d; }
+
+/* havi pénzügyi összesítő: helyét a script a szabad helyhez igazítja */
+#monthCard { position: fixed; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 4px 12px; min-height: 44px; padding: 8px 14px; z-index: 4; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: inherit; animation: monthIn .3s ease-out; }
+#monthCard[hidden] { display: none; }
+#monthCard span { white-space: nowrap; }
+#monthCard .gain, #monthCard .loss { padding: 2px 8px; border-radius: 999px; color: #fff; background: #15803d; }
+#monthCard .loss { background: #b91c1c; }
+#monthCard .tag { font-size: 11px; font-weight: 500; opacity: .75; }
+@keyframes monthIn { from { opacity: 0; transform: translateY(-10px); } }
+@media (prefers-reduced-motion: reduce) { #monthCard { animation: none; } }

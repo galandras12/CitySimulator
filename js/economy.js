@@ -54,6 +54,8 @@ const Economy = (() => {
       out.money = num(data.money, -1e9, 1e12, START);
       out.loan = num(data.loan, 0, LOAN_MAX, 0);
       for (const type of ['res', 'com', 'ind']) out.tax[type] = num(data.tax?.[type], 0, 20, DEFAULT_TAX);
+      const b = data.book;
+      if (b && Number.isInteger(b.month)) out.book = { month: b.month, income: num(b.income, 0, 1e12, 0), expense: num(b.expense, 0, 1e12, 0), build: num(b.build, -1e12, 1e12, 0) };
     }
     return out;
   }
@@ -120,10 +122,31 @@ const Economy = (() => {
   // false, ha nincs rá pénz; egyébként levonja.
   function charge(cost) {
     if (!afford(cost)) return false;
-    if (!creative()) eco().money -= cost;
+    if (!creative()) { eco().money -= cost; book().build += cost; }
     return true;
   }
-  const refund = cost => { if (!creative()) eco().money += cost; };
+  // visszavont építkezés
+  function unbuild(cost) {
+    if (creative()) return;
+    eco().money += cost;
+    book().build -= cost;
+  }
+  // egyszeri tétel: jutalom, rendezvény bevétele, vagy negatív értékkel kár
+  function refund(cost) {
+    if (creative()) return;
+    eco().money += cost;
+    if (cost > 0) book().income += cost; else book().expense -= cost;
+  }
+
+  /* --- havi zárás: a hónapban ténylegesen befolyt és kifizetett összegek; a hitel nem számít bele --- */
+  const book = () => eco().book || (eco().book = { month: state.month, income: 0, expense: 0, build: 0 });
+  let monthly = null;
+  function closeMonth() {
+    const done = book();
+    if (done.month === state.month) return;
+    eco().book = null;
+    if (Math.round(done.income) || Math.round(done.expense) || Math.round(done.build)) monthly?.({ ...done, creative: creative() });
+  }
 
   /* --- havi mérleg, elégedettség, kereslet --- */
   const PARK_TURNS = 8;              // egy átlagosan foglalt hely ennyi díjat hoz havonta
@@ -250,9 +273,13 @@ const Economy = (() => {
       tick = 0;
       report = null;
     }
+    closeMonth();
+    const r = current(), sum = o => Object.values(o).reduce((a, v) => a + v, 0);
+    book().income += sum(r.income) * dt / MONTH;
+    book().expense += sum(r.expense) * dt / MONTH;
     if (creative()) return;
     const e = eco();
-    e.money += current().net * dt / MONTH;
+    e.money += r.net * dt / MONTH;
     if (e.money < 0 && !warned) { warned = true; listener?.(); }
     else if (e.money > 1000) warned = false;
   }
@@ -260,7 +287,7 @@ const Economy = (() => {
   Sim.extensions.push({ update, reset: () => { report = null; parked = null; warned = false; } });
 
   return {
-    START, LOAN_STEP, LOAN_MAX, fresh, restore, price, roadPrice, lanePrice, zoneRate, itemPrice, upkeep, afford, charge, refund,
+    START, LOAN_STEP, LOAN_MAX, fresh, restore, price, roadPrice, lanePrice, zoneRate, itemPrice, upkeep, afford, charge, refund, unbuild,
     allows, started, borrow, repay, setTax, enableCreative,
     get creative() { return creative(); },
     get money() { return eco().money; },
@@ -269,5 +296,6 @@ const Economy = (() => {
     get report() { return current(); },
     refresh: () => { report = null; return current(); },
     set onBroke(fn) { listener = fn; },
+    set onMonth(fn) { monthly = fn; },
   };
 })();

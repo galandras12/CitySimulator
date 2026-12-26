@@ -2,6 +2,19 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '2.3.2',
+    hu: [
+      'Havi összesítő (#10): minden hónap végén felül néhány másodpercre megjelenik a hónap tényleges bevétele, kiadása és egyenlege, összecsukott felületnél is.',
+      'Az építkezésekre költött pénz külön tételként (🏗️) látszik, így egy nagy beruházás nem rontja el az egyenleget. Koppintásra a költségvetés nyílik meg.',
+      'Kreatív módban is megjelenik, külön jelzéssel. A menü „Havi összesítő” gombjával kikapcsolható.',
+    ],
+    en: [
+      'Monthly summary (#10): at the end of each month the actual income, spending and balance appear at the top for a few seconds, even with the panels folded.',
+      'Money spent on construction is shown separately (🏗️), so a big project does not spoil the balance. Tap the card to open the budget.',
+      'It also appears in creative mode, with a label. Turn it off with the “Monthly summary” button in the menu.',
+    ],
+  },
+  {
     version: '2.3.1',
     hu: [
       'Javítva (#9): az épületeket út nélkül is lerakhatod, és utólag kötheted be őket. Az előnézet sárgán jelzi, hogy még nincs út, a nyíl pedig a bejáratot mutatja.',

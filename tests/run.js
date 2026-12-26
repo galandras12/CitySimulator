@@ -214,6 +214,41 @@ const TESTS = {
     assert.deepStrictEqual(r, { strict: false, sides: true, dead: 0, live: 2000 });
     return errors;
   },
+  async 'havi összesítő: a könyvelés egyezik a pénzzel, az építkezés külön tétel, és kikapcsolható'(b) {
+    const { p, errors } = await open(b);
+    await town(p);
+    const month = () => p.evaluate(() => { const m = City.state.month; for (let i = 0; i < 4000 && City.state.month === m; i++) Sim.update(.1); Sim.update(.1); });
+    const card = () => p.evaluate(() => { const c = document.getElementById('monthCard'); return c.hidden ? null : c.textContent; });
+    await month();
+    const creative = await card();
+    // gazdasági módban: a pénz változása = bevétel − kiadás − építés
+    const books = await p.evaluate(() => {
+      City.state.economy = Economy.fresh();
+      const keep = City.state.economy, start = keep.money;
+      Sim.update(.1);
+      for (let i = 0; i < 300; i++) Sim.update(.1);
+      City.begin(); City.addPath(City.line({ x: 3, y: 3 }, { x: 13, y: 3 }), 'side'); City.commit();
+      City.begin(); City.addPath(City.line({ x: 3, y: 6 }, { x: 13, y: 6 }), 'side'); City.commit();
+      City.undo();
+      Economy.refund(500); Economy.refund(-200);
+      const k = keep.book, same = Math.abs(keep.money - start - (k.income - k.expense - k.build)) < .01;
+      const saved = JSON.stringify(keep.book);
+      City.load(JSON.parse(City.saveText())); Sim.reset();
+      return { same, build: k.build > 0, kept: JSON.stringify(City.state.economy.book) === saved };
+    });
+    await month();
+    const paid = await card();
+    await p.click('#monthCard');
+    const budget = await p.evaluate(() => document.getElementById('budgetDialog').open);
+    await p.evaluate(() => document.getElementById('budgetDialog').close());
+    await p.click('#menuBtn'); await p.click('[data-action=monthly]');
+    await month();
+    const off = await card();
+    assert.ok(/📈 \+.*📉 −.*💰/.test(creative) && creative.includes('Kreatív') && !creative.includes('🏗️'), creative);
+    assert.ok(paid.includes('🏗️ −') && !paid.includes('Kreatív'), paid);
+    assert.deepStrictEqual({ ...books, budget, off }, { same: true, build: true, kept: true, budget: true, off: null });
+    return errors;
+  },
   async 'szabadidő: a lakók eljárnak a pályákra, a strand télen zárva van'(b) {
     const { p, errors } = await open(b);
     await town(p);
