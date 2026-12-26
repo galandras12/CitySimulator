@@ -28,6 +28,8 @@ const Goals = (() => {
     ['gOverpass', 4000, () => state.overpasses.size > 0],
     ['gInterchange', 10000, () => state.interchanges.size > 0],
     ['gFerry', 8000, () => Ferry.boats.length > 0],
+    ['gPost', 4000, () => Post.delivered >= 100],
+    ['gParcels', 12000, () => Post.delivered >= 2000 && has('parcelHub') && has('parcelLocker')],
     ['gBusLane', 4000, () => state.busLanes.size >= 15],
     ['gBike', 4000, () => state.bikeways.size >= 30],
     ['gTram', 6000, () => Lines.trams.length > 0],

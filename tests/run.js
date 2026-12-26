@@ -186,6 +186,30 @@ const TESTS = {
     assert.deepStrictEqual(r, { piers: [true, true], boats: 1, went: true, at: 'shop', there: true, carried: true, trouble: [null, null] });
     return errors;
   },
+  async 'posta: a küldemény az elosztón és az automatán át célba ér, és semmi nem vész el'(b) {
+    const { p, errors } = await open(b);
+    await town(p);
+    const r = await p.evaluate(() => {
+      const cx = City.W / 2 | 0, cy = City.H / 2 | 0, built = {};
+      const put = (kind, y) => { built[kind] = false; for (let x = cx - 14; x < cx + 14 && !built[kind]; x++) built[kind] = City.placeStructure(kind, { x, y }) === true; };
+      const before = Economy.report.income.post;
+      City.begin();
+      put('parcelHub', cy - 9); put('postOffice', cy + 8);
+      City.removeZone?.({ x: cx - 9, y: cy + 1 }, { x: cx - 9, y: cy + 1 });
+      put('parcelLocker', cy + 7);
+      City.commit();
+      Sim.sync();
+      const seen = new Set();
+      for (let i = 0; i < 9600; i++) { Sim.update(.1); if (i % 5 === 0) for (const m of Sim.movers) if (m.label) seen.add(m.label[1]); }
+      const s = Post.stats(), text = () => JSON.stringify(City.serialize().post), a = text(), stock = JSON.parse(a).stores.every(e => e[1] >= 0 && e[2] >= 0);
+      City.load(JSON.parse(City.saveText())); Sim.reset();
+      return { built, before, stock, many: s.delivered > 40, sent: s.sent > 0, late: s.late <= s.served * .1, income: Economy.report.income.post > 0,
+        trips: ['toHub', 'toAddress', 'toLocker', 'toPost'].filter(k => !seen.has(k)), same: a === text() || [a, text()], info: s };
+    });
+    const { info, ...rest } = r;
+    assert.deepStrictEqual(rest, { built: { parcelHub: true, postOffice: true, parcelLocker: true }, before: 0, stock: true, many: true, sent: true, late: true, income: true, trips: [], same: true }, JSON.stringify([rest, info]));
+    return errors;
+  },
   async 'parkolási díj: bevételt hoz, és bekerül a mentésbe'(b) {
     const { p, errors } = await open(b);
     await town(p);

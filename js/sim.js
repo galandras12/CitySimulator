@@ -22,8 +22,8 @@ const Sim = (() => {
   let graph = new Map(), routes = new Map(), liveRoutes = new Map(), access = new Map(), gateways = [];
   let lightAxis = new Map(), traffic = new Map();
   let seenVersion = -1, instantNext = true, nextVisitor = 10;
-  const DRIVING = ['car', 'truck', 'taxi', 'bus', 'garbage', 'service', 'tram'];
-  const LENGTHS = { sedan: 9.4, hatch: 7.8, wagon: 10, suv: 9.4, pickup: 10.4, taxi: 9.4, van: 11, truck: 15, semi: 22, bus: 20, garbage: 14, ambulance: 11, police: 9.4, firetruck: 17, hearse: 11, plow: 14, repair: 11, tram: 30 };
+  const DRIVING = ['car', 'truck', 'taxi', 'bus', 'garbage', 'post', 'service', 'tram'];
+  const LENGTHS = { sedan: 9.4, hatch: 7.8, wagon: 10, suv: 9.4, pickup: 10.4, taxi: 9.4, van: 11, post: 11, truck: 15, semi: 22, bus: 20, garbage: 14, ambulance: 11, police: 9.4, firetruck: 17, hearse: 11, plow: 14, repair: 11, tram: 30 };
   const RING = 10.5, RING_GATE = 14, FOOT_RING = 17.5;   // körforgalom: a körsáv, a behajtás és a gyalogosok sugara (világ-képpont)
   const PARKING = new Set(['parkSmall', 'parkMedium', 'parkLarge', 'garage', 'underground']);
   const PARKING_REACH = 14;       // ennyi mezőn belül keres nyilvános parkolót

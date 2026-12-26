@@ -26,6 +26,7 @@ const Economy = (() => {
     farm: [14000, 140], forestry: [10000, 120], mine: [18000, 220], foodPlant: [16000, 260], sawmill: [14000, 240], steelworks: [28000, 380],
     furnitureFactory: [22000, 320], machineFactory: [45000, 600], warehouse: [9000, 120],
     airportSmall: [90000, 1900], airport: [260000, 5600], port: [60000, 1000], cargoPort: [95000, 1700], ferry: [14000, 180],
+    postOffice: [9000, 160], parcelHub: [42000, 750], parcelLocker: [1200, 15],
   };
   // városi alapszolgáltatások: ennyi lakosig ingyenes, fölötte fejenként ennyibe kerül havonta
   const FREE_CITIZENS = 200, PER_CITIZEN = 8;
@@ -169,7 +170,8 @@ const Economy = (() => {
     const demand = {
       // lakás akkor kell, ha van betöltetlen állás és jó itt élni
       res: clamp(gap(jobs + 40, workforce + coming * .55) + (happiness - 55) * .8 - (rates.res - DEFAULT_TAX) * 4),
-      com: clamp(gap(population * .4 + 25, comJobs) - (rates.com - DEFAULT_TAX) * 5 - Council.parking * 2 + boost),
+      com: clamp(gap(population * .4 + 25, comJobs) - (rates.com - DEFAULT_TAX) * 5 - Council.parking * 2 + boost + Post.quality * 6),   // a jó csomagszállítás a webáruházakat segíti
+     
       ind: clamp(gap(population * .45 + 30, indJobs) - (rates.ind - DEFAULT_TAX) * 5 + boost),
     };
 
@@ -187,6 +189,7 @@ const Economy = (() => {
       parking: Council.parking * (parked || 0) * PARK_TURNS,
       ports: Ports.income() * Math.min(1, population / PORT_CROWD),
       goods: Goods.income(),
+      post: Post.income(),
     };
     let roads = 0, buildings = 0;
     for (const [key, type] of state.roads) if (!state.fixed.has(key)) roads += ROAD[type][1] * span(key);

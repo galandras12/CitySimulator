@@ -37,7 +37,7 @@
     light: '🚦', parkSmall: '🅿️', parkMedium: '🚘', parkLarge: '🚗', garage: '🏢', underground: '⬇️',
     solar: '☀️', wind: '🌬️', gas: '🔥', coal: '⛏️', hydro: '🌊', nuclear: '☢️',
     pumpGround: '⛲', pumpRiver: '🚰', tower: '🗼', treatment: '🧪', wasteDepot: '🚛', landfill: '🗑️', recycling: '♻️',
-    airportSmall: '🛩️', airport: '✈️', port: '⛴️', cargoPort: '🚢', ferry: '🛥️', interchange: '🍀',
+    airportSmall: '🛩️', airport: '✈️', port: '⛴️', cargoPort: '🚢', ferry: '🛥️', postOffice: '🏣', parcelHub: '📦', parcelLocker: '🗄️', interchange: '🍀',
     curve: '↪️', rebuild: '🚧', busLanes: '🚌', bikeways: '🚲', roundabout: '🔄', oneway: '➡️', overpass: '🌉', tram: '🚋', tramStop: '🚏', tramDepot: '🏭', tunnel: '🚇', metro: 'Ⓜ️', kindergarten: '🧸', highSchool: '📐', library: '📚',
     roadDepot: '🚜', treatmentRiver: '🏞️', garden: '🌳', school: '🏫', university: '🎓',
     farm: '🌾', forestry: '🌲', mine: '⛏️', foodPlant: '🥫', sawmill: '🪚', steelworks: '🔩', furnitureFactory: '🪑', machineFactory: '⚙️', warehouse: '📦',
@@ -100,9 +100,10 @@
     ...placed('services', 'eduGroup', ['kindergarten', 'school', 'highSchool', 'university', 'library']),
     ...placed('services', 'socialGroup', ['creche', 'dayClub', 'elderHome', 'socialCentre']),
     ...placed('services', 'gardenGroup', ['garden']),
+    ...placed('services', 'postGroup', ['postOffice', 'parcelHub', 'parcelLocker']),
     ...placed('services', 'cityGroup', ['townHall']),
   ];
-  const SERVICE_GROUPS = ['cityGroup', 'powerGroup', 'waterGroup', 'wasteGroup', 'healthGroup', 'orderGroup', 'disasterGroup', 'deathGroup', 'roadGroup', 'eduGroup', 'socialGroup', 'gardenGroup'];
+  const SERVICE_GROUPS = ['cityGroup', 'powerGroup', 'waterGroup', 'wasteGroup', 'postGroup', 'healthGroup', 'orderGroup', 'disasterGroup', 'deathGroup', 'roadGroup', 'eduGroup', 'socialGroup', 'gardenGroup'];
   const CATEGORIES = ['roads', 'zones', 'transit', 'services', 'own', 'land'];
 
   const view = { x: City.W * CELL / 2, y: City.H * CELL / 2, zoom: 1.2 };
@@ -213,7 +214,7 @@
 
   /* --- jármű vagy gyalogos követése --- */
   const BODY_ICON = { plow: '🚜', repair: '🛠️', ambulance: '🚑', police: '🚓', firetruck: '🚒', hearse: '⚰️' };
-  const KIND_ICON = { garbage: '🚛', car: '🚗', truck: '🚚', taxi: '🚕', bus: '🚌', tram: '🚋', walk: '🚶', bike: '🚲' };
+  const KIND_ICON = { garbage: '🚛', post: '📦', car: '🚗', truck: '🚚', taxi: '🚕', bus: '🚌', tram: '🚋', walk: '🚶', bike: '🚲' };
   function describe(m) {
     const [from, to] = m.label;
     if (m.kind === 'bus') return `🚌 ${t('busLine', { n: m.lineNumber })} · ${t('riders', { n: m.bus.riders.length })}`;
@@ -516,6 +517,9 @@
     setText('utilWater', `${n(u.water.demand)} / ${n(u.water.supply)} m³/h`);
     setText('utilWaterParts', t('waterParts', { p: n(u.water.pumps), t: n(u.water.towers), c: n(u.water.treatment) }));
     setText('utilTrash', t('trashTrucks', { n: trucks.busy, m: trucks.total }));
+    const mail = Post.stats();
+    setText('utilPost', mail.units ? t('postUnits', { n: mail.busy, m: mail.units }) : '');
+    setText('utilPostInfo', !mail.units ? t('postNone') : t('postLine', { w: n(mail.waiting), l: n(mail.late), d: n(mail.delivered), s: n(mail.sent), a: mail.wait.toLocaleString(t('locale'), { maximumFractionDigits: 1 }) }));
     setText('utilEdu', `${Education.index()}%`);
     setText('utilSeats', Education.stats().map(s => `${t(s.kind)}: ${n(s.taken)}/${n(s.seats)} (${t('pupils', { n: n(s.wanted) })})`).join(' · ') + (Education.holiday() ? ` · 🏖️ ${t('holiday')}` : ''));
     setText('utilSocial', People.care().map(c => `${t(c.kind)}: ${n(c.taken)}/${n(c.seats)} (${t('pupils', { n: n(c.wanted) })})`).join(' · '));
@@ -544,6 +548,15 @@
   function portStatus(key, kind) {
     const problem = Ports.trouble(key), air = kind.startsWith('airport');
     return `${problem ? '⚠️ ' + t(problem) + ' · ' : ''}${t(air ? 'airInfo' : 'seaInfo', { n: Ports.present(key), m: Ports.served(key) })}`;
+  }
+
+  function postStatus(key) {
+    const p = Post.info(key), parts = [];
+    if (!p) return '';
+    if (p.trouble) parts.push(`${p.trouble === 'postComing' ? '🚚' : '⚠️'} ${t(p.trouble)}`);
+    parts.push(`📦 ${p.in}/${p.cap}`);
+    if (p.units) parts.push(`📤 ${t('postOut', { n: p.out })}`, `🚐 ${t('postUnits', { n: p.busy, m: p.units })}`);
+    return parts.join(' · ');
   }
 
   function ferryStatus(key) {
@@ -1189,7 +1202,7 @@
     const signed = v => `${v >= 0 ? '+' : '−'}${money(Math.abs(v))}`;
     setText('budMoney', creative ? '∞' : money(Economy.money));
     setText('budNet', creative ? '—' : signed(r.net));
-    for (const k of ['companies', 'sights', 'rail', 'fares', 'parking', 'ports', 'goods']) setText('inc-' + k, '+' + money(r.income[k]));
+    for (const k of ['companies', 'sights', 'rail', 'fares', 'parking', 'ports', 'goods', 'post']) setText('inc-' + k, '+' + money(r.income[k]));
     for (const k of ['res', 'com', 'ind']) { setText('inc-' + k, '+' + money(r.income[k])); setText('taxv-' + k, Economy.tax[k] + '%'); setText('dem-' + k, (r.demand[k] > 0 ? '+' : '') + r.demand[k]); }
     for (const k of ['roads', 'buildings', 'city', 'buses', 'council', 'interest', 'imports']) setText('exp-' + k, '−' + money(r.expense[k]));
     setText('budWork', t('workLine', { w: r.workforce, j: r.jobs, h: r.happiness }));
@@ -1329,7 +1342,7 @@
 
   /* --- térképrétegek --- */
   const LAYERS = [['', '🗺️'], ['happiness', '😊'], ['level', '🏙️'], ['value', '💎'], ['pollution', '🏭'], ['traffic', '🚦'], ['district', '📍'], ['density', '🏘️'], ['height', '⛰️'], ['flood', '🌊'], ['resources', '⛏️'],
-    ['power', '⚡'], ['water', '💧'], ['trash', '🗑️'], ['police', '🚓'], ['fire', '🚒'], ['health', '🏥'], ['education', '🎓'], ['age', '🎂'], ['green', '🌳'], ['metro', '🚇']];
+    ['power', '⚡'], ['water', '💧'], ['trash', '🗑️'], ['post', '📮'], ['police', '🚓'], ['fire', '🚒'], ['health', '🏥'], ['education', '🎓'], ['age', '🎂'], ['green', '🌳'], ['metro', '🚇']];
   const layersButton = el('button');
   layersButton.id = 'layersBtn';
   layersButton.textContent = '🗺️';
@@ -1461,6 +1474,7 @@
         : Education.LEVELS[b.type] ? t('schoolInfo', { n: Education.seats(inspected).used, m: Education.seats(inspected).total })
         : People.CARE[b.type] ? t(b.type === 'creche' ? 'crecheInfo' : 'elderInfo', { n: People.seats(inspected).used, m: People.seats(inspected).total }) : b.type === 'socialCentre' ? t('socialInfo') : b.type === 'townHall' ? t('hallInfo')
         : b.type === 'ferry' ? ferryStatus(inspected)
+        : Post.KINDS[b.type] ? postStatus(inspected)
         : Ports.KINDS.has(b.type) ? portStatus(inspected, b.type)
         : b.type === 'library' ? t('libraryInfo') : b.type === 'metro' ? metroStatus() : b.type === 'tramDepot' ? tramStatus()
         : sight ? t('sightInfo', { draw: Math.round(sight.draw * 100), ticket: money(sight.ticket) }) : '');
@@ -1479,7 +1493,8 @@
       li.append(el('span', '', { textContent: count }), el('small', '', { textContent: t('agesLine', { list: [...h.ages].sort((a, b) => b - a).slice(0, 12).join(', ') + (h.ages.length > 12 ? '…' : '') }) }));
       factors.appendChild(li);
     }
-    setText('insMain', `${who} · 😊 ${Develop.happiness(inspected, b)}% · 💎 ${Develop.value(Develop.centre(b.lot), b.type)}${(d => d ? ` · 📍 ${wardName(d)}` : '')(Council.districtOf(inspected))}`);
+    const mail = b.mail >= 1 ? ` · 📦 ${Math.floor(b.mail)}` : '';
+    setText('insMain', `${who}${mail} · 😊 ${Develop.happiness(inspected, b)}% · 💎 ${Develop.value(Develop.centre(b.lot), b.type)}${(d => d ? ` · 📍 ${wardName(d)}` : '')(Council.districtOf(inspected))}`);
     for (const [name, v] of Develop.factors(inspected, b)) {
       const li = el('li'), label = el('span'), num = el('b');
       label.textContent = t(name);
@@ -1579,7 +1594,7 @@
     return label;
   }
   const RULE_ICON = { saver: '💡', recycle: '♻️', checkup: '🩺', watch: '🔦', fireCheck: '🧯', family: '👶', quiet: '🌙', clean: '🍃', business: '📈' };
-  const FARE_ICON = { bus: '🚌', tram: '🚋', metro: '🚇', train: '🚆', ferry: '🛥️', sights: '🎟️' };
+  const FARE_ICON = { bus: '🚌', tram: '🚋', metro: '🚇', train: '🚆', ferry: '🛥️', sights: '🎟️', post: '📮' };
   const slider = (title, max, step, apply) => {
     const label = el('label', 'taxrow'), input = el('input');
     Object.assign(input, { type: 'range', min: 0, max, step });
@@ -1636,7 +1651,7 @@
       input.disabled = !active;
       if (+input.value !== v) input.value = v;
       row.children[2].textContent = price(v);
-      row.children[3].textContent = !active ? '' : fee ? t('driversPart', { n: Math.round(100 - Council.parkShift * 100) }) : t(mode === 'sights' ? 'guestsPart' : 'ridersPart', { n: Math.round(Council.appeal(mode) * 100) });
+      row.children[3].textContent = !active ? '' : fee ? t('driversPart', { n: Math.round(100 - Council.parkShift * 100) }) : t(mode === 'post' ? 'mailPart' : mode === 'sights' ? 'guestsPart' : 'ridersPart', { n: Math.round(Council.appeal(mode) * 100) });
     }
     setText('councilWardNote', Council.districts.length ? '' : t('noDistricts'));
     $('councilDraw').disabled = !active;
@@ -2080,6 +2095,7 @@
         'one-way edges / buildings cut off': `${state.oneway.size} / ${Sim.cutOff()}`,
         overpasses: state.overpasses.size,
         interchanges: state.interchanges.size,
+        'post stations / couriers / waiting / late / delivered': (m => `${m.sites} / ${m.busy} of ${m.units} / ${m.waiting} / ${m.late} / ${m.delivered}`)(Post.stats()),
         'ferry piers / boats / carried': `${Ferry.piers.size} / ${Ferry.boats.length} / ${Ferry.carried}`,
         'parking fee / traffic flow': `${Council.parking} / ${Sim.fluency().share}% of ${Sim.fluency().n}`,
         'draw mode': drawMode || 'straight',

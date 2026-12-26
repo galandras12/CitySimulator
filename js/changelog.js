@@ -2,6 +2,25 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '2.2',
+    hu: [
+      'Posta és csomagszállítás (Közszolgáltatás → Posta): postahivatal, csomagelosztó és csomagautomata.',
+      'Valódi logisztikai lánc: a küldemények kamionnal jönnek az autópályáról, a reptérről, a teherkikötőből vagy a teherpályaudvarról az elosztóba, onnan a postára, majd futárral a házakhoz.',
+      'Sárga postai furgonok és kerékpáros futárok járják a címeket, a feladott csomagokat pedig elviszik a városból.',
+      'Csomagautomata: a közeli lakók gyalog mennek a csomagjukért, így a futárnak elég egyszer megállnia.',
+      'Novemberben és decemberben csomagcsúcs van. A pontos posta örömöt és keresletet hoz, a késés bosszantja a lakókat.',
+      'Postadíj a Városvezetésben, új Posta térképréteg, két új cél.',
+    ],
+    en: [
+      'Post and parcel delivery (Public services → Post): post office, parcel hub and parcel locker.',
+      'A real logistics chain: lorries bring items from the motorway, airport, cargo port or freight terminal to the hub, then on to the post offices, and couriers take them to the door.',
+      'Yellow post vans and bicycle couriers do the rounds and take outgoing parcels away from the city.',
+      'Parcel lockers: residents nearby walk to collect their parcels, so the courier only needs to stop once.',
+      'November and December bring a parcel rush. Prompt post brings happiness and demand; delays annoy residents.',
+      'Postage in the City council, a new Post map layer and two new goals.',
+    ],
+  },
+  {
     version: '2.1',
     hu: [
       'Új forgalmi réteg: menetirányonként mutatja, hol lassú vagy áll a forgalom. A kártyán ott vannak a leglassabb utcák, koppintásra odaugrik.',

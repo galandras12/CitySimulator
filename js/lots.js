@@ -585,6 +585,26 @@ const Lots = (() => {
         p.ground.push({ u: -4, v: back, w: 8, h: 22, k: 'walk' });
         bays(9);
         return true;
+      case 'postOffice':
+        flat('walk');
+        part(l + 6, back + 5, L - 12, D * .5);
+        deco('envelope', 0, back + 5 + D * .25, { w: 15, h: 10 });
+        bays(2);
+        deco('tank', L / 2 - 9, front - 8, { r: 2.4, color: '#dc2626' });
+        return true;
+      case 'parcelHub':
+        flat('yard');
+        part(l + 6, back + 6, L - 12, D * .5);
+        part(l + 6, back + 6, 24, D * .5 + 9, 'annex');
+        deco('envelope', 12, back + 6 + D * .25, { w: 26, h: 17 });
+        for (let n = 0; n < 4; n++) deco('bin', l + 40 + n * 17, back + 8 + D * .5, { color: ['#d6a56a', '#c08a4d'][n % 2] });
+        bays(8, 11, l + 14);
+        return true;
+      case 'parcelLocker':
+        flat('walk');
+        part(l + 3, back + 4, L - 6, 7);
+        deco('lockers', l + 3, back + 11, { w: L - 6 });
+        return true;
       case 'ferry':
         flat('quay');
         part(l + 7, back + 18, L * .42, 16);

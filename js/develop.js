@@ -14,10 +14,11 @@ const Develop = (() => {
     green: { garden: 9, playground: 6, fountain: 7, zoo: 10 },
     rail: { trainStation: 16, metro: 14, ferry: 10 },
     social: { socialCentre: 24 },
+    post: { postOffice: 20, parcelHub: 40 },
     culture: { museum: 18, church: 14, stadium: 30, zoo: 24, library: 12, townHall: 16 },
   };
   // szennyező és zajos források: fajta -> [erősség, sugár]
-  const DIRTY = { coal: [30, 30], gas: [14, 10], landfill: [22, 12], recycling: [8, 6], crematorium: [8, 5], depot: [6, 5], cargoTerminal: [14, 9], fuel: [6, 4], stadium: [10, 8], airportSmall: [14, 11], airport: [26, 19], port: [6, 6], cargoPort: [15, 10],
+  const DIRTY = { coal: [30, 30], gas: [14, 10], landfill: [22, 12], recycling: [8, 6], crematorium: [8, 5], depot: [6, 5], parcelHub: [5, 6], cargoTerminal: [14, 9], fuel: [6, 4], stadium: [10, 8], airportSmall: [14, 11], airport: [26, 19], port: [6, 6], cargoPort: [15, 10],
     mine: [14, 9], foodPlant: [5, 5], sawmill: [6, 5], steelworks: [18, 11], furnitureFactory: [5, 5], machineFactory: [9, 7], warehouse: [4, 4] };
   const DENSE_DIRT = [0, .6, 1, 1.5];
   const HAPPY_FOR = [0, 58, 72];          // ennyi elégedettség kell a 2. és 3. szinthez
@@ -104,6 +105,7 @@ const Develop = (() => {
     if (type !== 'ind') push('fPollution', -Math.min(25, g.pollution[i]));
     push('fTax', -3 * (Council.tax(type, key) - 9));
     if (state.bikeways.size && type !== 'ind') { const n = Sim.accessNode(key); if (n !== null && City.armsAt(n).some(a => state.bikeways.has(a.key))) push('fBike', 3); }
+    if (g.post[i]) push(Post.late(b) ? 'fPostLate' : 'postGroup', Post.late(b) ? -4 : 4);
     if (type === 'res') push('fParking', -.7 * Council.parking);
     push('fPotholes', -8 * g.holes[i]);
     if (type === 'res') { const d = City.densityOf(key); if (d !== 2) push(d === 1 ? 'fSuburb' : 'fDense', d === 1 ? 5 : -5); }

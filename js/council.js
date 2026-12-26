@@ -12,7 +12,7 @@ const Council = (() => {
   const RULE_KEYS = Object.keys(RULES);
   const SPARED = { checkup: .3, watch: .35, fireCheck: .5 };     // az esetek ekkora részét előzi meg
   // jegyfajta -> alapár (€)
-  const FARES = { bus: 2, tram: 2, metro: 3, train: 5, ferry: 3, sights: 8 };
+  const FARES = { bus: 2, tram: 2, metro: 3, train: 5, ferry: 3, sights: 8, post: 3 };
   const FARE_KEYS = Object.keys(FARES), FARE_MAX = 3;            // legfeljebb az alapár háromszorosa
   const PARK_MAX = 6, PARK_SHIFT = .7;                           // legnagyobb parkolási díj (€), és ennyi autóst tart vissza
   const MAX_DISTRICTS = 8, MAX_ID = 250, TAXED = ['res', 'com', 'ind'];
@@ -146,7 +146,7 @@ const Council = (() => {
     const key = `${rev} ${state.version} ${Sim.now / 5 | 0}`;
     if (key === moodAt) return mood;
     moodAt = key;
-    const modes = [['bus', Transit.buses.length], ['tram', Lines.trams.length], ['metro', Lines.metros.length], ['train', Rail.running], ['ferry', Ferry.boats.length]].filter(([, run]) => run).map(([mode]) => ratio(mode));
+    const modes = [['bus', Transit.buses.length], ['tram', Lines.trams.length], ['metro', Lines.metros.length], ['train', Rail.running], ['ferry', Ferry.boats.length], ['post', Post.active]].filter(([, run]) => run).map(([mode]) => ratio(mode));
     mood = modes.length ? 4 * (1 - modes.reduce((s, v) => s + v, 0) / modes.length) : 0;
     return mood;
   }

@@ -44,6 +44,7 @@ const City = (() => {
     townHall: [4, 3],
     farm: [6, 5], forestry: [4, 4], mine: [4, 4], foodPlant: [4, 3], sawmill: [4, 3], steelworks: [5, 4], furnitureFactory: [4, 3], machineFactory: [5, 4], warehouse: [4, 3],
     stormCentre: [4, 3], floodPump: [3, 2], battery: [3, 2], ferry: [3, 2],
+    postOffice: [3, 2], parcelHub: [5, 4], parcelLocker: [1, 1],
   };
   // Saját céges épületek: munkahely, havi bevétel (teli állománynál), üzlet-e
   const COMPANIES = {
@@ -92,6 +93,7 @@ const City = (() => {
     extreme: null,      // extrém mód állása (disasters.js)
     seed: 0,            // a természeti kincsek térképének magja
     goods: null,        // termelési láncok (goods.js)
+    post: null,         // posta: készletek és bevétel (post.js)
     roads: new Map(),   // élkulcs -> úttípus
     paths: new Set(),   // élkulcs (járda)
     rails: new Set(),   // élkulcs (vasúti sín)
@@ -852,6 +854,7 @@ const City = (() => {
     state.density = new Map();
     state.seed = 1 + Math.floor(Math.random() * 1e6);
     state.goods = null;
+    state.post = null;
     state.zones = new Map();
     state.lots = new Map();
     state.roads = new Map();
@@ -975,7 +978,7 @@ const City = (() => {
       levels: [...state.levels].filter(([k]) => state.lots.has(k)),
       people: People.save(), vital: state.vital || undefined,
       vacant: [...Sim.buildings].filter(([, b]) => b.type === 'res' && b.done && !b.occupied).map(([k]) => k),
-      goals: state.goals ? [...state.goals] : undefined, goods: Goods.save(), extreme: Disasters.save(),
+      goals: state.goals ? [...state.goals] : undefined, goods: Goods.save(), post: Post.save(), extreme: Disasters.save(),
     };
   }
 
@@ -1101,6 +1104,7 @@ const City = (() => {
     state.density = density;
     state.seed = seed;
     state.goods = Goods.read(data.goods);
+    state.post = Post.read(data.post);         // 2.2 előtti mentésben nincs
     state.lots = lots;
     state.roads = roads;
     Streets.restore(data.streets);   // 1.5 előtti mentésben nincs: a régi nevekből indul, az ismétlődők újat kapnak

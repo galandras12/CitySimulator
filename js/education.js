@@ -14,6 +14,7 @@ const Education = (() => {
   const PACE = 480;                                    // kb. két hónap alatt közelít a célértékhez
 
   const places = {};               // fajta -> Map(ház -> iskola)
+  let schools = [], schoolsAt = '';
   let taken = new Map(), pupils = {}, turn = 0, tick = 0, average = BASE, homes = [];
 
   const middle = l => [l.x + l.w / 2, l.y + l.h / 2];
@@ -78,6 +79,7 @@ const Education = (() => {
   }
 
   function reset() {
+    schoolsAt = '';
     for (const k of KINDS) delete places[k];
     taken = new Map();
     pupils = {};
@@ -103,7 +105,10 @@ const Education = (() => {
     const b = Sim.buildings.get(key);
     if (!b) return false;
     const [x, y] = middle(b.lot);
-    return listOf('school').some(s => Math.hypot(s.at[0] - x, s.at[1] - y) <= LEVELS.school.reach);
+    // házanként hívják, ezért a lista egy másodpercig (vagy építkezésig) érvényes
+    const id = `${state.version} ${Sim.now | 0}`;
+    if (id !== schoolsAt) { schoolsAt = id; schools = listOf('school'); }
+    return schools.some(s => Math.hypot(s.at[0] - x, s.at[1] - y) <= LEVELS.school.reach);
   }
 
   Sim.extensions.push({ update, reset });

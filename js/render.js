@@ -143,7 +143,7 @@ const Renderer = (() => {
   }
 
   // [hossz, szélesség]
-  const SIZES = { sedan: [9.4, 4.6], hatch: [7.8, 4.6], wagon: [10, 4.6], suv: [9.4, 5.2], pickup: [10.4, 5], taxi: [9.4, 4.6], van: [11, 5.2], truck: [15, 5.6], semi: [22, 5.6], bus: [20, 6], garbage: [14, 5.8], ambulance: [11, 5.4], police: [9.4, 4.8], firetruck: [17, 6], hearse: [11, 4.8], plow: [14, 6], repair: [11, 5.4], tram: [30, 5.6] };
+  const SIZES = { sedan: [9.4, 4.6], hatch: [7.8, 4.6], wagon: [10, 4.6], suv: [9.4, 5.2], pickup: [10.4, 5], taxi: [9.4, 4.6], van: [11, 5.2], post: [11, 5.2], truck: [15, 5.6], semi: [22, 5.6], bus: [20, 6], garbage: [14, 5.8], ambulance: [11, 5.4], police: [9.4, 4.8], firetruck: [17, 6], hearse: [11, 4.8], plow: [14, 6], repair: [11, 5.4], tram: [30, 5.6] };
   const GLASS = '#22303a';
   function round(ctx, x, y, w, h, r, fill, edge) {
     ctx.beginPath();
@@ -256,7 +256,11 @@ const Renderer = (() => {
       round(ctx, l / 2 - 2.4, y0 + .7, 1.6, w - 1.4, .5, GLASS);
     } else {
       round(ctx, x0, y0, l, w, body === 'hatch' ? 2.3 : body === 'suv' ? 1.2 : 1.7, color, edge);
-      if (body === 'van') {
+      if (body === 'post') {
+        round(ctx, l / 2 - 3.2, y0 + .6, 1.6, w - 1.2, .5, GLASS);
+        round(ctx, x0 + 1.2, y0 + 1, 5, w - 2, .4, '#fffbeb', 'rgba(120,53,15,.8)');
+        ctx.beginPath(); ctx.moveTo(x0 + 1.2, y0 + 1); ctx.lineTo(x0 + 3.7, .4); ctx.lineTo(x0 + 6.2, y0 + 1); ctx.stroke();
+      } else if (body === 'van') {
         round(ctx, l / 2 - 3.2, y0 + .6, 1.6, w - 1.2, .5, GLASS);
         round(ctx, x0 + .8, y0 + .8, l - 4.8, w - 1.6, .6, 'rgba(255,255,255,.35)');
       } else if (body === 'pickup') {
@@ -346,7 +350,7 @@ const Renderer = (() => {
     pumpGround: ['#039be5', '💧'], pumpRiver: ['#039be5', '💧'], tower: ['#039be5', '💧'], treatment: ['#0277bd', '💧'],
     roadDepot: ['#ef6c00', '🚜'], garden: ['#2e7d32', '🌳'], school: ['#8d6e63', '🎓'], university: ['#5e35b1', '🎓'], treatmentRiver: ['#0277bd', '💧'],
     tramDepot: ['#be123c', '🚋'], metro: ['#1d4ed8', 'M'], kindergarten: ['#f59e0b', '🧸'], highSchool: ['#0f766e', '🎓'], library: ['#6d4c41', '📚'],
-    airportSmall: ['#0369a1', '✈'], airport: ['#0369a1', '✈'], port: ['#0e7490', '⚓'], cargoPort: ['#0e7490', '⚓'], ferry: ['#0e7490', '⛴'],
+    airportSmall: ['#0369a1', '✈'], airport: ['#0369a1', '✈'], port: ['#0e7490', '⚓'], cargoPort: ['#0e7490', '⚓'], ferry: ['#0e7490', '⛴'], postOffice: ['#b45309', '✉'], parcelHub: ['#b45309', '📦'], parcelLocker: ['#b45309', '📦'],
     creche: ['#db2777', '👶'], dayClub: ['#b45309', '☕'], elderHome: ['#0d9488', '👵'], socialCentre: ['#0d9488', '🤝'],
     townHall: ['#1e3a8a', '⚖'],
     stormCentre: ['#b91c1c', '📡'], floodPump: ['#0369a1', '🌊'], battery: ['#0f766e', '🔋'],
@@ -360,7 +364,7 @@ const Renderer = (() => {
   };
   const circle = (ctx, x, y, r, color) => { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); };
 
-  const LOOKS = { stormCentre: 'station', floodPump: 'station', battery: 'depot', farm: 'fire', forestry: 'com', mine: 'ind', foodPlant: 'com', sawmill: 'com', steelworks: 'ind', furnitureFactory: 'depot', machineFactory: 'ind', warehouse: 'depot', townHall: 'station', creche: 'com', dayClub: 'res', elderHome: 'station', socialCentre: 'depot', airportSmall: 'depot', airport: 'station', port: 'station', cargoPort: 'ind', ferry: 'station', tramDepot: 'ind', metro: 'station', kindergarten: 'com', highSchool: 'station', library: 'com', trainStation: 'station', cargoTerminal: 'ind', bakery: 'com', cafe: 'com', market: 'com', fuel: 'com', hotel: 'depot', office: 'depot',
+  const LOOKS = { postOffice: 'fire', parcelHub: 'depot', parcelLocker: 'com', stormCentre: 'station', floodPump: 'station', battery: 'depot', farm: 'fire', forestry: 'com', mine: 'ind', foodPlant: 'com', sawmill: 'com', steelworks: 'ind', furnitureFactory: 'depot', machineFactory: 'ind', warehouse: 'depot', townHall: 'station', creche: 'com', dayClub: 'res', elderHome: 'station', socialCentre: 'depot', airportSmall: 'depot', airport: 'station', port: 'station', cargoPort: 'ind', ferry: 'station', tramDepot: 'ind', metro: 'station', kindergarten: 'com', highSchool: 'station', library: 'com', trainStation: 'station', cargoTerminal: 'ind', bakery: 'com', cafe: 'com', market: 'com', fuel: 'com', hotel: 'depot', office: 'depot',
     playground: 'res', fountain: 'station', museum: 'station', church: 'res', stadium: 'depot', zoo: 'res', solar: 'depot', wind: 'station', gas: 'ind', coal: 'ind', nuclear: 'depot', hydro: 'ind', pumpGround: 'station', pumpRiver: 'station',
     tower: 'station', treatment: 'station', wasteDepot: 'ind', landfill: 'ind', recycling: 'station', garage: 'depot', underground: 'depot',
     parkSmall: 'depot', parkMedium: 'depot', parkLarge: 'depot', clinic: 'station', hospitalSmall: 'station', hospitalBig: 'station',
@@ -437,6 +441,12 @@ const Renderer = (() => {
       rect(ctx, d.u - 2, d.v - 26, 4, 40, '#fbbf24', 'rgba(0,0,0,.4)');      // a gém a víz fölé nyúlik
       rect(ctx, d.u - 3.5, d.v - 14, 7, 5, '#b45309');
     }
+    else if (d.kind === 'envelope') {
+      const x = d.u - d.w / 2, y = d.v - d.h / 2;
+      rect(ctx, x, y, d.w, d.h, '#fffbeb', 'rgba(120,53,15,.8)');
+      ctx.strokeStyle = 'rgba(120,53,15,.8)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(d.u, d.v + d.h * .1); ctx.lineTo(x + d.w, y); ctx.stroke();
+    } else if (d.kind === 'lockers') for (let k = 0; k < 5; k++) rect(ctx, d.u + k * d.w / 5 + .4, d.v, d.w / 5 - .8, 3, ['#f59e0b', '#fde68a'][k % 2]);
     else if (d.kind === 'bin') rect(ctx, d.u, d.v, 11, 13, d.color, 'rgba(0,0,0,.35)');
   }
 
@@ -528,7 +538,7 @@ const Renderer = (() => {
   /* --- térhatású épületek ---
      A tető a magasság arányában feljebb tolódik, alatta látszik a déli homlokzat az ablakokkal. */
   const HEIGHTS = { res: [6, 11, 17], com: [7, 12, 18], ind: [8, 10, 13] };
-  const TALL = { stormCentre: 11, floodPump: 7, battery: 5, farm: 8, forestry: 6, mine: 9, foodPlant: 9, sawmill: 7, steelworks: 13, furnitureFactory: 9, machineFactory: 11, warehouse: 9, townHall: 13, creche: 6, dayClub: 6, elderHome: 11, socialCentre: 8, airportSmall: 7, airport: 12, port: 8, cargoPort: 9, ferry: 6, tramDepot: 8, metro: 6, kindergarten: 6, highSchool: 11, library: 9, garage: 14, underground: 4, office: 18, hotel: 14, church: 12, stadium: 9, museum: 9, hospitalSmall: 11, hospitalBig: 15, policeBig: 11, policeSmall: 8,
+  const TALL = { postOffice: 8, parcelHub: 10, parcelLocker: 3, stormCentre: 11, floodPump: 7, battery: 5, farm: 8, forestry: 6, mine: 9, foodPlant: 9, sawmill: 7, steelworks: 13, furnitureFactory: 9, machineFactory: 11, warehouse: 9, townHall: 13, creche: 6, dayClub: 6, elderHome: 11, socialCentre: 8, airportSmall: 7, airport: 12, port: 8, cargoPort: 9, ferry: 6, tramDepot: 8, metro: 6, kindergarten: 6, highSchool: 11, library: 9, garage: 14, underground: 4, office: 18, hotel: 14, church: 12, stadium: 9, museum: 9, hospitalSmall: 11, hospitalBig: 15, policeBig: 11, policeSmall: 8,
     fireBig: 11, university: 11, school: 9, nuclear: 12, coal: 12, gas: 10, trainStation: 9, bakery: 6, cafe: 6, fuel: 5, zoo: 5 };
   const WALLS = {
     res: [['#f6ead6', '#f3dcc3', '#ece8e1', '#f8e2cd', '#dfe9ea', '#f2e3a9'], ['#cf9775', '#dfbd95', '#b9c6cc', '#d9a99a'], ['#7ea9c9', '#8cb7b2', '#a2aecb']],
@@ -764,6 +774,7 @@ const Renderer = (() => {
     if (layer === 'happiness') lots((k, b) => scale((b.happy ?? Develop.happiness(k, b)) / 100));
     else if (layer === 'level') lots(k => ['rgba(148,163,184,.7)', 'rgba(245,158,11,.75)', 'rgba(124,58,237,.8)'][Develop.levelOf(k) - 1]);
     else if (layer === 'power' || layer === 'water' || layer === 'trash') lots((k, b) => b.problems?.includes(layer) ? 'rgba(220,38,38,.75)' : 'rgba(34,197,94,.55)');
+    else if (layer === 'post') { cells(i => g.post[i] ? 'rgba(245,158,11,.16)' : null); lots((k, b) => !g.post[Develop.centre(b.lot)] ? 'rgba(148,163,184,.6)' : Post.late(b) ? 'rgba(220,38,38,.75)' : b.mail >= 1 ? 'rgba(245,158,11,.75)' : 'rgba(34,197,94,.55)'); }
     else if (layer === 'density') cells(i => state.zones.has(i) ? ['', 'rgba(132,204,22,.5)', 'rgba(148,163,184,.55)', 'rgba(124,58,237,.6)'][City.densityOf(i)] : null);
     else if (layer === 'resources') {
       const m = Goods.fields();
@@ -961,6 +972,7 @@ const Renderer = (() => {
           ctx.beginPath(); ctx.arc(-2.3, 0, 1.6, 0, Math.PI * 2); ctx.moveTo(3.9, 0); ctx.arc(2.3, 0, 1.6, 0, Math.PI * 2);
           ctx.moveTo(-2.3, 0); ctx.lineTo(2.3, 0); ctx.stroke();
           circle(ctx, 0, 0, 1.5, m.color);
+          if (m.body === 'bike') rect(ctx, -3.6, -1.3, 2.4, 2.6, '#d97706', 'rgba(0,0,0,.4)');   // futárdoboz
         } else {
           circle(ctx, step, -1, .8, '#37474f');
           circle(ctx, -step, 1, .8, '#37474f');
