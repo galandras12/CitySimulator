@@ -2,18 +2,6 @@
 /* Térkép kirajzolása Google Maps-szerű stílusban. */
 const Renderer = (() => {
   const { CELL, DIRS, ROADS, ROAD_KEYS, TERRAIN, state, idx, inside, edgeKey, hash } = City;
-  const NAMES = {
-    hu: {
-      names: ['Kossuth Lajos', 'Petőfi Sándor', 'Rákóczi', 'Ady Endre', 'Jókai Mór', 'Széchenyi', 'Arany János', 'Deák Ferenc',
-        'Bartók Béla', 'József Attila', 'Árpád', 'Dózsa György', 'Akácfa', 'Hársfa', 'Tölgyfa', 'Liliom', 'Vörösmarty', 'Kölcsey', 'Zrínyi', 'Bem József'],
-      suffix: { street: 'utca', side: 'utca', big: 'út', main: 'út', multilane: 'körút' },
-    },
-    en: {
-      names: ['Church', 'Station', 'Victoria', 'Baker', 'Mill', 'Park', 'King’s', 'Queen’s', 'Albert', 'Windsor',
-        'Oak', 'Elm', 'Willow', 'Chestnut', 'Orchard', 'Meadow', 'Nelson', 'Wellington', 'Chapel', 'Kingsway'],
-      suffix: { street: 'Close', side: 'Lane', big: 'Street', main: 'Road', multilane: 'Avenue' },
-    },
-  };
   let runsCache = null, runsVersion = -1;
 
   // [nappali, éjszakai] színpárok; a kettő között a sötétség mértéke szerint keverünk.
@@ -526,15 +514,43 @@ const Renderer = (() => {
   const keyOf = b => b.lot.y * City.W + b.lot.x;
 
   // Az épületrészek világkoordinátás téglalapjai (délről takarnak északi irányba).
+  // Átlós út által levágott sarok: a látható tömb (a megemelt tetővel együtt) az út szélén belül marad.
+  function trim(o, cuts) {
+    for (const c of cuts) {
+      const a = c.sx < 0 ? o.x - c.x : c.x - o.x - o.w, b = c.sy < 0 ? o.y - o.H - c.y : c.y - o.y - o.h;
+      let need = c.leg - a - b;
+      if (need <= 0) continue;
+      const tw = Math.min(need * .5, Math.max(0, o.w - 7)), th = Math.min(need - tw, Math.max(0, o.h - 7));
+      const rest = Math.min(need - tw - th, Math.max(0, o.w - tw - 6));
+      o.w -= tw + rest;
+      o.h -= th;
+      if (c.sx < 0) o.x += tw + rest;
+      if (c.sy < 0) { o.y += th; o.H -= Math.min(Math.max(0, o.H - 4), need - tw - th - rest); }
+    }
+    return o;
+  }
+  // A telek körvonala a levágott sarkok nélkül.
+  function lotOutline(ctx, b, inset = 0) {
+    const { x, y, w, h } = b.lot, l = x * CELL + inset, t = y * CELL + inset, r = (x + w) * CELL - inset, u = (y + h) * CELL - inset;
+    ctx.beginPath();
+    for (const [px, py, sx, sy] of [[l, t, -1, -1], [r, t, 1, -1], [r, u, 1, 1], [l, u, -1, 1]]) {
+      const c = b.cuts?.find(q => q.sx === sx && q.sy === sy), leg = c ? Math.max(0, c.leg - 2 * inset) : 0;
+      if (sx * sy > 0) { ctx.lineTo(px, py - sy * leg); ctx.lineTo(px - sx * leg, py); } else { ctx.lineTo(px - sx * leg, py); ctx.lineTo(px, py - sy * leg); }
+    }
+    ctx.closePath();
+  }
+  const cutOff = (b, x, y, room) => !!b.cuts && b.cuts.some(c => (x - c.x) * -c.sx + (y - c.y) * -c.sy < c.leg + room);
+
   function solids(b) {
     const level = b.structure ? 1 : Develop.levelOf(keyOf(b));
     if (b.solids && b.solids.level === level) return b.solids;
     const base = b.structure ? TALL[b.type] ?? 8 : HEIGHTS[b.type][level - 1], key = keyOf(b);
     const list = b.plan.parts.map((q, n) => {
       const [ax, ay] = Lots.toWorld(b.lot, q.u, q.v), [bx, by] = Lots.toWorld(b.lot, q.u + q.w, q.v + q.h);
-      const x = Math.min(ax, bx), y = Math.min(ay, by), w = Math.abs(ax - bx), h = Math.abs(ay - by);
+      let x = Math.min(ax, bx), y = Math.min(ay, by), w = Math.abs(ax - bx), h = Math.abs(ay - by);
       const small = q.k === 'annex' || w < 6 || h < 6;
-      const H = Math.min(b.type === 'cargoTerminal' && small ? 5 : small ? base * .6 : base, 18);
+      let H = Math.min(b.type === 'cargoTerminal' && small ? 5 : small ? base * .6 : base, 18);
+      if (b.cuts) ({ x, y, w, h, H } = trim({ x, y, w, h, H }, b.cuts));
       const cells = [];
       if (w > 5) {
         const rows = Math.max(1, Math.floor((H - 1) / 4.6)), cols = Math.max(1, Math.floor((w - 1.5) / 4.6)), gap = w / cols;
@@ -700,6 +716,10 @@ const Renderer = (() => {
   // Egy dísz kirajzolása; ami tetőn van, a tetővel együtt feljebb kerül.
   function decoration(ctx, b, d) {
     const { lot } = b, a = Lots.ANGLE[lot.dir];
+    if (b.cuts) {
+      const w = d.w || 0, h = d.h || 0, m = d.r || 1;
+      if ([[0, 0], [w, 0], [0, h], [w, h]].some(([p, q]) => cutOff(b, ...Lots.toWorld(lot, d.u + p, d.v + q), m + 1))) return;
+    }
     const roof = d.kind === 'awning' ? null : solids(b).find(({ q }) => d.u >= q.u && d.u <= q.u + q.w && d.v >= q.v && d.v <= q.v + q.h);
     ctx.save();
     if (roof) ctx.translate(-roof.H * Math.sin(a), -roof.H * Math.cos(a));
@@ -719,6 +739,7 @@ const Renderer = (() => {
 
   function building(ctx, b, detail) {
     const { plan, lot } = b, list = solids(b);
+    if (b.cuts) { ctx.save(); lotOutline(ctx, b); ctx.clip(); }
     inLot(ctx, lot, () => {
       // a medencét csak nyáron töltik fel
       for (const g of plan.ground) rect(ctx, g.u, g.v, g.w, g.h, g.k === 'pool' && Seasons.season() !== 'summer' ? C.walk : C[g.k]);
@@ -726,10 +747,11 @@ const Renderer = (() => {
       if (!detail) for (const d of plan.deco) if (d.kind === 'runway') utilityDeco(ctx, d);
     });
     castShadow(ctx, list);
+    if (b.cuts) ctx.restore();
     for (const o of list) solid(ctx, b, list, o, detail);
     if (!detail) return;
     inLot(ctx, lot, () => {
-      if (plan.door) rect(ctx, plan.door.u - 1.8, plan.door.v - 1.6, 3.6, 1.8, C.door);
+      if (plan.door && !b.cuts) rect(ctx, plan.door.u - 1.8, plan.door.v - 1.6, 3.6, 1.8, C.door);
       for (const d of plan.deco) if (!alive(d)) decoration(ctx, b, d);
     });
     if (b.structure) pin(ctx, (lot.x + lot.w / 2) * CELL, lot.y * CELL + 8, ...STRUCTURE_PINS[b.type]);
@@ -759,6 +781,7 @@ const Renderer = (() => {
   function construction(ctx, b, p) {
     const { plan, lot } = b, list = solids(b);
     const rise = Math.max(0, Math.min(1, (p - .2) / .7));
+    if (b.cuts) { ctx.save(); lotOutline(ctx, b, 1); ctx.clip(); }
     inLot(ctx, lot, () => {
       rect(ctx, -plan.L / 2 + 1, -plan.D / 2 + 1, plan.L - 2, plan.D - 2, 'rgba(176,137,104,.55)');
       ctx.setLineDash([2, 2]);
@@ -766,6 +789,7 @@ const Renderer = (() => {
       for (const q of plan.parts) ctx.strokeRect(q.u, q.v, q.w, q.h);
       ctx.setLineDash([]);
     });
+    if (b.cuts) ctx.restore();
     if (rise > 0) {
       castShadow(ctx, list, rise);
       for (const o of list) {
@@ -1170,7 +1194,7 @@ const Renderer = (() => {
     if (far) {
       // messziről telkenként egy tömb, éjjel fénypontokkal
       ctx.fillStyle = 'rgba(40,48,72,.2)';
-      for (const { lot: l } of list) ctx.fillRect(l.x * CELL + 7, l.y * CELL + 7, l.w * CELL - 6, l.h * CELL - 6);
+      for (const { lot: l, cuts } of list) if (!cuts) ctx.fillRect(l.x * CELL + 7, l.y * CELL + 7, l.w * CELL - 6, l.h * CELL - 6);
     }
     for (const b of list) {
       const l = b.lot, p = Sim.progress(b);
@@ -1179,7 +1203,7 @@ const Renderer = (() => {
         if (p <= 0) continue;
         if (Ports.KINDS.has(b.type)) { building(ctx, b, false); base.painted.set(b, levelOf(b)); continue; }
         ctx.fillStyle = b.structure ? partColors(b.type)[0] : tone(solids(b).roof, .85);
-        ctx.fillRect(l.x * CELL + 3, l.y * CELL + 3, l.w * CELL - 6, l.h * CELL - 6);
+        if (b.cuts) { lotOutline(ctx, b, 3); ctx.fill(); } else ctx.fillRect(l.x * CELL + 3, l.y * CELL + 3, l.w * CELL - 6, l.h * CELL - 6);
         base.painted.set(b, levelOf(b));
         if (darkNow > .4 && p >= 1 && (b.type !== 'res' || b.occupied) && hash(keyOf(b), 211) < .7) {
           ctx.globalAlpha = darkNow;
@@ -1196,7 +1220,7 @@ const Renderer = (() => {
           if (type && !covered.has(i)) { ctx.globalAlpha = .55; rect(ctx, x * CELL + 9.5, y * CELL + 9.5, 5, 5, C[type + 'Edge']); ctx.globalAlpha = 1; }
         }
     if (z > .45) lamps(ctx, x0, y0, x1, y1, z);
-    if (z > .75) labels(ctx, roads);
+    if (z > .75) labels(ctx, x0, y0, x1, y1);
     ctx.strokeStyle = C.border;
     ctx.lineWidth = 2 / z;
     ctx.strokeRect(0, 0, W * CELL, H * CELL);
@@ -1764,39 +1788,52 @@ const Renderer = (() => {
     return null;
   }
 
-  function labels(ctx, roads) {
+  // A feliratok helye; ugyanaz a név egy utcán csak kellő távolságban ismétlődik.
+  const LABEL_GAP = CELL * 16;
+  let labelCache = null, labelRuns = null;
+  const labelFont = t => t === 'highway' ? 'bold 9px Roboto, Arial, sans-serif' : `500 ${t === 'street' ? 7 : 8.5}px Roboto, Arial, sans-serif`;
+  function labelSpots(ctx) {
+    const { roads } = runs();
+    if (labelRuns === roads) return labelCache;
+    labelRuns = roads;
+    labelCache = [];
+    const placed = new Map();
+    for (const r of ROAD_KEYS.flatMap(t => roads[t]).sort((a, b) => b.n - a.n || a.key - b.key)) {
+      const highway = r.type === 'highway', name = Streets.nameOf(r.key), id = Streets.idOf(r.key);
+      ctx.font = labelFont(r.type);
+      const at = freeSpot(r, highway ? 20 : ctx.measureText(name).width);
+      if (at === null) continue;
+      const x = r.x1 + (r.x2 - r.x1) * at, y = r.y1 + (r.y2 - r.y1) * at, mine = placed.get(id) || [];
+      if (mine.some(([px, py]) => Math.hypot(px - x, py - y) < LABEL_GAP)) continue;
+      mine.push([x, y]);
+      placed.set(id, mine);
+      let a = highway ? 0 : Math.atan2(r.y2 - r.y1, r.x2 - r.x1);
+      if (a > Math.PI / 2 + .01) a -= Math.PI;
+      labelCache.push({ x, y, a, name, type: r.type });
+    }
+    return labelCache;
+  }
+  function labels(ctx, x0, y0, x1, y1) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
-    const W = City.W, street = NAMES[state.streetLang];
-    for (const t of ROAD_KEYS)
-      for (const r of roads[t]) {
-        const x = (r.key >> 2) % W, y = (r.key >> 2) / W | 0;
-        // a név a vonal helyétől függ, így a szakasz hosszabbításakor megmarad
-        const line = [y, x - y, x, x + y][r.d];
-        const highway = t === 'highway';
-        ctx.font = highway ? 'bold 9px Roboto, Arial, sans-serif' : `500 ${t === 'street' ? 7 : 8.5}px Roboto, Arial, sans-serif`;
-        const name = highway
-          ? 'M' + (1 + Math.floor(hash(line, 9) * 7))
-          : street.names[Math.floor(hash(line, r.d + 11) * street.names.length)] + ' ' + street.suffix[t];
-        const at = freeSpot(r, highway ? 20 : ctx.measureText(name).width);
-        if (at === null) continue;
-        ctx.save();
-        ctx.translate(r.x1 + (r.x2 - r.x1) * at, r.y1 + (r.y2 - r.y1) * at);
-        if (highway) {
-          rect(ctx, -10, -7, 20, 14, '#1a73e8', '#fff');
-          ctx.fillStyle = '#fff';
-        } else {
-          let a = Math.atan2(r.y2 - r.y1, r.x2 - r.x1);
-          if (a > Math.PI / 2 + .01) a -= Math.PI;
-          ctx.rotate(a);
-          ctx.strokeStyle = C.halo; ctx.lineWidth = 2.5;
-          ctx.strokeText(name, 0, .5);
-          ctx.fillStyle = C.label;
-        }
-        ctx.fillText(name, 0, .5);
-        ctx.restore();
+    for (const { x, y, a, name, type } of labelSpots(ctx)) {
+      if (x < (x0 - 6) * CELL || y < (y0 - 6) * CELL || x > (x1 + 7) * CELL || y > (y1 + 7) * CELL) continue;
+      ctx.font = labelFont(type);
+      ctx.save();
+      ctx.translate(x, y);
+      if (type === 'highway') {
+        rect(ctx, -10, -7, 20, 14, '#1a73e8', '#fff');
+        ctx.fillStyle = '#fff';
+      } else {
+        ctx.rotate(a);
+        ctx.strokeStyle = C.halo; ctx.lineWidth = 2.5;
+        ctx.strokeText(name, 0, .5);
+        ctx.fillStyle = C.label;
       }
+      ctx.fillText(name, 0, .5);
+      ctx.restore();
+    }
   }
 
   // Hó, jég és kátyúk a látható útszakaszokon.

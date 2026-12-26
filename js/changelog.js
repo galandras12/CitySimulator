@@ -2,6 +2,23 @@
 /* Verziószám és változásnapló. Új kiadáskor elég egy bejegyzést a lista ELEJÉRE felvenni. */
 const CHANGELOG = [
   {
+    version: '1.4.1',
+    hu: [
+      'Javítás: minden utca saját, egyedi nevet kap, és azt bővítés, visszavonás és mentés után is megtartja.',
+      'Az enyhén kanyarodó utca végig ugyanazt a nevet viseli, és a felirata nem ismétlődik sűrűn.',
+      'Régebbi városban az első ilyen nevű utca megtartja a nevét, a többi újat kap.',
+      'Javítás: átlós út mellett az épületek, udvarok és parkoló autók már nem lógnak rá az útra.',
+      'Javítás: az eszköztár ikonjai nem dőlnek meg.',
+    ],
+    en: [
+      'Fix: every street gets its own unique name and keeps it after extending, undoing and saving.',
+      'A gently curving street has one name throughout, and its label is no longer repeated at short intervals.',
+      'In older cities one street keeps each duplicated name and the others get new ones.',
+      'Fix: beside diagonal roads, buildings, yards and parked cars no longer overlap the road.',
+      'Fix: toolbar icons are no longer slanted.',
+    ],
+  },
+  {
     version: '1.4',
     hu: [
       'Repülőtér: kis repülőtér és nemzetközi repülőtér; a gépek leszállnak, a terminálhoz gurulnak, majd felszállnak.',

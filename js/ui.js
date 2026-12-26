@@ -338,7 +338,7 @@
   function toolButton(item) {
     const b = el('button', 'tool');
     b.dataset.tool = item.id;
-    const art = el('i', 'art art-' + item.id);
+    const art = el('span', 'art art-' + item.id);
     if (item.road) art.appendChild(roadIcon(item.id));
     else if (EMOJI[item.id]) art.textContent = EMOJI[item.id];
     else art.innerHTML = ICONS[item.id];      // rögzített, saját SVG

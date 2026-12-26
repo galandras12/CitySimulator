@@ -109,6 +109,50 @@ const Sim = (() => {
 
   const sameLot = (a, b) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h && a.dir === b.dir;
 
+  /* Az átlós út két mező közös sarkán halad át: ahol épület sarka esik oda, a telekből levágódik az út széle.
+     corners: rácspontonként a levágott befogó hossza képpontban. */
+  let corners = null;
+  function diagonals() {
+    const W1 = City.W + 1, out = new Float32Array(W1 * (City.H + 1));
+    const mark = (key, width) => {
+      const d = key & 3;
+      if (d !== 1 && d !== 3) return;
+      const i = key >> 2, p = ((i / City.W | 0) + 1) * W1 + i % City.W + (d === 1 ? 1 : 0);
+      out[p] = Math.max(out[p], (width / 2 + 3) * Math.SQRT2);
+    };
+    for (const [key, type] of state.roads) mark(key, City.ROADS[type].width);
+    for (const key of state.rails) mark(key, 15);
+    for (const key of state.paths) mark(key, 6);
+    return out;
+  }
+  function cutCorners(b) {
+    const { x, y, w, h } = b.lot, W1 = City.W + 1;
+    let cuts = null, sum = 0;
+    for (let n = 0; n < 4; n++) {
+      const px = x + (n & 1 ? w : 0), py = y + (n & 2 ? h : 0), leg = corners[py * W1 + px];
+      if (!leg) continue;
+      (cuts ||= []).push({ sx: n & 1 ? 1 : -1, sy: n & 2 ? 1 : -1, x: px * CELL, y: py * CELL, leg });
+      sum += leg * (n * 97 + 1);
+    }
+    if (sum === (b.cutSum || 0)) return;
+    b.cutSum = sum;
+    b.cuts = cuts;
+    b.solids = null;
+    // a parkolóhelyek és a rakodó beljebb kerülnek; ami így egymásra esne, az a garázsba
+    const vertical = b.lot.dir < 2, shifted = [];
+    for (const s of b.dock ? [...b.slots, b.dock] : b.slots) {
+      s.home ||= { x: s.x, y: s.y, hidden: s.hidden };
+      Object.assign(s, s.home);
+      for (const c of cuts || []) {
+        const need = c.leg + 7 + (c.x - s.x) * c.sx * -1 + (c.y - s.y) * c.sy * -1;
+        if (need <= 0) continue;
+        if (vertical) s.y -= c.sy * need; else s.x -= c.sx * need;
+        if (s !== b.dock && shifted.some(o => Math.abs(o.x - s.x) + Math.abs(o.y - s.y) < 9)) s.hidden = true;
+        shifted.push(s);
+      }
+    }
+  }
+
   function syncBuildings(instant) {
     City.derived(); // frissíti a telkeket
     for (const [i, b] of buildings) {
@@ -136,6 +180,8 @@ const Sim = (() => {
       b.structure = true;
       buildings.set(i, b);
     }
+    corners = diagonals();
+    for (const b of buildings.values()) cutCorners(b);
   }
 
   const progress = b => b.done ? 1 : Math.max(0, Math.min(1, (now - b.start) / b.duration));

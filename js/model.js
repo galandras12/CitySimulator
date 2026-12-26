@@ -553,6 +553,7 @@ const City = (() => {
     [W, H] = SIZES[size] || SIZES.medium;
     state.name = name || '';
     state.streetLang = streetLang;
+    Streets.restore([]);
     state.time = 390;
     state.terrain = new Uint8Array(W * H);
     state.zones = new Map();
@@ -610,7 +611,7 @@ const City = (() => {
       paths: [...state.paths],
       rails: [...state.rails],
       trams: [...state.trams], tramStops: [...state.tramStops], tunnels: [...state.tunnels], roundabouts: [...state.roundabouts],
-      fixed: [...state.fixed],
+      fixed: [...state.fixed], streets: Streets.save(),
       stops: [...state.stops],
       lights: [...state.lights],
     };
@@ -721,6 +722,7 @@ const City = (() => {
     state.zones = zones;
     state.lots = lots;
     state.roads = roads;
+    Streets.restore(data.streets);   // 1.5 előtti mentésben nincs: a régi nevekből indul, az ismétlődők újat kapnak
     state.paths = paths;
     state.rails = new Set(list(data.rails).map(validEdge));
     Object.assign(state, { trams, tunnels, tramStops, roundabouts, education });
